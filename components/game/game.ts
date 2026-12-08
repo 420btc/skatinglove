@@ -23,6 +23,7 @@ import { GOAL, DOOR, STAGES, updateGuide } from './journey';
 import {
   lettersTotal,
   getLettersFound,
+  getLettersFlags,
   collectLetter,
   updateLetters,
 } from './letters';
@@ -57,6 +58,7 @@ let running = false,
   guideT = 0,
   stage = 0,
   photoCine = null,
+  besoDone = false,
   mouseTutShown = false;
 let introT = 0,
   introActive = false,
@@ -570,8 +572,8 @@ function tick() {
     say(STAGES[stage].m, 3.2);
     stage++;
   }
-  // ——— tutorial: a los 80 m enseña el clic derecho de los trucos ———
-  if (!mouseTutShown && dist >= 80 && !arriving && !introActive && !photoCine) {
+  // ——— tutorial: a los 166 m enseña el clic derecho de los trucos ———
+  if (!mouseTutShown && dist >= 166 && !arriving && !introActive && !photoCine) {
     mouseTutShown = true;
     const tut = document.getElementById('tut-mouse');
     if (tut) {
@@ -634,9 +636,19 @@ function tick() {
     }
   }
 
-  const score = document.getElementById('score');
-  if (score)
-    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal}`;
+  const scoreDist = document.getElementById('score-dist');
+  if (scoreDist) scoreDist.textContent = `${Math.round(dist)} m`;
+  const beso = document.getElementById('beso');
+  if (beso) {
+    const flags = getLettersFlags();
+    for (let i = 0; i < beso.children.length; i++)
+      beso.children[i].classList.toggle('on', !!flags[i]);
+    // al reunir las cuatro letras, animación de celebración en el HUD
+    if (!besoDone && getLettersFound() === lettersTotal) {
+      besoDone = true;
+      beso.classList.add('complete');
+    }
+  }
   const heartsEl = document.getElementById('hearts');
   if (heartsEl) heartsEl.textContent = `♥ ${getHeartsFound()} / ${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
@@ -877,6 +889,9 @@ export function startGame() {
   }
   running = true;
   mouseTutShown = false;
+  besoDone = false;
+  const besoEl = document.getElementById('beso');
+  if (besoEl) besoEl.classList.remove('complete');
   fpsCount = 0;
   fpsStamp = performance.now();
   requestAnimationFrame(tick);

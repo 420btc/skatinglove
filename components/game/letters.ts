@@ -6,6 +6,8 @@ import { scene, cx } from './core';
 export const lettersTotal = 4;
 let found = 0;
 export const getLettersFound = () => found;
+// qué letras concretas se han recogido, para pintarlas en el HUD
+export const getLettersFlags = () => letters.map((l) => l.found);
 
 const font = new T.FontLoader().parse(fontJson);
 
