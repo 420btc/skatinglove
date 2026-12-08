@@ -686,7 +686,7 @@ function tick() {
   if (turbo) {
     if (push) turboIdle = 0;
     else turboIdle += dt;
-    if (turboIdle > 0.55) {
+    if (turboIdle > 0.99) {
       turbo = false;
       turboIdle = 0;
       say('Turbo desactivado', 1.4);
