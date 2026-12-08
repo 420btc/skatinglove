@@ -694,7 +694,8 @@ function tick() {
   }
   sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
-  renderFrame();
+  // en la cinemática del restaurante la profundidad de campo se desactiva sola
+  renderFrame(arriving);
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
 

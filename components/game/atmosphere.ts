@@ -126,8 +126,9 @@ function applyDof() {
 }
 
 // el bucle del juego llama a esto en lugar de ren.render()
-export function renderFrame() {
-  if (!cfg.dof) {
+// durante la cinemática del restaurante se pasa noDof = true
+export function renderFrame(noDof = false) {
+  if (!cfg.dof || noDof) {
     ren.render(scene, cam);
     return;
   }
