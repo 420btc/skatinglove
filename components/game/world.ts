@@ -6,6 +6,7 @@ import { GOAL } from './journey';
 import { pineModels, bushModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
 import { planStory, planEndless, buildStory, islandCabin } from './props';
+import { buildEndlessPark, dropPark } from './skatepark';
 
 // islotes fijos con cabaña y pinos en el cauce (metros 250, 600 y 800)
 const STORY_ISLANDS = [
@@ -316,11 +317,14 @@ function makeChunk(i) {
   reeds.count = n;
   // cabañas y adornos sobre las orillas, después de la vegetación
   if (decor) buildStory(G, decor);
+  // barras de grind y quarters del modo infinito
+  if (endlessWorld) buildEndlessPark(G, z0, i);
   scene.add(G);
   chunks.set(i, { G, geos });
 }
 function dropChunk(i) {
   const c = chunks.get(i);
+  dropPark(i);
   scene.remove(c.G);
   c.geos.forEach((q) => q.dispose());
   c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());

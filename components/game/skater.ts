@@ -6,6 +6,8 @@ import { scene, mat, mesh } from './core';
 const girl = new T.Group(),
   pivot = new T.Group(),
   body = new T.Group();
+// giro primero y luego inclinación sobre los pies (para las rampas)
+girl.rotation.order = 'YXZ';
 girl.add(pivot);
 pivot.add(body);
 pivot.position.y = 1.2;

@@ -46,6 +46,7 @@ import {
   updateHearts,
 } from './hearts';
 import { photoButtons, updatePhotoButtons } from './signs';
+import { createRail, createQuarter, findGrind, findLaunch } from './skatepark';
 
 const keys: Record<string, number> = {};
 let ptr = null,
@@ -121,7 +122,11 @@ const TRICKS = [
   { key: 'KeyR', label: 'Estrella' },
   { key: 'KeyF', label: 'Biellmann' },
   { key: 'ArrowUp', label: 'Mortal' },
+  { spawn: 'rail', label: 'Barra de grind', endless: true },
+  { spawn: 'quarter', label: 'Quarter', endless: true },
 ];
+// cuántas filas del menú se pueden elegir según el modo
+const menuMax = () => (endlessMode ? TRICKS.length - 1 : TRICKS.length - 3);
 let menuOpen = false,
   menuIndex = 0,
   menuAnchorY = 0,
@@ -133,7 +138,12 @@ function trickRowEls() {
   return document.querySelectorAll<HTMLElement>('#trick-menu .trick-row');
 }
 function markTrickRows() {
-  trickRowEls().forEach((r, i) => r.classList.toggle('on', i === menuIndex));
+  trickRowEls().forEach((r, i) => {
+    const t = TRICKS[i],
+      show = !t?.endless || endlessMode;
+    r.style.display = show ? '' : 'none';
+    r.classList.toggle('on', show && i === menuIndex);
+  });
 }
 function setTrickMenu(open: boolean) {
   if (stopped || arriving) open = false;
@@ -143,6 +153,7 @@ function setTrickMenu(open: boolean) {
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
   if (open) {
+    menuIndex = Math.min(menuIndex, menuMax());
     markTrickRows();
     menuW = menu.offsetWidth || 160;
     menuH = menu.offsetHeight || 210;
@@ -157,7 +168,7 @@ function updateTrickMenuSelection(clientY: number) {
     const dy = clientY - menuAnchorY;
     if (Math.abs(dy) < STEP) break;
     const dir = dy > 0 ? 1 : -1;
-    const next = Math.max(0, Math.min(TRICKS.length - 1, menuIndex + dir));
+    const next = Math.max(0, Math.min(menuMax(), menuIndex + dir));
     if (next === menuIndex) {
       // ya en el extremo: reancla sin acumular
       menuAnchorY = clientY;
@@ -186,8 +197,22 @@ function updateTrickMenuPosition() {
 }
 function performTrickFromMenu() {
   const t = TRICKS[menuIndex];
-  if (t) trick(t.key);
+  if (t?.spawn) spawnParkAhead(t.spawn);
+  else if (t?.key) trick(t.key);
   setTrickMenu(false);
+}
+// coloca una pieza del skatepark delante de la patinadora
+function spawnParkAhead(kind: 'rail' | 'quarter') {
+  if (!endlessMode) return;
+  const fx = Math.sin(h),
+    fz = Math.cos(h),
+    px = x + fx * 10,
+    pz = z + fz * 10;
+  const lim = Math.max(0, hw(pz) - 1.5),
+    sx = cx(pz) + Math.max(-lim, Math.min(lim, px - cx(pz)));
+  if (kind === 'rail') createRail(scene, sx, pz, h, 12);
+  else createQuarter(scene, sx, pz, Math.atan2(-fz, fx));
+  say(kind === 'rail' ? 'Barra de grind colocada' : 'Quarter colocado', 1.8);
 }
 
 function sound() {
@@ -210,6 +235,12 @@ const POSE: Record<string, [string, number]> = {
 let air = null,
   points = 0,
   fallen = 0;
+// estado del grind: barra, avance sobre ella y chispas
+let grind = null,
+  // estado del quarter: recorrido sobre la curva y ángulo de inclinación
+  ramp = null,
+  tilt = 0,
+  launchCool = 0;
 let sayUntil = 0,
   sayBig = false,
   pendingCount = null;
@@ -287,6 +318,9 @@ function applyEndlessState(saved) {
   endlessAllDone = endlessMission >= MISSIONS.length;
   vx = vz = y = vy = 0;
   air = null;
+  grind = null;
+  ramp = null;
+  tilt = 0;
   fallen = 0;
   feet = [null, null];
   arriving = false;
@@ -307,6 +341,9 @@ function resetEndlessState() {
   endlessMission = 0;
   endlessAllDone = false;
   air = null;
+  grind = null;
+  ramp = null;
+  tilt = 0;
   fallen = 0;
   feet = [null, null];
   arriving = false;
@@ -390,6 +427,19 @@ function jump(v?: number) {
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+  sound();
+}
+// salto desde la barra: se suelta del raíl y sigue en el aire
+function grindJump() {
+  if (!grind) return;
+  const r = grind.rail,
+    sp = Math.max(4.5, grind.speed);
+  vx = r.dx * grind.dir * sp;
+  vz = r.dz * grind.dir * sp;
+  y = r.y + 0.01;
+  vy = 6.4 + sp * 0.12;
+  air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+  grind = null;
   sound();
 }
 function trick(k) {
@@ -485,8 +535,10 @@ addEventListener('keydown', (e) => {
   sound();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat || arriving || introActive || photoCine) return;
-  if (e.code === 'Space') jump();
-  else if (air || POSE[e.code]) trick(e.code);
+  if (e.code === 'Space') {
+    if (grind) grindJump();
+    else jump();
+  } else if (air || POSE[e.code]) trick(e.code);
 });
 addEventListener('keyup', (e) => (keys[e.code] = 0));
 addEventListener('blur', () => {
@@ -654,6 +706,110 @@ function tick() {
     vz *= 0.9;
     burst(x, z, 0, 0, 12, 2);
   }
+  // ——— skatepark: engancharse a una barra, grindar y salir despedida ———
+  if (!grind && !fallen && !arriving && !photoCine && !menuOpen) {
+    const sp = Math.hypot(vx, vz);
+    if (sp > 2.2) {
+      const g = findGrind(x, z, vx / sp, vz / sp);
+      // desde el suelo se sube sola; en el aire hay que caer cerca de la barra
+      const reach = g && (y === 0 || (air && y > g.rail.y - 0.5 && y < g.rail.y + 0.7 && vy <= 1.5));
+      if (reach) {
+        grind = { rail: g.rail, t: g.t, dir: g.dir, speed: Math.max(3.4, sp), sparkT: 0 };
+        x = g.rail.ax + (g.rail.bx - g.rail.ax) * g.t;
+        z = g.rail.az + (g.rail.bz - g.rail.az) * g.t;
+        y = g.rail.y;
+        vx = g.rail.dx * g.dir * grind.speed;
+        vz = g.rail.dz * g.dir * grind.speed;
+        air = null;
+        points += 150;
+        if (endlessMode) endlessTricks++;
+        burst(x, z, 0, 0, 10, 1.4, y);
+        say('Grind  +150', 1.5);
+      }
+    }
+  }
+  if (grind) {
+    const r = grind.rail;
+    grind.speed = Math.max(3.2, grind.speed - 0.55 * dt) + (turbo ? 2.4 : 0) * dt;
+    grind.t += (grind.dir * grind.speed * dt) / r.len;
+    const out = grind.t <= 0 || grind.t >= 1;
+    grind.t = Math.max(0, Math.min(1, grind.t));
+    x = r.ax + (r.bx - r.ax) * grind.t;
+    z = r.az + (r.bz - r.az) * grind.t;
+    y = r.y;
+    vx = r.dx * grind.dir * grind.speed;
+    vz = r.dz * grind.dir * grind.speed;
+    // la patinadora mira hacia donde avanza sobre la barra
+    const targetH = Math.atan2(vx, vz),
+      dh = Math.atan2(Math.sin(targetH - h), Math.cos(targetH - h));
+    h += dh * Math.min(1, 12 * dt);
+    if (out) {
+      // fin de la barra: se suelta y cae con un pequeño impulso
+      air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+      vy = 1.2;
+      y += 0.01;
+      grind = null;
+    } else {
+      grind.sparkT -= dt;
+      if (grind.sparkT <= 0) {
+        grind.sparkT = 0.05;
+        burst(x, z, -vx * 0.08, -vz * 0.08, 3, 1.1, y + 0.05);
+      }
+    }
+  }
+  // quarter: se sube toda la curva y se salta desde el labio
+  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine && performance.now() > launchCool) {
+    const sp = Math.hypot(vx, vz);
+    if (sp > 2.5) {
+      const q = findLaunch(x, z, vx / sp, vz / sp);
+      if (q) {
+        ramp = { q, u: 0, speed: Math.max(3.4, sp) };
+        launchCool = performance.now() + 900;
+      }
+    }
+  }
+  if (ramp) {
+    const q = ramp.q,
+      R = q.R,
+      rx = x - q.x,
+      rz = z - q.z,
+      side = rx * q.fx + rz * q.fz,
+      // eje lateral de la rampa para centrar la patinadora
+      latx = q.fz,
+      latz = -q.fx,
+      lat = rx * latx + rz * latz,
+      latMax = q.W * 0.34,
+      latC = Math.max(-latMax, Math.min(latMax, lat));
+    if (lat !== latC) {
+      x += latx * (latC - lat);
+      z += latz * (latC - lat);
+    }
+    ramp.speed = Math.max(3.1, ramp.speed - 0.5 * dt);
+    vx = q.fx * ramp.speed;
+    vz = q.fz * ramp.speed;
+    // la patinadora se gira suavemente hacia la rampa
+    const rampH = Math.atan2(q.fx, q.fz),
+      dhR = Math.atan2(Math.sin(rampH - h), Math.cos(rampH - h));
+    h += dhR * Math.min(1, 14 * dt);
+    if (side < -1.2) {
+      // se ha salido por detrás de la base
+      ramp = null;
+      y = 0;
+    } else if (side >= R - 0.02) {
+      // labio: mini salto con el impulso que traía de la rampa
+      const sp = ramp.speed;
+      y = R + 0.02;
+      vy = 2.6 + sp * 0.32;
+      air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+      add('Quarter', 180);
+      ramp = null;
+    } else {
+      // la altura sigue la curva del quarter: los patines tocan la rampa
+      const u = Math.max(0, Math.min(1, side / R));
+      ramp.u = u;
+      y = R - R * Math.sqrt(Math.max(0, 1 - u * u));
+    }
+  }
   if (air) {
     const held = (a) => a.some((k) => air.fresh[k] && keys[k]),
       d = Number(held(['ArrowLeft', 'KeyA'])) - Number(held(['ArrowRight', 'KeyD']));
@@ -692,6 +848,11 @@ function tick() {
   } else turboFx = 0;
   girl.position.set(x, y, z);
   girl.rotation.y = h + (air ? air.spin : 0);
+  // inclinación real de la rampa: los patines se alinean con la curva
+  // (el cuerpo queda perpendicular a la superficie, hacia atrás al subir)
+  const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
+  tilt += (tiltTarget - tilt) * (1 - Math.exp(-14 * dt));
+  girl.rotation.x = tilt;
   pivot.rotation.x = air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen ? 1.4 : 0;
   pivot.position.y = fallen ? 0.45 : 1.2;
   body.rotation.set(Math.min(sp * 0.03, 0.3), 0, steer * Math.min(sp * 0.07, 0.48));
@@ -737,6 +898,17 @@ function tick() {
       }
       burst(x, z, 0, 0, 2, 1, y + 1);
     }
+    // postura de grind: rodillas flexionadas, brazos abiertos y balanceo
+    if (grind) {
+      const wob = Math.sin(t * 8) * 0.06;
+      const [l0, l1] = legs,
+        [a0, a1] = arms;
+      l0.rotation.set(-0.5, 0.18, -0.12 + wob);
+      l1.rotation.set(-0.5, -0.18, 0.12 + wob);
+      a0.rotation.set(0.3, 0, -1.35 - wob);
+      a1.rotation.set(-0.2, 0, 1.35 + wob);
+      body.rotation.set(0.14, 0, -0.16 + wob * 0.5);
+    }
   } else
     charUpdate({
       sp,
@@ -748,6 +920,7 @@ function tick() {
       t,
       dt,
       hyper: turbo ? 1 : 0,
+      grind: grind ? 1 : 0,
     });
   parts.forEach((o, i) => {
     const m = mparts[i];
@@ -1059,6 +1232,9 @@ function startPhotoView(view) {
   if (stopped || arriving || introActive || photoCine) return;
   vx = vz = y = vy = 0;
   air = null;
+  grind = null;
+  ramp = null;
+  tilt = 0;
   fallen = 0;
   feet = [null, null];
   ptr = null;
@@ -1079,6 +1255,9 @@ export function teleportToRestaurant() {
   vx = vz = y = vy = 0;
   h = Math.PI;
   air = null;
+  grind = null;
+  ramp = null;
+  tilt = 0;
   fallen = 0;
   feet = [null, null];
   ptr = null;
@@ -1263,6 +1442,9 @@ export function stopGame() {
   running = false;
   stopped = true;
   introActive = false;
+  grind = null;
+  ramp = null;
+  tilt = 0;
   hideClouds();
   turbo = false;
   turboFx = 0;

@@ -1,0 +1,220 @@
+// @ts-nocheck
+// Skatepark low-poly del modo infinito: barra de grind y quarter.
+// Se construye con primitivas, al mismo estilo que el resto del decorado.
+import * as T from 'three';
+import { mat, cx, hw } from './core';
+
+const railMetal = mat(0x6fe3ff, { flatShading: true }),
+  railDark = mat(0x2f4b73, { flatShading: true }),
+  snowM = mat(0xe9e2fa),
+  rampM = mat(0xbfd4ef, { flatShading: true }),
+  rampSide = mat(0x7f9cc4, { flatShading: true }),
+  accentM = mat(0x7df9ff, { flatShading: true }),
+  padM = mat(0xdce9ff);
+
+const BOX = new T.BoxGeometry(1, 1, 1),
+  CYL = new T.CylinderGeometry(1, 1, 1, 10);
+
+// ——— registros de piezas activas ———
+// { ax, az, bx, bz, y, len, dx, dz, chunk }
+const rails = [];
+// { x, z, fx, fz, r, chunk }
+const quarters = [];
+
+function part(parent, geo, m, x, y, z) {
+  const o = new T.Mesh(geo, m);
+  o.position.set(x, y, z);
+  o.castShadow = o.receiveShadow = true;
+  parent.add(o);
+  return o;
+}
+
+// ——— barra de grind: dos postes, barra horizontal y nieve encima ———
+export function createRail(parent, x, z, ry, len = 12, chunk = -1) {
+  const H = 0.85,
+    g = new T.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
+  parent.add(g);
+
+  const bar = part(g, CYL, railMetal, 0, H, 0);
+  bar.rotation.x = Math.PI / 2;
+  bar.scale.set(0.075, len, 0.075);
+
+  const cap = part(g, BOX, snowM, 0, H + 0.075, 0);
+  cap.scale.set(0.14, 0.05, len * 0.97);
+  cap.castShadow = false;
+
+  for (const s of [-1, 1]) {
+    const zz = s * (len / 2 - 0.45);
+    part(g, CYL, railDark, 0, H / 2, zz).scale.set(0.065, H, 0.065);
+    part(g, BOX, railDark, 0, 0.06, zz).scale.set(0.52, 0.12, 0.52);
+    // refuerzo diagonal hacia el centro
+    const brace = part(g, CYL, railDark, 0, H * 0.55, zz - s * 0.42);
+    brace.scale.set(0.035, H * 0.75, 0.035);
+    brace.rotation.x = s * 0.45;
+  }
+
+  const dx = Math.sin(ry),
+    dz = Math.cos(ry);
+  rails.push({
+    ax: x - dx * len * 0.5,
+    az: z - dz * len * 0.5,
+    bx: x + dx * len * 0.5,
+    bz: z + dz * len * 0.5,
+    y: H + 0.075,
+    len,
+    dx,
+    dz,
+    chunk,
+  });
+  return g;
+}
+
+// ——— perfil del quarter (curva suave en la base, vertical en el labio) ———
+const qGeoCache = new Map();
+function quarterGeo(R, W) {
+  const key = `${R}:${W}`;
+  const cached = qGeoCache.get(key);
+  if (cached) return cached;
+  const shape = new T.Shape(),
+    SEG = 12;
+  shape.moveTo(0, 0);
+  shape.lineTo(R, 0);
+  for (let i = SEG; i >= 0; i--) {
+    const a = (i / SEG) * (Math.PI / 2);
+    shape.lineTo(R * Math.sin(a), R - R * Math.cos(a));
+  }
+  const geo = new T.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false, curveSegments: 2 });
+  geo.translate(0, 0, -W / 2);
+  qGeoCache.set(key, geo);
+  return geo;
+}
+
+export function createQuarter(parent, x, z, ry, chunk = -1, R = 2.6, W = 3.6) {
+  const g = new T.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
+  parent.add(g);
+
+  const body = new T.Mesh(quarterGeo(R, W), rampM);
+  body.castShadow = body.receiveShadow = true;
+  g.add(body);
+
+  // labio con nieve y franja de color en la pared trasera
+  const lip = part(g, BOX, snowM, R - 0.12, R + 0.03, 0);
+  lip.scale.set(0.34, 0.09, W + 0.14);
+  lip.castShadow = false;
+  part(g, BOX, accentM, R + 0.01, R * 0.6, 0).scale.set(0.07, R * 0.72, W + 0.08);
+  for (const s of [-1, 1]) {
+    part(g, BOX, rampSide, R * 0.5, R * 0.16, s * (W / 2 + 0.02)).scale.set(R * 1.05, R * 0.32, 0.1);
+  }
+  const pad = part(g, BOX, padM, R * 0.35, 0.02, 0);
+  pad.scale.set(R * 1.5, 0.04, W + 0.5);
+  pad.castShadow = false;
+
+  quarters.push({ x, z, fx: Math.cos(ry), fz: -Math.sin(ry), r: R * 1.2, R, W, chunk });
+  return g;
+}
+
+// ——— búsqueda de la barra más cercana para engancharse ———
+export function findGrind(x, z, dirx, dirz) {
+  let best = null;
+  for (const r of rails) {
+    const ex = r.bx - r.ax,
+      ez = r.bz - r.az,
+      t = ((x - r.ax) * ex + (z - r.az) * ez) / (r.len * r.len);
+    if (t < 0.02 || t > 0.98) continue;
+    const px = r.ax + ex * t,
+      pz = r.az + ez * t,
+      d = Math.hypot(x - px, z - pz);
+    if (d > 1.1) continue;
+    const along = dirx * r.dx + dirz * r.dz;
+    if (Math.abs(along) < 0.5) continue;
+    if (!best || d < best.d) best = { rail: r, t, dir: along >= 0 ? 1 : -1, d };
+  }
+  return best;
+}
+
+// ——— quarter: se detecta la entrada para subir la rampa completa ———
+export function findLaunch(x, z, dirx, dirz) {
+  for (const q of quarters) {
+    const rx = x - q.x,
+      rz = z - q.z;
+    if (Math.hypot(rx, rz) > q.r * 0.8) continue;
+    if (dirx * q.fx + dirz * q.fz < 0.35) continue;
+    // solo por delante de la base, justo en el arranque de la curva
+    const side = rx * q.fx + rz * q.fz;
+    if (side < -1.4 || side > 0.4) continue;
+    return q;
+  }
+  return null;
+}
+
+// ——— colocación determinista de piezas en cada tramo del río ———
+function rngFor(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function buildEndlessPark(parent, z0, chunk) {
+  const rand = rngFor(Math.abs(z0) * 811 + 23);
+  // la dirección de avance del jugador es hacia -z
+  const railDir = (z) => {
+    const dx = (cx(z + 1) - cx(z - 1)) / 2;
+    return Math.atan2(-dx, -2);
+  };
+  const rampDir = (z) => {
+    const dx = (cx(z + 1) - cx(z - 1)) / 2,
+      len = Math.hypot(dx, 2);
+    return Math.atan2(2 / len, -dx / len);
+  };
+  const placed = [];
+  const freeZ = (minGap = 9) => {
+    for (let k = 0; k < 6; k++) {
+      const z = z0 + 8 + rand() * 26;
+      if (placed.every((p) => Math.abs(p - z) >= minGap)) {
+        placed.push(z);
+        return z;
+      }
+    }
+    return null;
+  };
+
+  // primer tramo: skatepark garantizado para descubrirlo nada más empezar
+  if (Math.abs(z0 + 1120) < 1) {
+    createRail(parent, cx(-1110), -1110, railDir(-1110) + 0.12, 13, chunk);
+    return;
+  }
+  if (Math.abs(z0 + 1160) < 1) {
+    createQuarter(parent, cx(-1144) - 1.4, -1144, rampDir(-1144), chunk);
+    createRail(parent, cx(-1131) + 2.6, -1131, railDir(-1131), 10, chunk);
+    return;
+  }
+
+  if (rand() < 0.62) {
+    const z = freeZ(9);
+    if (z != null) {
+      const off = (rand() * 2 - 1) * hw(z) * 0.38;
+      createRail(parent, cx(z) + off, z, railDir(z) + (rand() - 0.5) * 0.35, 9 + rand() * 6, chunk);
+    }
+  }
+  if (rand() < 0.5) {
+    const z = freeZ(11);
+    if (z != null) {
+      const off = (rand() * 2 - 1) * hw(z) * 0.3;
+      createQuarter(parent, cx(z) + off, z, rampDir(z) + (rand() - 0.5) * 0.3, chunk);
+    }
+  }
+}
+
+// ——— al descargar un tramo se borran sus piezas del registro ———
+export function dropPark(chunk) {
+  for (let i = rails.length; i--; ) if (rails[i].chunk === chunk) rails.splice(i, 1);
+  for (let i = quarters.length; i--; ) if (quarters[i].chunk === chunk) quarters.splice(i, 1);
+}

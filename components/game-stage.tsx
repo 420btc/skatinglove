@@ -155,6 +155,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         <div className="trick-row">Estrella</div>
         <div className="trick-row">Biellmann</div>
         <div className="trick-row">Mortal</div>
+        <div className="trick-row">Barra de grind</div>
+        <div className="trick-row">Quarter</div>
         <div className="trick-hint">Clic izq.: hacer</div>
       </div>
       <div id="chars">

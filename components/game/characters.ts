@@ -210,6 +210,8 @@ export interface SkateCtx {
   dt: number;
   // 1 = modo turbo: piernas y brazos más exagerados
   hyper?: number;
+  // 1 = grindando sobre una barra: postura de equilibrio
+  grind?: number;
 }
 
 type Pose = Record<string, [number, number, number]>;
@@ -313,6 +315,30 @@ export function charUpdate(o: SkateCtx) {
   arm(1, o.stride, 'armL', 'foreL');
   arm(-1, o.stride + Math.PI, 'armR', 'foreR');
 
+  // grind: rodillas dobladas, pies paralelos y brazos abiertos con balanceo
+  const gb = Math.min(1, Math.max(0, o.grind || 0));
+  if (gb > 0) {
+    const wob = Math.sin(o.t * 8) * 0.06;
+    const mix = (key: Joint, v: [number, number, number]) => {
+      const cur = P[key];
+      P[key] = cur
+        ? [cur[0] * (1 - gb) + v[0] * gb, cur[1] * (1 - gb) + v[1] * gb, cur[2] * (1 - gb) + v[2] * gb]
+        : [v[0] * gb, v[1] * gb, v[2] * gb];
+    };
+    mix('hips', [0.05, 0, 0.1 + wob]);
+    mix('spine', [0.18, 0, 0.06]);
+    mix('thighL', [-0.5, 0, 0.22 + wob]);
+    mix('shinL', [0.95, 0, 0]);
+    mix('footL', [-0.35, 0, 0]);
+    mix('thighR', [-0.5, 0, -0.22 + wob]);
+    mix('shinR', [0.95, 0, 0]);
+    mix('footR', [-0.35, 0, 0]);
+    mix('armL', [0.2, 0, 1.25 + wob]);
+    mix('foreL', [-0.45, 0, 0]);
+    mix('armR', [-0.15, 0, -1.25 + wob]);
+    mix('foreR', [-0.45, 0, 0]);
+  }
+
   // suavizado y aplicación a los huesos
   const k = 1 - Math.exp(-16 * dt);
   for (const key of Object.keys(P) as Joint[]) {
@@ -325,7 +351,7 @@ export function charUpdate(o: SkateCtx) {
   }
 
   // agachado: baja el cuerpo para que los patines sigan apoyados al flexionar
-  const crouchT = air ? 0.015 : 0.045 + 0.02 * amp + hyper * 0.02 + (o.brake ? 0.03 : 0);
+  const crouchT = air ? 0.015 : 0.045 + 0.02 * amp + hyper * 0.02 + gb * 0.05 + (o.brake ? 0.03 : 0);
   crouch += (crouchT - crouch) * k;
   avatar.position.y = baseY - crouch;
 }
