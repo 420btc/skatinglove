@@ -80,6 +80,7 @@ let introT = 0,
 // modo turbo del mundo infinito: 6 clics rápidos lo activan y lo desactivan
 let turbo = false,
   turboFx = 0,
+  turboIdle = 0,
   clicks = [];
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
@@ -566,6 +567,7 @@ function turboClick() {
   if (clicks.length >= 6) {
     clicks.length = 0;
     turbo = !turbo;
+    turboIdle = 0;
   }
 }
 cv.onpointerdown = (e) => {
@@ -679,6 +681,17 @@ function tick() {
     }
   }
   if (fallen || arriving || introActive || photoCine) turn = push = 0;
+  // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
+  // la patinadora frena poco a poco como siempre
+  if (turbo) {
+    if (push) turboIdle = 0;
+    else turboIdle += dt;
+    if (turboIdle > 0.55) {
+      turbo = false;
+      turboIdle = 0;
+      say('Turbo desactivado', 1.4);
+    }
+  }
   // suavizado del giro: entra rápido y se suelta algo más lento
   const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
   steer += (turn - steer) * steerK;
@@ -691,8 +704,8 @@ function tick() {
     if (!menuOpen) {
       // 10% menos de velocidad de patinaje
       f += push * 7.2 * dt;
-      // en modo turbo acelera sola aunque no se empuje
-      if (turbo) f += 17 * dt;
+      // en modo turbo acelera sola, pero solo mientras se impulse
+      if (turbo && push) f += 17 * dt;
       s *= Math.exp(-3.5 * dt);
       f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
@@ -1484,6 +1497,7 @@ export function stopGame() {
   hideClouds();
   turbo = false;
   turboFx = 0;
+  turboIdle = 0;
   clicks = [];
   gestureEnd();
   stopHallVideo();

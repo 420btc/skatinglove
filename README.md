@@ -58,7 +58,7 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 - **Biomas por distancia**: cada 500 m cambia el ambiente entre *Bosque helado*, *Cañón de hielo*, *Cielo de aurora*, *Niebla densa*, *Atardecer* y *Ventisca*. La niebla, el sol y la exposición se adaptan suavemente al bioma.
 - **Misiones encadenadas**: recorrer metros y hacer trucos (5, 15, 30…). El HUD muestra la misión actual y su barra de progreso.
 - **Guardado local**: pausa con `Esc` o el botón **Menú** para continuar, guardar, cargar, reiniciar o volver al inicio. La partida se conserva en `localStorage`.
-- **Turbo**: seis clics rápidos sobre el hielo activan o desactivan una aceleración extra con estela de nieve.
+- **Turbo**: seis clics rápidos sobre el hielo activan o desactivan una aceleración extra con estela de nieve. Solo acelera mientras impulses y se apaga solo al dejar de hacerlo (o al frenar), volviendo al ritmo normal y frenando poco a poco.
 - **Skatepark low-poly**: barras de grind y quarters generados en los laterales del río (al principio aparece una única barra centrada, lejos del punto de salida). También se pueden colocar delante de la patinadora desde el menú de trucos (clic derecho → **Barra de grind** / **Quarter**).
 - **Grinds**: al pasar por encima de una barra (o caer cerca de ella) la patinadora se engancha, desliza con chispas de nieve, suma puntos y trucos, y puede saltar con `Espacio`. Sobre el raíl, **mover el ratón** cambia el estilo: arriba *a una pierna*, abajo *de lado* y al volver al punto inicial *normal*.
 - **Quarters**: se suben completos siguiendo la curva (los patines se mantienen pegados y el cuerpo se inclina con el ángulo real de la rampa) y se sale por el labio con un mini salto para enlazar trucos aéreos.
