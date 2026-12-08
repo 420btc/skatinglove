@@ -313,8 +313,8 @@ function updateEndless(dt, t) {
   endlessFogColor.lerp(endlessFogTarget.setHex(b.fogColor), k);
   setDynamicFog(endlessFogNear, endlessFogFar, endlessFogColor);
 
-  // el sol se mueve despacio y la exposición HDR respira con el día
-  const a = t * 0.035;
+  // el sol se mueve muy despacio y la exposición HDR respira con el día
+  const a = t * 0.006;
   const day = 0.5 + 0.5 * Math.sin(a);
   sun.position.set(x + Math.cos(a) * 38, 30 + Math.sin(a) * 18, z + Math.sin(a) * 38);
   sun.intensity = 0.35 + day;

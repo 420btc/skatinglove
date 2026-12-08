@@ -458,6 +458,12 @@
   border-color: rgba(255, 200, 150, 0.55);
   box-shadow: 0 8px 24px rgba(255, 160, 90, 0.22), inset 0 0 0 1px rgba(255, 200, 150, 0.18);
 }
+.game-root #endless-jump {
+  opacity: 1;
+  color: #dff5ff;
+  border-color: rgba(159, 227, 255, 0.55);
+  box-shadow: 0 8px 24px rgba(90, 170, 255, 0.22), inset 0 0 0 1px rgba(159, 227, 255, 0.18);
+}
 
 /* ——— controles de música ——— */
 .game-root #charList > .ice-title,
@@ -1092,8 +1098,8 @@
 }
 .game-root #endless-menu-btn {
   position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 9;
   min-height: 44px;
   padding: 11px 18px;
@@ -1184,4 +1190,19 @@
   margin: 14px 0 0;
   font: 600 12px 'Segoe UI', system-ui, sans-serif;
   color: #9fe3ff;
+}
+/* en el modo infinito, los ajustes del juego bajan para no chocar con el menú de partida */
+.game-root.endless #chars {
+  top: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.game-root.endless #charList {
+  top: auto;
+  bottom: 100%;
+  transform: translateY(6px);
+}
+.game-root.endless #chars:hover #charList,
+.game-root.endless #chars:focus-within #charList,
+.game-root.endless #charList.open {
+  transform: none;
 }

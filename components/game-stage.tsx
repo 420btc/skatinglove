@@ -88,7 +88,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   }
 
   return (
-    <div id="game-stage" className="game-root">
+    <div id="game-stage" className={endless ? 'game-root endless' : 'game-root'}>
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
       <div id="cine-fade" aria-hidden="true" />
@@ -194,6 +194,17 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           {!endless && (
             <button id="teleport" type="button">
               Ir al restaurante
+            </button>
+          )}
+          {!endless && (
+            <button
+              id="endless-jump"
+              type="button"
+              onClick={() => {
+                window.location.href = '/seguir'
+              }}
+            >
+              Mundo infinito
             </button>
           )}
           <div id="atmo-editor">
