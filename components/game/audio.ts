@@ -11,7 +11,7 @@ let ac: AudioContext | null = null,
 
 // los pies tocan el hielo en stride = 5π/6 + kπ (ver la animación de patinaje)
 const CONTACT = (5 * Math.PI) / 6,
-  VOL = 0.42,
+  VOL = 0.33,
   PER_STEP = 0.6;
 
 function findOnsets(b: AudioBuffer) {
