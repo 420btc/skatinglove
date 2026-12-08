@@ -5,6 +5,7 @@ import BladeIntro from '@/components/blade-intro'
 import GameStage from '@/components/game-stage'
 import MenuExperience from '@/components/menu-experience'
 import Snowfall from '@/components/snowfall'
+import { startSoundtrack, fadeOutSoundtrack } from '@/lib/soundtrack'
 
 type Phase = 'start' | 'blade' | 'skate' | 'menu'
 
@@ -51,7 +52,11 @@ export default function Experience() {
   const [revealing, setRevealing] = useState(false)
   const [fading, setFading] = useState(false)
 
-  const begin = useCallback(() => setPhase('blade'), [])
+  const begin = useCallback(() => {
+    // la banda sonora arranca con el gesto del botón (autoplay permitido)
+    startSoundtrack()
+    setPhase('blade')
+  }, [])
 
   const bladeDone = useCallback(() => {
     setRevealing(true)
@@ -62,6 +67,8 @@ export default function Experience() {
   }, [])
 
   const handleArrive = useCallback(() => {
+    // si el tema aún no ha acabado, se apaga con fundido al entrar al restaurante
+    fadeOutSoundtrack(2.5)
     setFading(true)
     window.setTimeout(() => setPhase('menu'), 2700)
   }, [])

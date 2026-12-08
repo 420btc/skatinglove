@@ -47,8 +47,7 @@ let ptr = null,
   steer = 0,
   dist = 0,
   feet = [null, null],
-  ac,
-  gain;
+  ac;
 let running = false,
   stopped = true,
   arriving = false,
@@ -158,20 +157,8 @@ function sound() {
     return;
   }
   try {
+    // solo sonido de pasos/cuchillas: sin ruido ambiente de fondo
     ac = new AudioContext();
-    const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate),
-      a = b.getChannelData(0);
-    for (let i = 0; i < a.length; i++) a[i] = R() * 2 - 1;
-    const s = ac.createBufferSource(),
-      f = ac.createBiquadFilter();
-    s.buffer = b;
-    s.loop = true;
-    f.type = 'bandpass';
-    f.frequency.value = 2600;
-    gain = ac.createGain();
-    gain.gain.value = 0;
-    s.connect(f).connect(gain).connect(ac.destination);
-    s.start();
     initSteps(ac);
   } catch (e) {}
 }
@@ -530,7 +517,6 @@ function tick() {
       }
     } else if (sp > 3.5) burst(x, z, -vx * 0.15, -vz * 0.15, 2, 0.9);
   }
-  if (gain) gain.gain.value = y ? 0 : Math.min(0.08, sp * 0.003 + Math.abs(s) * 0.02);
   const cur = Math.floor(z / L);
   for (let i = cur - 3; i <= cur + 2; i++) if (!chunks.has(i)) makeChunk(i);
   for (const i of [...chunks.keys()]) if (i < cur - 3 || i > cur + 3) dropChunk(i);
@@ -811,7 +797,6 @@ export function stopGame() {
     cineFade.style.display = 'none';
     cineFade.style.opacity = '0';
   }
-  if (gain) gain.gain.value = 0;
   if (ac) {
     try {
       ac.suspend();
