@@ -157,8 +157,6 @@ export function saveAtmosphere() {
 }
 
 export function bindAtmosphereUi() {
-  const btn = document.getElementById('atmo-btn');
-  const editor = document.getElementById('atmo-editor');
   const fogOn = document.getElementById('fog-on');
   const fogColor = document.getElementById('fog-color');
   const fogAmount = document.getElementById('fog-amount');
@@ -184,13 +182,6 @@ export function bindAtmosphereUi() {
   dofIntensity.value = String(cfg.dofIntensity);
   dofQuality.value = String(cfg.dofQuality);
   applyDof();
-
-  if (btn && editor)
-    btn.onclick = () => {
-      const open = editor.classList.toggle('open');
-      btn.setAttribute('aria-expanded', String(open));
-      btn.blur();
-    };
 
   fogOn.onchange = () => {
     cfg.fog = fogOn.checked;

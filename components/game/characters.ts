@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { body, parts, scarf, mirror, getScarf, setScarf } from './skater';
+import { body, parts, scarf, mirror, getScarf } from './skater';
 import { mat } from './core';
 
 // modelos: la patinadora procedural original y una patinadora 3D riggeada
@@ -162,7 +162,7 @@ function load() {
     (g) => {
       setup(g);
       loading = false;
-      if (btn) btn.textContent = 'Personaje';
+      if (btn) btn.textContent = 'Menu';
       if (pending) {
         pending = false;
         setMode('ice');
@@ -174,7 +174,7 @@ function load() {
       pending = false;
       mode = 'classic';
       apply();
-      if (btn) btn.textContent = 'Personaje';
+      if (btn) btn.textContent = 'Menu';
       markActive('classic');
     },
   );
@@ -326,20 +326,31 @@ export function charUpdate(o: SkateCtx) {
   avatar.position.y = baseY - crouch;
 }
 
-// — selector minimalista de personajes (esquina superior derecha) —
+// — selector minimalista del menú (esquina superior derecha) —
 // se enlaza al arrancar para que los botones existan ya en el DOM
+// todo el menú permanece oculto hasta que el ratón entra en esa zona
 export function bindCharUi() {
   const btn = document.getElementById('charBtn'),
     list = document.getElementById('charList');
   if (!btn || !list) return;
+  const zone = btn.parentElement as HTMLElement | null;
+
+  const close = () => {
+    list.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    zone?.classList.remove('show');
+  };
+
   btn.onclick = () => {
     const open = list.classList.toggle('open');
     btn.setAttribute('aria-expanded', String(open));
+    zone?.classList.toggle('show', open);
   };
+  zone?.addEventListener('mouseleave', close);
+
   list.querySelectorAll<HTMLButtonElement>('button[data-c]').forEach((b) => {
     b.onclick = () => {
-      list.classList.remove('open');
-      btn.setAttribute('aria-expanded', 'false');
+      close();
       b.blur();
       setMode(b.dataset.c as Mode);
       if (b.dataset.c === 'ice' && avatar)
@@ -347,24 +358,4 @@ export function bindCharUi() {
     };
   });
   markActive(mode);
-
-  // quitar / poner la bufanda
-  const scarfBtn = document.getElementById('scarf-btn') as HTMLButtonElement | null;
-  const markScarf = () => {
-    if (scarfBtn) scarfBtn.textContent = getScarf() ? 'Quitar bufanda' : 'Poner bufanda';
-  };
-  markScarf();
-  if (scarfBtn)
-    scarfBtn.onclick = () => {
-      setScarf(!getScarf());
-      apply();
-      markScarf();
-      scarfBtn.blur();
-    };
-
-  // recupera el personaje guardado en este dispositivo
-  try {
-    const saved = JSON.parse(localStorage.getItem('rio:settings') || 'null');
-    if (saved?.mode === 'ice' && mode === 'classic') setMode('ice');
-  } catch {}
 }

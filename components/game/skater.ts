@@ -76,19 +76,11 @@ const neck = new T.Object3D();
 neck.position.set(0, 1.52, -0.2);
 body.add(neck);
 const scarf = [...Array(7)].map(() => mesh(box, teal, scene, 0, 1.5, 0, 0.2, 0.07, 0.28));
-// bufanda opcional: se puede ocultar desde el panel de personaje
-let scarfOn = true;
-try {
-  const saved = JSON.parse(localStorage.getItem('rio:settings') || 'null');
-  if (saved && typeof saved.scarf === 'boolean') scarfOn = saved.scarf;
-} catch {}
+// la bufanda ya no se usa: la patinadora va siempre sin ella
+const scarfOn = false;
 for (const o of scarf) o.visible = scarfOn;
 
 export const getScarf = () => scarfOn;
-export function setScarf(on: boolean) {
-  scarfOn = on;
-  for (const o of scarf) o.visible = on;
-}
 scene.add(girl);
 const mirror = girl.clone(true);
 mirror.scale.y = -1;

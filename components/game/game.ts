@@ -7,6 +7,7 @@ import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
 import { bindAtmosphereUi, renderFrame } from './atmosphere';
+import { bindSoundtrackUi } from '../../lib/soundtrack';
 import {
   burst,
   flakes,
@@ -828,6 +829,20 @@ function startIntroCinematic() {
   clock.getDelta();
 }
 
+// ——— sliders del menú: relleno degradado vía variable CSS --fill ———
+function syncRangeFill(el: HTMLInputElement) {
+  const min = Number(el.min || 0);
+  const max = Number(el.max || 100);
+  const p = max > min ? ((Number(el.value) - min) / (max - min)) * 100 : 0;
+  el.style.setProperty('--fill', `${Math.max(0, Math.min(100, p))}%`);
+}
+function bindRangeFills() {
+  document.querySelectorAll<HTMLInputElement>('#chars input[type="range"]').forEach((el) => {
+    syncRangeFill(el);
+    el.addEventListener('input', () => syncRangeFill(el));
+  });
+}
+
 export function startGame() {
   if (running) return;
   stopped = false;
@@ -836,13 +851,18 @@ export function startGame() {
   bindCharUi();
   bindIceUi();
   bindAtmosphereUi();
+  bindSoundtrackUi();
+  bindRangeFills();
   const teleport = document.getElementById('teleport');
   if (teleport)
     teleport.onclick = () => {
       const list = document.getElementById('charList');
       if (list) list.classList.remove('open');
       const btn = document.getElementById('charBtn');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.parentElement?.classList.remove('show');
+      }
       teleportToRestaurant();
     };
   setTrickMenu(false);

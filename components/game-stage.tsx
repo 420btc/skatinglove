@@ -65,23 +65,40 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       </div>
       <div id="chars">
         <button id="charBtn" type="button" aria-expanded="false">
-          Personaje
+          Menu
         </button>
         <div id="charList">
+          <div className="ice-title">Música</div>
+          <div className="music-actions">
+            <button id="music-toggle" type="button">
+              Pausar música
+            </button>
+            <button id="music-restart" type="button">
+              Reiniciar música
+            </button>
+          </div>
+          <label className="ice-row">
+            Volumen
+            <span className="vol-wrap">
+              <input
+                id="music-volume"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                defaultValue="75"
+              />
+              <span id="music-vol-value" className="vol-value">
+                75%
+              </span>
+            </span>
+          </label>
+          <div className="ice-title">Personaje</div>
           <button type="button" data-c="classic" className="on">
             Clásica
           </button>
-          <button type="button" data-c="ice">
-            Patinadora 3D
-          </button>
-          <button id="scarf-btn" type="button">
-            Quitar bufanda
-          </button>
           <button id="teleport" type="button">
             Ir al restaurante
-          </button>
-          <button id="atmo-btn" type="button" aria-expanded="false">
-            Atmósfera
           </button>
           <div id="atmo-editor">
             <div className="ice-title">Niebla</div>

@@ -332,17 +332,24 @@
   transform: scale(0.97);
 }
 
-/* ——— selector de personaje ——— */
+/* ——— menú: oculto hasta que el ratón entra en la esquina ——— */
 .game-root #chars {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  right: 12px;
+  top: env(safe-area-inset-top, 0px);
+  right: 0;
   z-index: 7;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  transition: opacity 0.6s;
+  padding: 12px;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+.game-root #chars:hover,
+.game-root #chars:focus-within,
+.game-root #chars.show {
+  opacity: 1;
 }
 .game-root #chars button {
   font: italic 500 15px 'Cormorant Garamond', Georgia, serif;
@@ -354,17 +361,28 @@
   min-height: 44px;
 }
 .game-root #charList {
+  position: absolute;
+  top: 100%;
+  right: 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
   max-height: calc(100vh - 90px);
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   opacity: 0;
   pointer-events: none;
   transform: translateY(-6px);
   transition: opacity 0.22s, transform 0.22s;
 }
+.game-root #charList::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.game-root #chars:hover #charList,
+.game-root #chars:focus-within #charList,
 .game-root #charList.open {
   opacity: 1;
   pointer-events: auto;
@@ -386,6 +404,44 @@
   color: #ffe6c9;
   border-color: rgba(255, 200, 150, 0.55);
   box-shadow: inset 0 0 0 1px rgba(255, 200, 150, 0.18);
+}
+
+/* ——— controles de música ——— */
+.game-root #charList > .ice-title,
+.game-root #charList > .ice-row {
+  width: 214px;
+  box-sizing: border-box;
+}
+.game-root .music-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 214px;
+}
+.game-root #charList .music-actions button {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 13px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-style: normal;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  opacity: 1;
+}
+.game-root .vol-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.game-root #chars .vol-wrap input[type='range'] {
+  width: 88px;
+}
+.game-root .vol-value {
+  width: 38px;
+  font: 600 12px 'Segoe UI', system-ui, sans-serif;
+  color: #bfe6ff;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ——— editor de color del río ——— */
@@ -417,24 +473,97 @@
   color: #e9e0ff;
 }
 .game-root .ice-row input[type='color'] {
-  width: 40px;
-  height: 26px;
+  width: 44px;
+  height: 28px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04));
+  box-shadow: 0 2px 8px rgba(8, 4, 24, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.game-root .ice-row input[type='color']:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(8, 4, 24, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .game-root .ice-row input[type='color']::-webkit-color-swatch-wrapper {
-  padding: 2px;
+  padding: 3px;
 }
 .game-root .ice-row input[type='color']::-webkit-color-swatch {
   border: none;
-  border-radius: 5px;
+  border-radius: 7px;
 }
-.game-root .ice-row input[type='range'] {
-  width: 96px;
-  accent-color: #8fd0ff;
+.game-root .ice-row input[type='color']::-moz-color-swatch {
+  border: none;
+  border-radius: 7px;
+}
+
+/* ——— sliders modernos (mismo estilo en todo el menú) ——— */
+.game-root #chars input[type='range'] {
+  --fill: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 108px;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.game-root #chars input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #7fc8ff 0%,
+    #b49bff var(--fill),
+    rgba(255, 255, 255, 0.14) var(--fill),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  box-shadow: inset 0 1px 2px rgba(6, 2, 20, 0.4);
+}
+.game-root #chars input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgba(159, 208, 255, 0.95);
+  box-shadow: 0 2px 9px rgba(8, 4, 24, 0.5), 0 0 0 4px rgba(127, 200, 255, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.game-root #chars input[type='range']:hover::-webkit-slider-thumb {
+  box-shadow: 0 2px 12px rgba(8, 4, 24, 0.55), 0 0 0 6px rgba(127, 200, 255, 0.22);
+}
+.game-root #chars input[type='range']:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.game-root #chars input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 2px rgba(6, 2, 20, 0.4);
+}
+.game-root #chars input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7fc8ff, #b49bff);
+}
+.game-root #chars input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgba(159, 208, 255, 0.95);
+  box-shadow: 0 2px 9px rgba(8, 4, 24, 0.5);
+}
+.game-root #chars input[type='range']:focus-visible {
+  outline: none;
+}
+.game-root #chars input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px rgba(127, 200, 255, 0.32);
 }
 .game-root #ice-save {
   align-self: stretch;
@@ -454,7 +583,7 @@
 /* ——— editor de atmósfera (niebla y profundidad de campo) ——— */
 .game-root #atmo-editor {
   width: 214px;
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 7px;
   padding: 12px 14px;
@@ -465,14 +594,37 @@
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
 }
-.game-root #atmo-editor.open {
-  display: flex;
-}
 .game-root .ice-row input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
-  accent-color: #8fd0ff;
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 3px rgba(6, 2, 20, 0.45);
   cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+.game-root .ice-row input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(6, 2, 20, 0.5);
+  transition: transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.game-root .ice-row input[type='checkbox']:checked {
+  background: linear-gradient(90deg, #6bc2ff, #a78bff);
+  border-color: rgba(159, 208, 255, 0.8);
+}
+.game-root .ice-row input[type='checkbox']:checked::after {
+  transform: translateX(16px);
 }
 
 /* ——— portada previa al recorrido ——— */

@@ -1,8 +1,6 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
-import { getScarf } from './skater';
-import { isClassic } from './characters';
 import { saveAtmosphere } from './atmosphere';
 import iceConfig from './ice-config.json';
 
@@ -232,8 +230,8 @@ export function bindIceUi() {
   if (save)
     save.addEventListener('click', () => {
       if (status) status.textContent = 'Guardando…';
-      // todo queda guardado solo en este dispositivo: color del río,
-      // opacidad, bufanda, personaje, niebla y profundidad de campo
+      // todo queda guardado solo en este dispositivo:
+      // color del río, opacidad, niebla y profundidad de campo
       let local = false;
       try {
         localStorage.setItem(
@@ -243,8 +241,6 @@ export function bindIceUi() {
             mid: current.mid,
             deep: current.deep,
             opacity: current.opacity,
-            scarf: getScarf(),
-            mode: isClassic() ? 'classic' : 'ice',
           }),
         );
         local = true;
