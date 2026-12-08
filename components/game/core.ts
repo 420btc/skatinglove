@@ -4,7 +4,7 @@ import * as T from 'three';
 const R = Math.random,
   rnd = (a, b) => a + R() * (b - a),
   L = 40;
-const ren = new T.WebGLRenderer({ antialias: true });
+const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 ren.setPixelRatio(Math.min(devicePixelRatio, 2));
 ren.shadowMap.enabled = true;
 ren.shadowMap.type = T.PCFSoftShadowMap;

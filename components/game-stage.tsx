@@ -143,6 +143,17 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
                 defaultValue="40"
               />
             </label>
+            <label className="ice-row">
+              Calidad
+              <input
+                id="dof-quality"
+                type="range"
+                min="40"
+                max="100"
+                step="5"
+                defaultValue="100"
+              />
+            </label>
           </div>
           <div id="ice-editor">
             <div className="ice-title">Color del río</div>

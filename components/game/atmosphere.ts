@@ -1,15 +1,13 @@
 // @ts-nocheck
 import * as T from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
+import { BokehShader } from 'three/examples/jsm/shaders/BokehShader.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ren, scene, cam } from './core';
 
 // ——— atmósfera: niebla real de la escena y profundidad de campo real ———
 // la niebla usa THREE.Fog (afecta a todos los materiales de la escena) y la
-// profundidad de campo usa EffectComposer + BokehPass (desenfoque por buffer
-// de profundidad). El coste de la profundidad de campo es un render extra por
-// fotograma, por eso solo se activa cuando el jugador lo pide.
+// profundidad de campo reutiliza el color y la profundidad de UN solo render
+// (antes se renderizaba la escena dos veces, que era lo que hundía los FPS).
 
 const STORAGE_KEY = 'rio:atmo';
 
@@ -22,6 +20,7 @@ const cfg = {
   dofFocus: 37,
   dofRadius: 50,
   dofIntensity: 40,
+  dofQuality: 100,
 };
 
 try {
@@ -35,6 +34,8 @@ try {
     if (Number.isFinite(saved.dofFocus)) cfg.dofFocus = saved.dofFocus;
     if (Number.isFinite(saved.dofRadius)) cfg.dofRadius = saved.dofRadius;
     if (Number.isFinite(saved.dofIntensity)) cfg.dofIntensity = saved.dofIntensity;
+    if (Number.isFinite(saved.dofQuality))
+      cfg.dofQuality = Math.max(40, Math.min(100, saved.dofQuality));
   }
 } catch {}
 
@@ -54,41 +55,74 @@ function applyFog() {
 }
 applyFog();
 
-// ——— profundidad de campo ———
-let composer: any = null;
-let bokeh: any = null;
+// ——— profundidad de campo (un solo render de escena) ———
+// La escena se dibuja una sola vez en un render target que lleva su propio
+// buffer de profundidad; después un único pase de pantalla completa aplica el
+// desenfoque leyendo ese color y esa profundidad. Antes la escena se dibujaba
+// dos veces (color y otra vez solo profundidad), que era el gran coste.
+let rt: any = null;
+let bokehMat: any = null;
+let quad: any = null;
 
-function syncComposerSize() {
-  if (!composer) return;
-  composer.setSize(innerWidth, innerHeight);
-  if (bokeh) {
-    bokeh.uniforms.aspect.value = cam.aspect;
-    bokeh.uniforms.nearClip.value = cam.near;
-    bokeh.uniforms.farClip.value = cam.far;
+function targetSize() {
+  const q = Math.max(0.4, Math.min(1, cfg.dofQuality / 100));
+  const s = new T.Vector2();
+  ren.getDrawingBufferSize(s);
+  return [Math.max(2, Math.round(s.x * q)), Math.max(2, Math.round(s.y * q))];
+}
+
+function buildTarget() {
+  const [w, h] = targetSize();
+  const depth = new T.DepthTexture(w, h, T.UnsignedShortType);
+  depth.minFilter = T.NearestFilter;
+  depth.magFilter = T.NearestFilter;
+  rt = new T.WebGLRenderTarget(w, h, {
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+    format: T.RGBAFormat,
+    depthTexture: depth,
+  });
+  if (bokehMat) {
+    bokehMat.uniforms.tColor.value = rt.texture;
+    bokehMat.uniforms.tDepth.value = rt.depthTexture;
   }
 }
 
-function ensureComposer() {
-  if (composer) return;
-  composer = new EffectComposer(ren);
-  composer.addPass(new RenderPass(scene, cam));
-  bokeh = new BokehPass(scene, cam, {
-    focus: cfg.dofFocus,
-    aperture: cfg.dofIntensity * 0.00001,
-    maxblur: cfg.dofRadius * 0.02,
-  });
-  composer.addPass(bokeh);
-  syncComposerSize();
-  addEventListener('resize', syncComposerSize);
+// al cambiar de tamaño o de calidad se rehace el target (con su profundidad)
+function rebuildTarget() {
+  if (!bokehMat || !rt) return;
+  const old = rt;
+  buildTarget();
+  old.dispose();
+}
+
+function ensureDof() {
+  if (!bokehMat) {
+    bokehMat = new T.ShaderMaterial({
+      defines: Object.assign({}, BokehShader.defines, { DEPTH_PACKING: 0 }),
+      uniforms: T.UniformsUtils.clone(BokehShader.uniforms),
+      vertexShader: BokehShader.vertexShader,
+      fragmentShader: BokehShader.fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+    });
+    quad = new FullScreenQuad(bokehMat);
+    addEventListener('resize', rebuildTarget);
+  }
+  if (!rt) buildTarget();
 }
 
 function applyDof() {
   if (!cfg.dof) return;
-  ensureComposer();
-  bokeh.uniforms.focus.value = cfg.dofFocus;
-  bokeh.uniforms.aperture.value = cfg.dofIntensity * 0.00001;
-  bokeh.uniforms.maxblur.value = cfg.dofRadius * 0.02;
-  bokeh.uniforms.aspect.value = cam.aspect;
+  ensureDof();
+  const u = bokehMat.uniforms;
+  u.focus.value = cfg.dofFocus;
+  u.aperture.value = cfg.dofIntensity * 0.00001;
+  // maxblur es una fracción de pantalla: 0.015 = 1.5% (antes 1.0, enorme)
+  u.maxblur.value = cfg.dofRadius * 0.0003;
+  u.aspect.value = cam.aspect;
+  u.nearClip.value = cam.near;
+  u.farClip.value = cam.far;
 }
 
 // el bucle del juego llama a esto en lugar de ren.render()
@@ -97,8 +131,15 @@ export function renderFrame() {
     ren.render(scene, cam);
     return;
   }
-  ensureComposer();
-  composer.render();
+  ensureDof();
+  const u = bokehMat.uniforms;
+  u.aspect.value = cam.aspect;
+  u.nearClip.value = cam.near;
+  u.farClip.value = cam.far;
+  ren.setRenderTarget(rt);
+  ren.render(scene, cam);
+  ren.setRenderTarget(null);
+  quad.render(ren);
 }
 
 // guarda toda la atmósfera en este dispositivo (se llama desde el botón Guardar)
@@ -120,8 +161,9 @@ export function bindAtmosphereUi() {
   const dofFocus = document.getElementById('dof-focus');
   const dofRadius = document.getElementById('dof-radius');
   const dofIntensity = document.getElementById('dof-intensity');
+  const dofQuality = document.getElementById('dof-quality');
   if (!fogOn || !fogColor || !fogAmount || !fogNear || !fogFar) return;
-  if (!dofOn || !dofFocus || !dofRadius || !dofIntensity) return;
+  if (!dofOn || !dofFocus || !dofRadius || !dofIntensity || !dofQuality) return;
 
   // estado inicial
   fogOn.checked = cfg.fog;
@@ -133,6 +175,7 @@ export function bindAtmosphereUi() {
   dofFocus.value = String(cfg.dofFocus);
   dofRadius.value = String(cfg.dofRadius);
   dofIntensity.value = String(cfg.dofIntensity);
+  dofQuality.value = String(cfg.dofQuality);
   applyDof();
 
   if (btn && editor)
@@ -195,5 +238,9 @@ export function bindAtmosphereUi() {
   dofIntensity.oninput = () => {
     cfg.dofIntensity = Number(dofIntensity.value);
     applyDof();
+  };
+  dofQuality.oninput = () => {
+    cfg.dofQuality = Number(dofQuality.value);
+    rebuildTarget();
   };
 }
