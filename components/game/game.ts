@@ -33,6 +33,7 @@ let ptr = null,
   vy = 0,
   spin = 0,
   stride = 0,
+  steer = 0,
   dist = 0,
   feet = [null, null],
   ac,
@@ -305,20 +306,29 @@ function tick() {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
-      turn = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2));
+      const d = Math.atan2(Math.sin(a), Math.cos(a));
+      // zona muerta: apuntar recto no debe hacer temblar el cuerpo
+      turn = Math.abs(d) < 0.06 ? 0 : Math.max(-1, Math.min(1, d * 2.2));
       push = Math.hypot(hit.x - x, hit.z - z) > 1.5 ? 1 : 0;
     }
   }
   if (fallen || arriving) turn = push = 0;
-  h += y ? 0 : turn * dt * 2.8;
+  // suavizado del giro: entra rápido y se suelta algo más lento
+  const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
+  steer += (turn - steer) * steerK;
+  h += y ? 0 : steer * dt * 4.5;
   const fx = Math.sin(h),
     fz = Math.cos(h);
   let f = vx * fx + vz * fz,
     s = vx * fz - vz * fx;
   if (y === 0) {
-    f += push * 8 * dt;
-    s *= Math.exp(-3.5 * dt);
-    f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.35) * dt);
+    if (!menuOpen) {
+      f += push * 8 * dt;
+      s *= Math.exp(-3.5 * dt);
+      f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.25) * dt);
+      // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
+      f *= Math.exp(-steer * steer * 0.38 * dt);
+    }
   }
   f = Math.max(-3, Math.min(11, f));
   vx = fx * f + fz * s;
@@ -327,11 +337,6 @@ function tick() {
     // se desliza y se detiene sola frente a la puerta
     vx *= Math.exp(-2.6 * dt);
     vz *= Math.exp(-2.6 * dt);
-  }
-  if (menuOpen) {
-    // con el menú abierto frena para que no baile la escena
-    vx *= Math.exp(-4 * dt);
-    vz *= Math.exp(-4 * dt);
   }
   x += vx * dt;
   z += vz * dt;
@@ -367,14 +372,14 @@ function tick() {
   }
   const sp = Math.hypot(vx, vz);
   dist = Math.max(dist, -z);
-  stride += dt * (push ? 6 : 0);
+  stride += dt * (push ? 6 + Math.abs(steer) * 2.5 : 0);
   skateSteps(!!push && y === 0 && !fallen && sp > 0.6, stride);
   const sw = push ? Math.sin(stride) : 0;
   girl.position.set(x, y, z);
   girl.rotation.y = h + (air ? air.spin : 0);
   pivot.rotation.x = air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen ? 1.4 : 0;
   pivot.position.y = fallen ? 0.45 : 1.2;
-  body.rotation.set(Math.min(sp * 0.028, 0.26), 0, turn * Math.min(sp * 0.04, 0.32));
+  body.rotation.set(Math.min(sp * 0.03, 0.3), 0, steer * Math.min(sp * 0.07, 0.48));
   if (isClassic()) {
     legs.forEach((l, i) => {
       const s = i ? 1 : -1;
@@ -416,7 +421,7 @@ function tick() {
     charUpdate({
       sp,
       push,
-      turn,
+      turn: steer,
       brake: !!(keys.ArrowDown || keys.KeyS),
       air,
       stride,
@@ -470,11 +475,12 @@ function tick() {
     }
   glints.forEach((g, i) => (g.m.opacity = 0.55 + 0.45 * Math.sin(t * 5 + i * 3)));
   if (y === 0 && !fallen && sp > 2) {
-    const k = turn * Math.min(1, sp / 6);
-    if (Math.abs(k) > 0.25 || Math.abs(s) > 1) {
-      burst(x, z, -fz * k * 2.5 - vx * 0.1, fx * k * 2.5 - vz * 0.1, 7, 1);
+    const k = steer * Math.min(1, sp / 6);
+    if (Math.abs(k) > 0.2 || Math.abs(s) > 1) {
+      const bite = 6 + Math.round(Math.abs(steer) * 9);
+      burst(x, z, -fz * k * 3.2 - vx * 0.1, fx * k * 3.2 - vz * 0.1, bite, 1);
       const side = Math.sign(k || s);
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < 3 + Math.round(Math.abs(steer) * 3); j++) {
         const d = rnd(0.4, 1.6) * side;
         flakes.add(x - fz * d + rnd(-0.2, 0.2), z + fx * d + rnd(-0.2, 0.2));
       }
@@ -554,7 +560,6 @@ function tick() {
       glints[1].add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
     for (let j = 0; j < 12; j++)
       flakes.add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
-    say('♥', 1.2);
   }
   updateGuide(t, (guideT += dt));
   updateLetters(t);
@@ -590,7 +595,7 @@ function tick() {
     cam.position.lerpVectors(arriveFrom, cineCam, e);
     cam.lookAt(cineLook);
   } else {
-    look.lerp(hit.set(x + vx * 0.4, 0, z + vz * 0.4 - 1), 1 - Math.exp(-2.5 * dt));
+    look.lerp(hit.set(x + vx * 0.25, 0, z + vz * 0.25 - 1), 1 - Math.exp(-3 * dt));
     cam.position.set(look.x + 12, 25, look.z + 25);
     cam.lookAt(look);
   }

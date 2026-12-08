@@ -221,7 +221,7 @@ export function charUpdate(o: SkateCtx) {
     air = !!o.air,
     sL = Math.sin(o.stride),
     spN = Math.min(sp / 9, 1),
-    lean = -o.turn * 0.16 * Math.min(sp / 7, 1),
+    lean = -o.turn * 0.34 * Math.min(sp / 6.5, 1),
     sway = 0.02 * Math.sin(o.t * 1.6);
   amp += ((o.push ? 1 : 0) - amp) * (1 - Math.exp(-9 * dt));
   airBlend += ((air ? 1 : 0) - airBlend) * (1 - Math.exp(-11 * dt));
