@@ -51,6 +51,8 @@
   left: 16px;
   top: calc(14px + env(safe-area-inset-top, 0px));
   z-index: 6;
+  transform: scale(1.2);
+  transform-origin: top left;
   padding: 14px 20px 13px;
   border-radius: 22px;
   background: linear-gradient(160deg, rgba(40, 32, 80, 0.6), rgba(22, 16, 48, 0.3));
