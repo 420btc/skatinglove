@@ -10,33 +10,62 @@ dg.arc(16, 16, 13, 0, 7);
 dg.fill();
 const dotTex = new T.CanvasTexture(dc);
 
-// ——— nieve ambiental que cae en bucle alrededor del patinador ———
-function cloud(n, size, op) {
+// ——— nieve ambiental en tres capas (lejana, media y cercana) ———
+const [sc, sx] = canvas(32);
+const sgr = sx.createRadialGradient(16, 16, 0, 16, 16, 16);
+sgr.addColorStop(0, 'rgba(255,255,255,1)');
+sgr.addColorStop(0.45, 'rgba(255,255,255,0.9)');
+sgr.addColorStop(1, 'rgba(255,255,255,0)');
+sx.fillStyle = sgr;
+sx.fillRect(0, 0, 32, 32);
+const snowTex = new T.CanvasTexture(sc);
+
+function snowLayer(count, size, opacity, spread, speed, drift, top) {
   const q = new T.BufferGeometry(),
-    p = new Float32Array(n * 3);
+    p = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    p[i * 3] = rnd(-spread, spread);
+    p[i * 3 + 1] = rnd(0, top);
+    p[i * 3 + 2] = rnd(-spread, spread);
+  }
   q.setAttribute('position', new T.BufferAttribute(p, 3));
-  const [c, x] = canvas(32);
-  x.fillStyle = '#fff';
-  x.beginPath();
-  x.arc(16, 16, 14, 0, 7);
-  x.fill();
   const o = new T.Points(
     q,
     new T.PointsMaterial({
-      map: new T.CanvasTexture(c),
+      map: snowTex,
       size,
       transparent: true,
-      opacity: op,
+      opacity,
       depthWrite: false,
     }),
   );
   o.frustumCulled = false;
   o.renderOrder = 3;
   scene.add(o);
-  return { p, q, v: [] };
+  return { p, q, count, spread, speed, drift, top };
 }
-const snow = cloud(700, 0.15, 0.85);
-for (let i = 0; i < 700; i++) snow.p.set([rnd(-25, 25), rnd(0, 18), rnd(-25, 25)], i * 3);
+const snowLayers = [
+  snowLayer(1700, 0.16, 0.6, 36, 1.1, 0.35, 22),
+  snowLayer(1100, 0.23, 0.8, 28, 1.6, 0.5, 20),
+  snowLayer(800, 0.32, 0.95, 20, 2.3, 0.7, 18),
+];
+
+function updateSnow(dt, x, z, t) {
+  for (const L of snowLayers) {
+    const p = L.p;
+    for (let i = 0; i < L.count; i++) {
+      const j = i * 3;
+      p[j] += Math.sin(t * 0.8 + i * 1.7) * dt * L.drift;
+      p[j + 1] -= L.speed * dt;
+      if (p[j + 1] < 0) p[j + 1] = L.top;
+      if (p[j] - x > L.spread) p[j] -= L.spread * 2;
+      else if (p[j] - x < -L.spread) p[j] += L.spread * 2;
+      if (p[j + 2] - z > L.spread) p[j + 2] -= L.spread * 2;
+      else if (p[j + 2] - z < -L.spread) p[j + 2] += L.spread * 2;
+    }
+    L.q.attributes.position.needsUpdate = true;
+  }
+}
 
 // ——— partículas con vida propia: física, caída al hielo y desvanecido ———
 const POINT_VERT = `
@@ -290,9 +319,10 @@ function ribbon(half, color, opacity, map, order) {
 }
 const halo = ribbon(0.17, 0x9fc4ff, 0.42, new T.CanvasTexture(gc), 2),
   line = ribbon(0.018, 0xfbf8ff, 0.95, null, 3);
+const RIBBONS = [halo, line];
 
 // desvanecido suave del alfa en las puntas del trazo de cada pisada
-const FADE = 10;
+const FADE = 24;
 function alphaSeg(r, seg, a0, a1) {
   const c = r.col.array,
     s = seg * 24;
@@ -433,18 +463,44 @@ function endStroke() {
 }
 
 // avanza el reloj de las estelas y sube solo los tramos recién marcados
+let purpleWanted = false,
+  purpleStart = -1;
+
+// al completar BESO, la estela blanca pasa a un morado animado
+export function celebrateTrail() {
+  purpleWanted = true;
+}
+
 function updateMarks(t) {
   fxNow = t;
-  halo.mat.uniforms.uTime.value = t;
-  line.mat.uniforms.uTime.value = t;
+  if (purpleWanted) {
+    if (purpleStart < 0) purpleStart = t;
+    const k = Math.min(1, (t - purpleStart) / 1.4),
+      e = k * k * (3 - 2 * k),
+      pulse = 0.5 + 0.5 * Math.sin((t - purpleStart) * 4),
+      pr = 0.55 + 0.24 * pulse,
+      pg = 0.18 + 0.3 * pulse,
+      pb = 0.96;
+    line.mat.uniforms.uColor.value.setRGB(
+      0.984 + (pr - 0.984) * e,
+      0.973 + (pg - 0.973) * e,
+      1 + (pb - 1) * e,
+    );
+  }
+  for (const r of RIBBONS) r.mat.uniforms.uTime.value = t;
   if (bornLo <= bornHi) {
-    for (const r of [halo, line]) {
-      r.born.updateRange = { offset: bornLo * 6, count: (bornHi - bornLo + 1) * 6 };
+    const segs = bornHi - bornLo + 1;
+    for (const r of RIBBONS) {
+      r.a.updateRange = { offset: bornLo * 18, count: segs * 18 };
+      r.a.needsUpdate = true;
+      r.born.updateRange = { offset: bornLo * 6, count: segs * 6 };
       r.born.needsUpdate = true;
     }
   } else if (bornHi >= 0) {
     // el anillo dio la vuelta: se sube entero
-    for (const r of [halo, line]) {
+    for (const r of RIBBONS) {
+      r.a.updateRange = { offset: 0, count: -1 };
+      r.a.needsUpdate = true;
       r.born.updateRange = { offset: 0, count: -1 };
       r.born.needsUpdate = true;
     }
@@ -454,7 +510,6 @@ function updateMarks(t) {
 }
 
 export {
-  snow,
   spray,
   burst,
   halo,
@@ -466,4 +521,6 @@ export {
   ti,
   updateSpray,
   updateMarks,
+  updateSnow,
+  celebrateTrail,
 };

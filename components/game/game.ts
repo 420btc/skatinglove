@@ -7,17 +7,15 @@ import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
 import {
-  snow,
   burst,
-  halo,
-  line,
   flakes,
   glints,
   mark,
   endStroke,
-  ti,
   updateSpray,
   updateMarks,
+  updateSnow,
+  celebrateTrail,
 } from './effects';
 import { GOAL, DOOR, STAGES, updateGuide } from './journey';
 import {
@@ -479,7 +477,6 @@ function tick() {
     py = p.y;
     pz = p.z;
   });
-  const t0 = ti;
   [-1, 1].forEach((s, i) => {
     const lift = Math.max(0, sw * s) > 0.5,
       w = 0.18 + Math.max(0, sw * s) * 0.45,
@@ -494,12 +491,6 @@ function tick() {
     } else feet[i] = null;
   });
   if (!feet[0] && !feet[1]) endStroke();
-  if (ti !== t0)
-    for (const { a } of [halo, line]) {
-      a.updateRange =
-        ti > t0 ? { offset: t0 * 18, count: (ti - t0) * 18 } : { offset: 0, count: -1 };
-      a.needsUpdate = true;
-    }
   glints.forEach((g, i) => (g.m.opacity = 0.55 + 0.45 * Math.sin(t * 5 + i * 3)));
   if (y === 0 && !fallen && sp > 2) {
     const k = steer * Math.min(1, sp / 6);
@@ -533,18 +524,7 @@ function tick() {
   }
   fallen = Math.max(0, fallen - dt);
   updateSpray(dt);
-  for (let i = 0; i < 700; i++) {
-    const p = snow.p,
-      j = i * 3;
-    p[j] += Math.sin(t + i) * dt * 0.5;
-    p[j + 1] -= dt * 1.1;
-    if (p[j + 1] < 0) p[j + 1] = 18;
-    if (p[j] - x > 25) p[j] -= 50;
-    if (p[j] - x < -25) p[j] += 50;
-    if (p[j + 2] - z > 25) p[j + 2] -= 50;
-    if (p[j + 2] - z < -25) p[j + 2] += 50;
-  }
-  snow.q.attributes.position.needsUpdate = true;
+  updateSnow(dt, x, z, t);
   updateMarks(t);
   flakes.update(dt);
 
@@ -560,6 +540,8 @@ function tick() {
       glints[1].add(letter.x + rnd(-1, 1), letter.z + rnd(-1, 1));
     for (let j = 0; j < 22; j++)
       flakes.add(letter.x + rnd(-1.2, 1.2), letter.z + rnd(-1.2, 1.2));
+    // BESO completo: la estela de las cuchillas se vuelve morada animada
+    if (letter.n === letter.total) celebrateTrail();
     say(
       letter.n === letter.total
         ? 'BESO · te lo debo'
