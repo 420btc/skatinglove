@@ -258,12 +258,23 @@ function setFrame(w, h) {
   }
 }
 setFrame(photoW, photoH);
-new T.TextureLoader().load('/images/interior-restaurante.jpg?v=3', (tex) => {
-  tex.anisotropy = 4;
-  interiorMat.map = tex;
-  interiorMat.color.set(0xffffff);
-  interiorMat.needsUpdate = true;
-  const aspect = tex.image.width / tex.image.height;
+// el fondo del pasillo es un vídeo (cocinero.mp4), encajado entero en la pared
+const hallVideo = document.createElement('video');
+hallVideo.src = '/cocinero.mp4';
+hallVideo.muted = true;
+hallVideo.loop = true;
+hallVideo.playsInline = true;
+hallVideo.preload = 'auto';
+const hallVideoTex = new T.VideoTexture(hallVideo);
+hallVideoTex.minFilter = T.LinearFilter;
+hallVideoTex.magFilter = T.LinearFilter;
+hallVideoTex.generateMipmaps = false;
+interiorMat.map = hallVideoTex;
+interiorMat.color.set(0xffffff);
+interiorMat.needsUpdate = true;
+hallVideo.addEventListener('loadedmetadata', () => {
+  const aspect = hallVideo.videoWidth / hallVideo.videoHeight;
+  if (!(aspect > 0)) return;
   let w = MAX_PHOTO_W,
     h = w / aspect;
   if (h > MAX_PHOTO_H) {
@@ -274,6 +285,17 @@ new T.TextureLoader().load('/images/interior-restaurante.jpg?v=3', (tex) => {
   interior.geometry = new T.PlaneGeometry(w, h);
   setFrame(w, h);
 });
+
+// arranca / detiene el vídeo de la pared al entrar y salir del restaurante
+export function playHallVideo() {
+  hallVideo.play().catch(() => {});
+}
+export function stopHallVideo() {
+  try {
+    hallVideo.pause();
+    hallVideo.currentTime = 0;
+  } catch {}
+}
 
 // apliques cálidos dentro del pasillo
 for (const z of [-2.6, -5.6]) {

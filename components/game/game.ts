@@ -19,7 +19,7 @@ import {
   updateSnow,
   celebrateTrail,
 } from './effects';
-import { GOAL, DOOR, STAGES, updateGuide } from './journey';
+import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo } from './journey';
 import {
   lettersTotal,
   getLettersFound,
@@ -242,6 +242,48 @@ function trick(k) {
   } else air.fresh[k] = 1;
 }
 const flipName = () => (air.flip > 0 ? 'Mortal adelante' : 'Mortal atrás');
+
+// ——— gesto circular con el ratón: un círculo completo lanza un giro de 360 ———
+const CIRCLE_TURN = Math.PI * 1.8; // algo permisivo: casi una vuelta completa
+let gesture = null;
+function gestureStart(e) {
+  gesture = { lx: e.clientX, ly: e.clientY, dx: 0, dy: 0, has: false, total: 0 };
+}
+function gestureMove(e) {
+  if (!gesture) return;
+  const mx = e.clientX - gesture.lx,
+    my = e.clientY - gesture.ly,
+    len = Math.hypot(mx, my);
+  if (len < 5) return;
+  gesture.lx = e.clientX;
+  gesture.ly = e.clientY;
+  const nx = mx / len,
+    ny = my / len;
+  if (!gesture.has) {
+    gesture.dx = nx;
+    gesture.dy = ny;
+    gesture.has = true;
+    return;
+  }
+  // suma del cambio de dirección: recto = 0, un círculo = ±2π
+  gesture.total += Math.atan2(gesture.dx * ny - gesture.dy * nx, gesture.dx * nx + gesture.dy * ny);
+  gesture.dx = nx;
+  gesture.dy = ny;
+  if (Math.abs(gesture.total) >= CIRCLE_TURN) {
+    const dir = gesture.total > 0 ? 1 : -1;
+    gesture.total = 0;
+    spin360(dir);
+  }
+}
+function gestureEnd() {
+  gesture = null;
+}
+function spin360(dir: number) {
+  if (stopped || arriving || introActive || photoCine) return;
+  if (!air) jump();
+  if (!air) return;
+  air.goal += TAU * (dir >= 0 ? 1 : -1);
+}
 function land() {
   const turns = Math.round(Math.abs(air.spin) / TAU),
     err = Math.abs(air.spin - Math.round(air.spin / TAU) * TAU),
@@ -281,6 +323,7 @@ addEventListener('keyup', (e) => (keys[e.code] = 0));
 addEventListener('blur', () => {
   for (const k in keys) keys[k] = 0;
   ptr = null;
+  gestureEnd();
   if (menuOpen) setTrickMenu(false);
 });
 const cv = ren.domElement,
@@ -315,6 +358,7 @@ cv.onpointerdown = (e) => {
   if (photoCine) return;
   cv.setPointerCapture(e.pointerId);
   setP(e);
+  gestureStart(e);
   sound();
 };
 cv.addEventListener('mousedown', (e) => {
@@ -333,15 +377,20 @@ cv.onpointermove = (e) => {
     updateTrickMenuSelection(e.clientY);
     return;
   }
-  if (ptr) setP(e);
+  if (ptr) {
+    setP(e);
+    gestureMove(e);
+  }
 };
 cv.onpointerup = (e) => {
   if (e.button !== 0) return;
   ptr = null;
+  gestureEnd();
 };
 cv.onpointercancel = () => {
   if (menuOpen) setTrickMenu(false);
   ptr = null;
+  gestureEnd();
 };
 
 const ray = new T.Raycaster(),
@@ -388,14 +437,15 @@ function tick() {
     s = vx * fz - vz * fx;
   if (y === 0) {
     if (!menuOpen) {
-      f += push * 8 * dt;
+      // 10% menos de velocidad de patinaje
+      f += push * 7.2 * dt;
       s *= Math.exp(-3.5 * dt);
       f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
       f *= Math.exp(-steer * steer * 0.38 * dt);
     }
   }
-  f = Math.max(-3, Math.min(11, f));
+  f = Math.max(-2.7, Math.min(9.9, f));
   vx = fx * f + fz * s;
   vz = fz * f - fx * s;
   if (arriving) {
@@ -628,6 +678,7 @@ function tick() {
     arriveSent = false;
     arriveFrom.copy(cam.position);
     arriveLook.copy(look);
+    playHallVideo();
     setTrickMenu(false);
     say('Has llegado', 9);
     for (const id of ['chars']) {
@@ -913,6 +964,8 @@ export function stopGame() {
   running = false;
   stopped = true;
   introActive = false;
+  gestureEnd();
+  stopHallVideo();
   setTrickMenu(false);
   const tut = document.getElementById('tut-mouse');
   if (tut) tut.classList.remove('show');

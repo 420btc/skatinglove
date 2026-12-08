@@ -22,7 +22,7 @@ function StartScreen({
 }) {
   return (
     <main className={`start-screen${leaving ? ' start-leaving' : ''}`}>
-      <img className="start-bg" src="/proyecto.jpeg" alt="El invierno te espera" />
+      <img className="start-bg" src="/proyecto2.jpeg" alt="¿Qué hay para cenar?" />
       <div className="start-veil" />
       <Snowfall />
       <div className="start-content">

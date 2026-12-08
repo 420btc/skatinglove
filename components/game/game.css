@@ -682,7 +682,8 @@
   inset: 0;
   z-index: 20;
   display: grid;
-  place-items: center;
+  place-items: end center;
+  padding-bottom: max(9vh, 46px);
   overflow: hidden;
   background: #000;
 }

@@ -73,7 +73,7 @@ export default function MenuExperience() {
   if (screen === 'welcome')
     return (
       <main className="menu-cover">
-        <img className="menu-cover-bg" src="/proyecto2.jpeg" alt="¿Qué hay para cenar?" />
+        <img className="menu-cover-bg" src="/proyecto3.jpg" alt="Tu menú favorito, está aquí" />
         <div className="menu-cover-veil" />
         <Snowfall variant="dark" />
         <div className="start-action menu-cover-action">
