@@ -12,7 +12,7 @@ export const STAGES = [
   { d: 390, m: 'O tu haciendo trucos y yo fotos! ...' },
   { d: 520, m: 'Ya se ve un brillo cálido al fondo' },
   { d: 650, m: 'Queda poco. Sigue las letras' },
-  { d: 750, m: 'Ahí está. Te espera una mesa para dos' },
+  { d: 805, m: 'Ahí está. Te espera una mesa para dos' },
 ];
 
 // ——— estela de puntos luminosos (solo el primer minuto) ———
