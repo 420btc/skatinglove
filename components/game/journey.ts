@@ -7,9 +7,8 @@ export const GOAL = 850;
 export const DOOR = new T.Vector3(cx(-GOAL), 0, -GOAL + 1);
 
 export const STAGES = [
-  { d: 0, m: 'Sigue la estela de luz' },
   { d: 120, m: 'Muy bien… no hay prisa' },
-  { d: 250, m: 'Las letras forman BESO' },
+  { d: 250, m: 'Sigue el brillo entre la nieve' },
   { d: 390, m: 'A mitad del río. Respira.' },
   { d: 520, m: 'Ya se ve un brillo cálido al fondo' },
   { d: 650, m: 'Queda poco. Sigue las letras' },

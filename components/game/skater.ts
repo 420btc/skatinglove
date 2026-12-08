@@ -47,7 +47,7 @@ const legs = [-1, 1].map((s) => {
 const neck = new T.Object3D();
 neck.position.set(0, 1.52, -0.2);
 body.add(neck);
-const scarf = [...Array(9)].map(() => mesh(box, teal, scene, 0, 1.5, 0, 0.2, 0.07, 0.28));
+const scarf = [...Array(7)].map(() => mesh(box, teal, scene, 0, 1.5, 0, 0.2, 0.07, 0.28));
 scene.add(girl);
 const mirror = girl.clone(true);
 mirror.scale.y = -1;

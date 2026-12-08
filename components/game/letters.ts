@@ -1,6 +1,6 @@
 // @ts-nocheck
 import * as T from 'three';
-import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
+import fontJson from './helvetiker_bold.typeface.json';
 import { scene, cx } from './core';
 
 export const lettersTotal = 4;

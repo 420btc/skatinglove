@@ -30,8 +30,7 @@ function StartScreen({
           <em>te espera</em>
         </h1>
         <p className="start-sub">
-          El hielo esta noche es tuyo. Sigue la estela y las letras de BESO hasta la mesa para
-          dos.
+          El hielo esta noche es tuyo. Sigue la estela de luz hasta la mesa para dos.
         </p>
         <div className={`start-action${blade ? ' is-blade' : ''}`}>
           <button type="button" className="start-btn" onClick={onStart}>
@@ -53,7 +52,10 @@ export default function Experience() {
 
   const bladeDone = useCallback(() => {
     setRevealing(true)
-    window.setTimeout(() => setPhase('skate'), 700)
+    window.setTimeout(() => {
+      setPhase('skate')
+      window.dispatchEvent(new CustomEvent('rio:play'))
+    }, 700)
   }, [])
 
   const handleArrive = useCallback(() => {

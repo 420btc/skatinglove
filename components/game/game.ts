@@ -4,21 +4,21 @@ import { R, rnd, L, ren, scene, cam, sun, cx, hw } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk } from './world';
 import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
-import { initSteps, skateSteps, kissSound } from './audio';
+import { initSteps, skateSteps } from './audio';
 import { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti } from './effects';
 import { GOAL, DOOR, STAGES, updateGuide } from './journey';
-import {
-  kissesTotal,
-  getKissesFound,
-  collectKiss,
-  updateKisses,
-} from './kisses';
 import {
   lettersTotal,
   getLettersFound,
   collectLetter,
   updateLetters,
 } from './letters';
+import {
+  heartsTotal,
+  getHeartsFound,
+  collectHeart,
+  updateHearts,
+} from './hearts';
 import './signs';
 
 const keys: Record<string, number> = {};
@@ -45,6 +45,82 @@ let running = false,
 const arriveFrom = new T.Vector3(),
   cineCam = new T.Vector3(),
   cineLook = new T.Vector3();
+
+const TRICKS = [
+  { key: 'KeyQ', label: 'Spagat' },
+  { key: 'KeyE', label: 'Agarre' },
+  { key: 'KeyR', label: 'Estrella' },
+  { key: 'KeyF', label: 'Biellmann' },
+  { key: 'ArrowUp', label: 'Mortal' },
+];
+let menuOpen = false,
+  menuIndex = 0,
+  menuAnchorY = 0,
+  menuW = 160,
+  menuH = 210;
+const menuPoint = new T.Vector3();
+
+function trickRowEls() {
+  return document.querySelectorAll<HTMLElement>('#trick-menu .trick-row');
+}
+function markTrickRows() {
+  trickRowEls().forEach((r, i) => r.classList.toggle('on', i === menuIndex));
+}
+function setTrickMenu(open: boolean) {
+  if (stopped || arriving) open = false;
+  const menu = document.getElementById('trick-menu');
+  if (!menu) return;
+  menuOpen = open;
+  menu.classList.toggle('open', open);
+  menu.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    markTrickRows();
+    menuW = menu.offsetWidth || 160;
+    menuH = menu.offsetHeight || 210;
+    updateTrickMenuPosition();
+  }
+}
+function updateTrickMenuSelection(clientY: number) {
+  if (!menuOpen) return;
+  const STEP = 54;
+  let moved = false;
+  for (;;) {
+    const dy = clientY - menuAnchorY;
+    if (Math.abs(dy) < STEP) break;
+    const dir = dy > 0 ? 1 : -1;
+    const next = Math.max(0, Math.min(TRICKS.length - 1, menuIndex + dir));
+    if (next === menuIndex) {
+      // ya en el extremo: reancla sin acumular
+      menuAnchorY = clientY;
+      break;
+    }
+    menuIndex = next;
+    menuAnchorY += dir * STEP;
+    moved = true;
+  }
+  if (moved) markTrickRows();
+}
+function updateTrickMenuPosition() {
+  if (!menuOpen) return;
+  const menu = document.getElementById('trick-menu');
+  if (!menu) return;
+  menuPoint.set(x, 2.5, z).project(cam);
+  const sx = (menuPoint.x * 0.5 + 0.5) * innerWidth;
+  const sy = (-menuPoint.y * 0.5 + 0.5) * innerHeight;
+  let left = sx + 78;
+  if (left + menuW > innerWidth - 12) left = sx - menuW - 78;
+  left = Math.max(12, Math.min(innerWidth - menuW - 12, left));
+  let top = sy - menuH / 2;
+  top = Math.max(12, Math.min(innerHeight - menuH - 12, top));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
+function performTrickFromMenu() {
+  const t = TRICKS[menuIndex];
+  if (t) trick(t.key);
+  setTrickMenu(false);
+}
+
 function sound() {
   if (ac) {
     ac.resume();
@@ -76,18 +152,28 @@ const POSE: Record<string, [string, number]> = {
   };
 let air = null,
   points = 0,
-  fallen = 0,
-  msgT = 0;
-function say(m, s = 1.6) {
+  fallen = 0;
+function say(m, s = 1.6, big = false) {
   const t = document.getElementById('toast');
   if (!t) return;
+  t.classList.toggle('big', big);
   t.textContent = m;
-  msgT = s;
+  t.style.animation = 'none';
+  void t.offsetWidth;
+  t.style.animation = `toast-life ${s}s ease forwards`;
 }
 function add(n, p) {
   air.list.push([n, p]);
   say(air.list.map((a) => a[0]).join(' + '));
 }
+let introStarted = false;
+function startIntroMessages() {
+  if (introStarted) return;
+  introStarted = true;
+  say('Sigue hacia delante', 3, true);
+  window.setTimeout(() => say('Tu menú está al final de este río…', 3, true), 3050);
+}
+addEventListener('rio:play', startIntroMessages);
 function jump(v?: number) {
   if (stopped || arriving || y !== 0 || fallen) return;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
@@ -144,8 +230,6 @@ addEventListener('keydown', (e) => {
   if (stopped) return;
   keys[e.code] = 1;
   sound();
-  const help = document.getElementById('help');
-  if (help) help.style.opacity = '0';
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat || arriving) return;
   if (e.code === 'Space') jump();
@@ -155,6 +239,7 @@ addEventListener('keyup', (e) => (keys[e.code] = 0));
 addEventListener('blur', () => {
   for (const k in keys) keys[k] = 0;
   ptr = null;
+  if (menuOpen) setTrickMenu(false);
 });
 const cv = ren.domElement,
   setP = (e) =>
@@ -162,23 +247,44 @@ const cv = ren.domElement,
       (e.clientX / cv.clientWidth) * 2 - 1,
       1 - ((e.clientY - cv.getBoundingClientRect().top) / cv.clientHeight) * 2,
     ));
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.onpointerdown = (e) => {
   if (stopped) return;
+  if (menuOpen) {
+    if (e.button === 0) performTrickFromMenu();
+    return;
+  }
+  if (e.button !== 0) return;
   cv.setPointerCapture(e.pointerId);
   setP(e);
   sound();
-  const help = document.getElementById('help');
-  if (help) help.style.opacity = '0';
 };
-cv.onpointermove = (e) => ptr && setP(e);
-cv.onpointerup = cv.onpointercancel = () => (ptr = null);
-for (const b of document.querySelectorAll<HTMLButtonElement>('#bar button'))
-  b.onclick = () => {
-    b.blur();
-    if (stopped || arriving) return;
-    const k = b.dataset.k;
-    k === 'Space' ? jump() : trick(k);
-  };
+cv.addEventListener('mousedown', (e) => {
+  if (e.button !== 2) return;
+  e.preventDefault();
+  if (stopped || arriving) return;
+  sound();
+  if (menuOpen) setTrickMenu(false);
+  else {
+    menuAnchorY = e.clientY;
+    setTrickMenu(true);
+  }
+});
+cv.onpointermove = (e) => {
+  if (menuOpen) {
+    updateTrickMenuSelection(e.clientY);
+    return;
+  }
+  if (ptr) setP(e);
+};
+cv.onpointerup = (e) => {
+  if (e.button !== 0) return;
+  ptr = null;
+};
+cv.onpointercancel = () => {
+  if (menuOpen) setTrickMenu(false);
+  ptr = null;
+};
 
 const ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0),
@@ -194,7 +300,7 @@ function tick() {
   wind.value = t;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
-  if (ptr && !arriving) {
+  if (ptr && !arriving && !menuOpen) {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
@@ -220,6 +326,11 @@ function tick() {
     // se desliza y se detiene sola frente a la puerta
     vx *= Math.exp(-2.6 * dt);
     vz *= Math.exp(-2.6 * dt);
+  }
+  if (menuOpen) {
+    // con el menú abierto frena para que no baile la escena
+    vx *= Math.exp(-4 * dt);
+    vz *= Math.exp(-4 * dt);
   }
   x += vx * dt;
   z += vz * dt;
@@ -319,12 +430,17 @@ function tick() {
   mirror.position.y = -y;
   girl.updateMatrixWorld();
   let { x: px, y: py, z: pz } = neck.getWorldPosition(hit);
+  const scarfFloor = 0.12;
   scarf.forEach((o, i) => {
     const p = o.position,
       k = 1 - Math.exp(-(30 - i * 2) * dt);
     p.x += (px - fx * 0.22 - p.x) * k;
     p.z += (pz - fz * 0.22 - p.z) * k;
-    p.y += (py - 0.45 / (1 + sp) + Math.sin(t * 9 - i) * 0.04 - p.y) * k;
+    const resting = p.y <= scarfFloor + 0.03;
+    const sway = resting ? 0 : Math.sin(t * 9 - i) * 0.04;
+    p.y += (py - 0.45 / (1 + sp) + sway - p.y) * k;
+    // el hielo la sostiene: la bufanda se apoya y resbala, no lo atraviesa
+    if (p.y < scarfFloor) p.y = scarfFloor;
     o.lookAt(px, py, pz);
     px = p.x;
     py = p.y;
@@ -381,10 +497,6 @@ function tick() {
       vz -= 1.4 * vn * nz;
     }
   }
-  if (msgT > 0 && (msgT -= dt) <= 0) {
-    const tEl = document.getElementById('toast');
-    if (tEl) tEl.textContent = '';
-  }
   fallen = Math.max(0, fallen - dt);
   for (let i = 0; i < 500; i++) {
     const v = spray.v[i];
@@ -415,7 +527,7 @@ function tick() {
 
   // ——— la experiencia guiada ———
   while (stage < STAGES.length && dist >= STAGES[stage].d) {
-    say(STAGES[stage].m, stage === 0 ? 7 : 3.2);
+    say(STAGES[stage].m, 3.2);
     stage++;
   }
   const letter = collectLetter(x, z);
@@ -428,23 +540,24 @@ function tick() {
     say(
       letter.n === letter.total
         ? 'BESO · te lo debo'
-        : `${letter.word} · ${letter.n}/${letter.total}`,
+        : letter.letter === 'E'
+          ? 'Hay palabras que solo el hielo sabe decirte…'
+          : `${letter.word} · ${letter.n}/${letter.total}`,
       3,
     );
   }
-  const kiss = collectKiss(x, z);
-  if (kiss) {
-    kissSound();
-    burst(x, z, 0, 0, 44, 2.6);
-    for (let j = 0; j < 16; j++)
-      glints[1].add(kiss.x + rnd(-1, 1), kiss.z + rnd(-1, 1));
-    for (let j = 0; j < 20; j++)
-      flakes.add(kiss.x + rnd(-1.3, 1.3), kiss.z + rnd(-1.3, 1.3));
-    say(`Beso ${kiss.n} de ${kiss.total} · te lo debo`, 2.8);
+  const heart = collectHeart(x, z);
+  if (heart) {
+    burst(x, z, 0, 0, 26, 1.8);
+    for (let j = 0; j < 14; j++)
+      glints[1].add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
+    for (let j = 0; j < 12; j++)
+      flakes.add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
+    say('♥', 1.2);
   }
   updateGuide(t, (guideT += dt));
-  updateKisses(t);
   updateLetters(t);
+  updateHearts(t);
   if (
     !arriving &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
@@ -452,8 +565,9 @@ function tick() {
     arriving = true;
     arriveT = 0;
     arriveFrom.copy(cam.position);
+    setTrickMenu(false);
     say('Has llegado', 6);
-    for (const id of ['help', 'bar', 'chars']) {
+    for (const id of ['chars']) {
       const el = document.getElementById(id);
       if (el) el.style.opacity = '0';
     }
@@ -462,9 +576,7 @@ function tick() {
 
   const score = document.getElementById('score');
   if (score)
-    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal}`;
-  const kissesEl = document.getElementById('kisses');
-  if (kissesEl) kissesEl.textContent = `Besos ${getKissesFound()}/${kissesTotal}`;
+    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal} · ♥ ${getHeartsFound()}/${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
 
@@ -492,14 +604,17 @@ export function startGame() {
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
+  setTrickMenu(false);
   clock.getDelta();
   running = true;
   requestAnimationFrame(tick);
+  window.setTimeout(startIntroMessages, 4000);
 }
 
 export function stopGame() {
   running = false;
   stopped = true;
+  setTrickMenu(false);
   if (gain) gain.gain.value = 0;
   if (ac) {
     try {

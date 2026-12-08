@@ -23,17 +23,20 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       <div className="fx" id="vig" />
       <div id="hud">
         <h1>El invierno te espera</h1>
-        <div id="score">0 m · BESO 0/4</div>
-        <div id="kisses">Besos 0/5</div>
+        <div id="score">0 m · BESO 0/4 · ♥ 0/6</div>
         <div id="progress">
           <div id="prog-fill" />
         </div>
       </div>
-      <div id="help">
-        Mantén pulsado hacia donde quieras ir, o usa las flechas / WASD. Espacio para saltar. En
-        el aire: ← → giran, ↑ ↓ mortales.
-      </div>
       <div id="toast" aria-live="polite" />
+      <div id="trick-menu" aria-hidden="true">
+        <div className="trick-row on">Spagat</div>
+        <div className="trick-row">Agarre</div>
+        <div className="trick-row">Estrella</div>
+        <div className="trick-row">Biellmann</div>
+        <div className="trick-row">Mortal</div>
+        <div className="trick-hint">Clic izq.: hacer</div>
+      </div>
       <div id="chars">
         <button id="charBtn" type="button" aria-expanded="false">
           Personaje
@@ -46,32 +49,6 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
             Patinadora 3D
           </button>
         </div>
-      </div>
-      <div id="bar">
-        <button type="button" data-k="Space">
-          Saltar
-        </button>
-        <button type="button" data-k="Spin">
-          Giro ← →
-        </button>
-        <button type="button" data-k="ArrowUp">
-          Mortal ↑
-        </button>
-        <button type="button" data-k="ArrowDown">
-          Mortal atrás ↓
-        </button>
-        <button type="button" data-k="KeyQ">
-          Spagat Q
-        </button>
-        <button type="button" data-k="KeyE">
-          Agarre E
-        </button>
-        <button type="button" data-k="KeyR">
-          Estrella R
-        </button>
-        <button type="button" data-k="KeyF">
-          Biellmann F
-        </button>
       </div>
     </div>
   )

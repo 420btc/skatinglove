@@ -132,7 +132,7 @@ function makeChunk(i) {
   for (let k = 0; k < 7; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
-    bush(G, cx(z) + s * (hw(z) + rnd(0.5, 3)), 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
+    bush(G, cx(z) + s * (hw(z) + rnd(2, 4.2)), 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
   }
   for (let k = 0; k < 16; k++) {
     const z = z0 + R() * L,
@@ -151,7 +151,7 @@ function makeChunk(i) {
     mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
     islands.push({ x: px, z, r: r + 0.3, i });
     for (let j = 0; j < 3; j++) pine(G, px + rnd(-0.4, 0.4) * r, z + rnd(-0.4, 0.4) * r);
-    bush(G, px + r * 0.6, 0.6, z, rnd(0.7, 1.2), redM);
+    bush(G, px + rnd(-0.2, 0.2) * r, 0.6, z, rnd(0.55, 0.9), redM);
   }
   scene.add(G);
   chunks.set(i, { G, geos });
