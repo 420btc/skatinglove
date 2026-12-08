@@ -2,20 +2,20 @@
 
 import { useEffect } from 'react'
 
-export default function GameStage({ onArrive }: { onArrive: () => void }) {
+export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
   useEffect(() => {
     let alive = true
     import('./game/game').then((m) => {
-      if (alive) m.startGame()
+      if (alive) m.startGame({ endless })
     })
-    const handler = () => onArrive()
-    window.addEventListener('rio:arrive', handler)
+    const handler = () => onArrive?.()
+    if (onArrive) window.addEventListener('rio:arrive', handler)
     return () => {
       alive = false
-      window.removeEventListener('rio:arrive', handler)
+      if (onArrive) window.removeEventListener('rio:arrive', handler)
       import('./game/game').then((m) => m.stopGame())
     }
-  }, [onArrive])
+  }, [onArrive, endless])
 
   return (
     <div id="game-stage" className="game-root">
@@ -24,19 +24,23 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       <div id="cine-fade" aria-hidden="true" />
       <div id="hud">
         <h1>El invierno te espera</h1>
-        <div id="hearts">♥ 0 / 13</div>
+        {!endless && <div id="hearts">♥ 0 / 13</div>}
         <div id="score">
           <span id="score-dist">0 m</span>
-          <span id="beso" aria-label="Letras BESO">
-            <span className="wl">B</span>
-            <span className="wl">E</span>
-            <span className="wl">S</span>
-            <span className="wl">O</span>
-          </span>
+          {!endless && (
+            <span id="beso" aria-label="Letras BESO">
+              <span className="wl">B</span>
+              <span className="wl">E</span>
+              <span className="wl">S</span>
+              <span className="wl">O</span>
+            </span>
+          )}
         </div>
-        <div id="progress">
-          <div id="prog-fill" />
-        </div>
+        {!endless && (
+          <div id="progress">
+            <div id="prog-fill" />
+          </div>
+        )}
         <div id="fps" aria-hidden="true">
           — FPS
         </div>
@@ -105,9 +109,11 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
           <button type="button" data-c="classic" className="on">
             Clásica
           </button>
-          <button id="teleport" type="button">
-            Ir al restaurante
-          </button>
+          {!endless && (
+            <button id="teleport" type="button">
+              Ir al restaurante
+            </button>
+          )}
           <div id="atmo-editor">
             <div className="ice-title">Niebla</div>
             <label className="ice-row">

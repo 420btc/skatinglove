@@ -63,6 +63,10 @@ let running = false,
 let introT = 0,
   introActive = false,
   introRequested = false;
+// modo infinito: se entra más allá del restaurante y no hay meta
+const ENDLESS_START = -1100;
+let endlessMode = false,
+  distOffset = 0;
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
   fpsStamp = performance.now();
@@ -666,6 +670,7 @@ function tick() {
     say(p.m, p.s);
   }
   if (
+    !endlessMode &&
     !arriving &&
     !photoCine &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
@@ -685,7 +690,7 @@ function tick() {
   }
 
   const scoreDist = document.getElementById('score-dist');
-  if (scoreDist) scoreDist.textContent = `${Math.round(dist)} m`;
+  if (scoreDist) scoreDist.textContent = `${Math.max(0, Math.round(dist - distOffset))} m`;
   const beso = document.getElementById('beso');
   if (beso) {
     const flags = getLettersFlags();
@@ -866,7 +871,7 @@ export function teleportToRestaurant() {
 }
 
 function startIntroCinematic() {
-  if (!running || arriving) return;
+  if (!running || arriving || endlessMode) return;
   introRequested = false;
   introT = 0;
   introActive = true;
@@ -903,9 +908,34 @@ function bindRangeFills() {
   });
 }
 
-export function startGame() {
+export function startGame(opts: { endless?: boolean } = {}) {
   if (running) return;
+  endlessMode = !!opts.endless;
   stopped = false;
+  if (endlessMode) {
+    // arrancamos más allá del restaurante y seguimos sin meta
+    distOffset = -ENDLESS_START;
+    x = cx(ENDLESS_START);
+    z = ENDLESS_START;
+    h = Math.PI;
+    vx = vz = y = vy = 0;
+    dist = 0;
+    arriving = false;
+    arriveT = 0;
+    arriveSent = false;
+    photoCine = null;
+    fallen = 0;
+    stage = STAGES.length;
+    guideT = 1e9;
+    mouseTutShown = true;
+    introActive = false;
+    introRequested = false;
+    look.set(x, 0, z - 3);
+    cam.position.set(look.x + 12, 25, look.z + 25);
+    cam.lookAt(look);
+  } else {
+    distOffset = 0;
+  }
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
@@ -927,22 +957,33 @@ export function startGame() {
     };
   setTrickMenu(false);
   clock.getDelta();
-  // pre-roll: lienzo en negro y color apagado hasta que termine la portada;
-  // 'rio:play' dispara la cinematografía de entrada
-  ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
-  const prerollFade = document.getElementById('cine-fade');
-  if (prerollFade) {
-    prerollFade.style.display = 'block';
-    prerollFade.style.opacity = '1';
+  if (endlessMode) {
+    // sin portada ni cinemática: el río continúa directamente
+    ren.domElement.style.filter = '';
+    const fade = document.getElementById('cine-fade');
+    if (fade) {
+      fade.style.opacity = '0';
+      fade.style.display = 'none';
+    }
+  } else {
+    // pre-roll: lienzo en negro y color apagado hasta que termine la portada;
+    // 'rio:play' dispara la cinematografía de entrada
+    ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
+    const prerollFade = document.getElementById('cine-fade');
+    if (prerollFade) {
+      prerollFade.style.display = 'block';
+      prerollFade.style.opacity = '1';
+    }
   }
   running = true;
-  mouseTutShown = false;
+  mouseTutShown = endlessMode;
   besoDone = false;
   const besoEl = document.getElementById('beso');
   if (besoEl) besoEl.classList.remove('complete');
   fpsCount = 0;
   fpsStamp = performance.now();
   requestAnimationFrame(tick);
+  if (endlessMode) return;
   if (introRequested) startIntroCinematic();
   else
     window.setTimeout(() => {
