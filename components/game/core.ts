@@ -33,7 +33,7 @@ scene.add(sun, sun.target);
 
 const mat = (c: number, o?: object) => new T.MeshLambertMaterial(Object.assign({ color: c }, o));
 const cx = (z) => Math.sin(z * 0.022) * 13 + Math.sin(z * 0.009) * 9,
-  hw = (z) => 25 + Math.sin(z * 0.04) * 8 + Math.sin(z * 0.17) * 1.5;
+  hw = (z) => 15 + Math.sin(z * 0.04) * 4 + Math.sin(z * 0.17) * 1.2;
 
 function canvas(s) {
   const c = document.createElement('canvas');

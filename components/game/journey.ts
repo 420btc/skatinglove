@@ -4,21 +4,17 @@ import { R, rnd, scene, cx, mat } from './core';
 
 // ——— el viaje: 850 m de río hasta el restaurante ———
 export const GOAL = 850;
-export const heartsTotal = 12;
 export const DOOR = new T.Vector3(cx(-GOAL), 0, -GOAL + 1);
 
 export const STAGES = [
   { d: 0, m: 'Sigue la estela de luz' },
   { d: 120, m: 'Muy bien… no hay prisa' },
-  { d: 250, m: 'Cada corazón azul te acerca' },
+  { d: 250, m: 'Las letras forman BESO' },
   { d: 390, m: 'A mitad del río. Respira.' },
   { d: 520, m: 'Ya se ve un brillo cálido al fondo' },
-  { d: 650, m: 'Queda poco. Sigue los corazones' },
+  { d: 650, m: 'Queda poco. Sigue las letras' },
   { d: 750, m: 'Ahí está. Te espera una mesa para dos' },
 ];
-
-let found = 0;
-export const getHeartsFound = () => found;
 
 // ——— estela de puntos luminosos (solo el primer minuto) ———
 const TRAIL_SECONDS = 60;
@@ -95,74 +91,7 @@ function glowTexture(r, g, b) {
   x.fillRect(0, 0, 64, 64);
   return new T.CanvasTexture(c);
 }
-const heartGlowTex = glowTexture(120, 200, 255);
 const warmGlowTex = glowTexture(255, 186, 120);
-
-// ——— corazones flotantes azules ———
-function heartGeometry() {
-  const s = new T.Shape();
-  s.moveTo(0.5, 0.5);
-  s.bezierCurveTo(0.5, 0.5, 0.4, 0, 0, 0);
-  s.bezierCurveTo(-0.6, 0, -0.6, 0.7, -0.6, 0.7);
-  s.bezierCurveTo(-0.6, 1.1, -0.3, 1.54, 0.5, 1.9);
-  s.bezierCurveTo(1.2, 1.54, 1.6, 1.1, 1.6, 0.7);
-  s.bezierCurveTo(1.6, 0.7, 1.6, 0, 1.0, 0);
-  s.bezierCurveTo(0.7, 0, 0.5, 0.5, 0.5, 0.5);
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 0.22,
-    bevelEnabled: true,
-    bevelSegments: 2,
-    bevelSize: 0.05,
-    bevelThickness: 0.05,
-    steps: 1,
-  });
-  g.center();
-  g.scale(0.55, 0.55, 0.55);
-  g.rotateZ(Math.PI);
-  return g;
-}
-const heartGeo = heartGeometry();
-const heartMat = new T.MeshBasicMaterial({ color: 0x7fd0ff, side: T.DoubleSide });
-const heartSpriteMat = new T.SpriteMaterial({
-  map: heartGlowTex,
-  color: 0x9fe3ff,
-  transparent: true,
-  opacity: 0.85,
-  depthWrite: false,
-  blending: T.AdditiveBlending,
-});
-const hearts = [];
-const heartGap = (GOAL - 190) / (heartsTotal - 1);
-for (let i = 0; i < heartsTotal; i++) {
-  const z = -(100 + i * heartGap);
-  const g = new T.Group();
-  const m = new T.Mesh(heartGeo, heartMat);
-  m.castShadow = false;
-  const halo = new T.Sprite(heartSpriteMat);
-  halo.scale.setScalar(2.9);
-  g.add(m, halo);
-  g.position.set(cx(z) + Math.sin(i * 1.7) * 1.6, 2.5, z);
-  scene.add(g);
-  hearts.push({ g, ph: i * 0.7, found: false });
-}
-
-export function collectHeart(x, z) {
-  for (const h of hearts) {
-    if (h.found) continue;
-    if (Math.hypot(h.g.position.x - x, h.g.position.z - z) < 4.2) {
-      h.found = true;
-      h.g.visible = false;
-      found++;
-      return {
-        x: h.g.position.x,
-        z: h.g.position.z,
-        n: found,
-        total: heartsTotal,
-      };
-    }
-  }
-  return null;
-}
 
 export function updateGuide(t, elapsed) {
   let show = 1;
@@ -172,11 +101,6 @@ export function updateGuide(t, elapsed) {
   trailMat.uniforms.uTime.value = t;
   trailMat.uniforms.uShow.value = show;
   trail.visible = show > 0.001;
-  for (const h of hearts) {
-    if (h.found) continue;
-    h.g.position.y = 2.5 + Math.sin(t * 1.5 + h.ph) * 0.22;
-    h.g.rotation.y = t * 0.7 + h.ph;
-  }
 }
 
 // ——— restaurante 3D al final del río ———

@@ -30,7 +30,7 @@ function StartScreen({
           <em>te espera</em>
         </h1>
         <p className="start-sub">
-          El hielo esta noche es tuyo. Sigue la estela y los corazones azules hasta la mesa para
+          El hielo esta noche es tuyo. Sigue la estela y las letras de BESO hasta la mesa para
           dos.
         </p>
         <div className={`start-action${blade ? ' is-blade' : ''}`}>

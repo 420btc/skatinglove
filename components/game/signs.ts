@@ -27,7 +27,7 @@ const glowMat = new T.SpriteMaterial({
   map: warmTexture(),
   color: 0xffb066,
   transparent: true,
-  opacity: 0.5,
+  opacity: 0.62,
   depthWrite: false,
   blending: T.AdditiveBlending,
 });
@@ -93,7 +93,7 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
   bulb.position.set(0, 3.26, 0.23);
   g.add(bulb);
   const halo = new T.Sprite(glowMat);
-  halo.scale.setScalar(1.4);
+  halo.scale.setScalar(2.1);
   halo.position.set(0, 3.26, 0.32);
   g.add(halo);
 
@@ -104,22 +104,22 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
 
   if (islet) {
     const mound = new T.Mesh(new T.SphereGeometry(1, 14, 10), snowM);
-    mound.position.set(x, -0.3, z);
-    mound.scale.set(2.6, 1.0, 2.2);
+    mound.position.set(x, -0.24, z);
+    mound.scale.set(2.1, 0.92, 1.8);
     mound.castShadow = mound.receiveShadow = true;
     scene.add(mound);
     for (const [dx, dz, r] of [
-      [-1.55, 0.5, 0.55],
-      [1.45, -0.55, 0.45],
+      [-1.25, 0.4, 0.5],
+      [1.2, -0.45, 0.4],
     ]) {
       const rock = new T.Mesh(new T.DodecahedronGeometry(1, 0), rockM);
-      rock.position.set(x + dx, 0.42, z + dz);
+      rock.position.set(x + dx, 0.38, z + dz);
       rock.scale.set(r, r * 0.8, r);
       rock.castShadow = rock.receiveShadow = true;
       scene.add(rock);
     }
-    addPine(g, -1.45, -0.9);
-    islands.push({ x, z, r: 2.4, i: 1e9 });
+    addPine(g, -1.1, -0.5);
+    islands.push({ x, z, r: 1.9, i: 1e9 });
   }
 
   g.position.set(x, baseY, z);
@@ -128,17 +128,17 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
 }
 
 const LAYOUT = [
-  { z: -120, side: -1, islet: false, photo: 2 },
-  { z: -300, side: 1, islet: true, photo: 3 },
-  { z: -470, side: -1, islet: true, photo: 4 },
-  { z: -650, side: 1, islet: false, photo: 5 },
+  { z: -70, side: -1, islet: false, photo: 2 },
+  { z: -340, side: 1, islet: true, photo: 3 },
+  { z: -520, side: -1, islet: true, photo: 4 },
+  { z: -700, side: 1, islet: false, photo: 5 },
 ];
 
 for (const s of LAYOUT) {
   const x = s.islet
-    ? cx(s.z) + s.side * hw(s.z) * 0.42
-    : cx(s.z) + s.side * (hw(s.z) + 1.7);
-  const baseY = s.islet ? 0.68 : 0.72;
-  const angle = Math.atan2(cx(s.z) - x, s.islet ? 8 : 10);
+    ? cx(s.z) + s.side * hw(s.z) * 0.45
+    : cx(s.z) + s.side * (hw(s.z) + 0.6);
+  const baseY = s.islet ? 0.66 : 0.72;
+  const angle = Math.atan2(cx(s.z) - x, s.islet ? 14 : 20);
   buildSign(`/images/signs/cartel-${s.photo}.jpg`, x, s.z, baseY, angle, s.islet);
 }

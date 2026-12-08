@@ -59,11 +59,8 @@ function bush(p, x, y, z, h, m) {
 
 const chunks = new Map(),
   islands = [],
-  ramps = [],
   TAU = Math.PI * 2;
-const disc = new T.CylinderGeometry(0.8, 1, 1, 24),
-  ringG = new T.TorusGeometry(1.45, 0.05, 6, 36),
-  rampM = mat(0x9fe4f2, { emissive: 0x286878 });
+const disc = new T.CylinderGeometry(0.8, 1, 1, 24);
 function makeChunk(i) {
   const G = new T.Group(),
     z0 = i * L,
@@ -149,20 +146,12 @@ function makeChunk(i) {
     const z = z0 + (s < 0 ? rnd(8, 15) : rnd(27, 34));
     // deja libre la llegada al restaurante
     if (Math.abs(z + GOAL) < 70) continue;
-    const px = cx(z) + s * rnd(7, hw(z) * 0.65),
-      r = rnd(2.2, 4.5);
+    const px = cx(z) + s * rnd(hw(z) * 0.62, hw(z) * 0.82),
+      r = rnd(1.8, 3.4);
     mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
     islands.push({ x: px, z, r: r + 0.3, i });
     for (let j = 0; j < 3; j++) pine(G, px + rnd(-0.4, 0.4) * r, z + rnd(-0.4, 0.4) * r);
     bush(G, px + r * 0.6, 0.6, z, rnd(0.7, 1.2), redM);
-  }
-  for (const k of [1, 20]) {
-    const z = z0 + k;
-    if (Math.abs(z + GOAL) < 45) continue;
-    const px = cx(z) + rnd(-5, 5);
-    mesh(disc, rampM, G, px, 0.1, z, 1.4, 0.22, 1.4);
-    mesh(ringG, rampM, G, px, 0.06, z).rotation.x = Math.PI / 2;
-    ramps.push({ x: px, z, i });
   }
   scene.add(G);
   chunks.set(i, { G, geos });
@@ -173,8 +162,7 @@ function dropChunk(i) {
   c.geos.forEach((q) => q.dispose());
   c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());
   chunks.delete(i);
-  for (const a of [islands, ramps])
-    for (let k = a.length; k--; ) if (a[k].i === i) a.splice(k, 1);
+  for (let k = islands.length; k--; ) if (islands[k].i === i) islands.splice(k, 1);
 }
 
-export { wind, chunks, islands, ramps, TAU, makeChunk, dropChunk };
+export { wind, chunks, islands, TAU, makeChunk, dropChunk };

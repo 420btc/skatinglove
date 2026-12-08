@@ -1,26 +1,24 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw } from './core';
-import { wind, chunks, islands, ramps, TAU, makeChunk, dropChunk } from './world';
+import { wind, chunks, islands, TAU, makeChunk, dropChunk } from './world';
 import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps, kissSound } from './audio';
 import { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti } from './effects';
-import {
-  GOAL,
-  DOOR,
-  STAGES,
-  heartsTotal,
-  getHeartsFound,
-  collectHeart,
-  updateGuide,
-} from './journey';
+import { GOAL, DOOR, STAGES, updateGuide } from './journey';
 import {
   kissesTotal,
   getKissesFound,
   collectKiss,
   updateKisses,
 } from './kisses';
+import {
+  lettersTotal,
+  getLettersFound,
+  collectLetter,
+  updateLetters,
+} from './letters';
 import './signs';
 
 const keys: Record<string, number> = {};
@@ -383,7 +381,6 @@ function tick() {
       vz -= 1.4 * vn * nz;
     }
   }
-  for (const a of ramps) if (y === 0 && sp > 3 && Math.hypot(x - a.x, z - a.z) < 1.5) jump(11);
   if (msgT > 0 && (msgT -= dt) <= 0) {
     const tEl = document.getElementById('toast');
     if (tEl) tEl.textContent = '';
@@ -421,12 +418,19 @@ function tick() {
     say(STAGES[stage].m, stage === 0 ? 7 : 3.2);
     stage++;
   }
-  const got = collectHeart(x, z);
-  if (got) {
-    burst(x, z, 0, 0, 34, 2.2);
-    for (let j = 0; j < 24; j++)
-      flakes.add(got.x + rnd(-1.2, 1.2), got.z + rnd(-1.2, 1.2));
-    say(`Corazón ${got.n} de ${got.total}`, 2.4);
+  const letter = collectLetter(x, z);
+  if (letter) {
+    burst(x, z, 0, 0, 36, 2.2);
+    for (let j = 0; j < 18; j++)
+      glints[1].add(letter.x + rnd(-1, 1), letter.z + rnd(-1, 1));
+    for (let j = 0; j < 22; j++)
+      flakes.add(letter.x + rnd(-1.2, 1.2), letter.z + rnd(-1.2, 1.2));
+    say(
+      letter.n === letter.total
+        ? 'BESO · te lo debo'
+        : `${letter.word} · ${letter.n}/${letter.total}`,
+      3,
+    );
   }
   const kiss = collectKiss(x, z);
   if (kiss) {
@@ -440,6 +444,7 @@ function tick() {
   }
   updateGuide(t, (guideT += dt));
   updateKisses(t);
+  updateLetters(t);
   if (
     !arriving &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
@@ -457,7 +462,7 @@ function tick() {
 
   const score = document.getElementById('score');
   if (score)
-    score.textContent = `${Math.round(dist)} m · ${getHeartsFound()}/${heartsTotal} corazones`;
+    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal}`;
   const kissesEl = document.getElementById('kisses');
   if (kissesEl) kissesEl.textContent = `Besos ${getKissesFound()}/${kissesTotal}`;
   const fill = document.getElementById('prog-fill');
