@@ -640,14 +640,11 @@ function tick() {
       flakes.add(letter.x + rnd(-1.2, 1.2), letter.z + rnd(-1.2, 1.2));
     // BESO completo: la estela de las cuchillas se mantiene blanca con brillo
     if (letter.n === letter.total) celebrateTrail();
-    say(
-      letter.n === letter.total
-        ? 'BESO · te lo debo'
-        : letter.letter === 'E'
-          ? 'Pronto patinaremos juntos...'
-          : `${letter.word} · ${letter.n}/${letter.total}`,
-      3,
-    );
+    if (letter.n === letter.total) {
+      say('B E S O Completado', 3);
+      window.setTimeout(() => say('Te lo doy ahora mismo.'), 3000);
+    } else
+      say(letter.letter === 'E' ? 'Pronto patinaremos juntos...' : `${letter.word} · ${letter.n}/${letter.total}`, 3);
   }
   const heart = collectHeart(x, z);
   if (heart) {

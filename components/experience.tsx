@@ -30,7 +30,7 @@ function StartScreen({
           <button type="button" className="start-btn" onClick={onStart}>
             Empezar a...
           </button>
-          {blade && <span className="start-blade-word">patinar!</span>}
+          {blade && <span className="start-blade-word">patinar sobre hielo.</span>}
           {blade && <BladeIntro onDone={onBladeDone} />}
         </div>
       </div>
