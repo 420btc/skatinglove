@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { body, parts, scarf, mirror } from './skater';
+import { body, parts, scarf, mirror, getScarf, setScarf } from './skater';
 import { mat } from './core';
 
 // modelos: la patinadora procedural original y una patinadora 3D riggeada
@@ -66,7 +66,7 @@ function setBone(k: Joint, x: number, y: number, z: number) {
 function apply() {
   const classic = mode === 'classic';
   for (const o of classicMeshes) o.visible = classic;
-  for (const o of scarf) o.visible = classic;
+  for (const o of scarf) o.visible = classic && getScarf();
   mirror.visible = classic;
   if (avatar) avatar.visible = !classic;
 }
@@ -347,4 +347,24 @@ export function bindCharUi() {
     };
   });
   markActive(mode);
+
+  // quitar / poner la bufanda
+  const scarfBtn = document.getElementById('scarf-btn') as HTMLButtonElement | null;
+  const markScarf = () => {
+    if (scarfBtn) scarfBtn.textContent = getScarf() ? 'Quitar bufanda' : 'Poner bufanda';
+  };
+  markScarf();
+  if (scarfBtn)
+    scarfBtn.onclick = () => {
+      setScarf(!getScarf());
+      apply();
+      markScarf();
+      scarfBtn.blur();
+    };
+
+  // recupera el personaje guardado en este dispositivo
+  try {
+    const saved = JSON.parse(localStorage.getItem('rio:settings') || 'null');
+    if (saved?.mode === 'ice' && mode === 'classic') setMode('ice');
+  } catch {}
 }

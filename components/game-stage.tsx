@@ -49,6 +49,9 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
           <button type="button" data-c="ice">
             Patinadora 3D
           </button>
+          <button id="scarf-btn" type="button">
+            Quitar bufanda
+          </button>
           <button id="teleport" type="button">
             Ir al restaurante
           </button>

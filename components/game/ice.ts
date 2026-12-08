@@ -1,6 +1,8 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
+import { getScarf } from './skater';
+import { isClassic } from './characters';
 import iceConfig from './ice-config.json';
 
 // ——— textura de la superficie: base clara para poder teñirla con color ———
@@ -80,6 +82,10 @@ iceTex.anisotropy = ren.capabilities.getMaxAnisotropy();
 function layerTexture(density) {
   const [c, lg] = canvas(1024);
   lg.clearRect(0, 0, 1024, 1024);
+  // base tenue en toda la capa: así el tinte de "media"/"fondo" se ve siempre,
+  // no solo en los copos de escarcha
+  lg.fillStyle = 'rgba(255,255,255,0.55)';
+  lg.fillRect(0, 0, 1024, 1024);
   const wrap9 = (fn) => {
     const x = R() * 1024,
       y = R() * 1024;
@@ -132,6 +138,17 @@ function layerTexture(density) {
 }
 
 const cfg = { ...iceConfig };
+// recupera los ajustes guardados en este dispositivo
+try {
+  const saved = JSON.parse(localStorage.getItem('rio:settings') || 'null');
+  if (saved) {
+    if (typeof saved.surface === 'string') cfg.surface = saved.surface;
+    if (typeof saved.mid === 'string') cfg.mid = saved.mid;
+    if (typeof saved.deep === 'string') cfg.deep = saved.deep;
+    const op = Number(saved.opacity);
+    if (Number.isFinite(op)) cfg.opacity = Math.max(0.3, Math.min(1, op));
+  }
+} catch {}
 const layerMats = [
   new T.MeshBasicMaterial({
     map: layerTexture(26),
@@ -144,14 +161,14 @@ const layerMats = [
     map: layerTexture(18),
     color: cfg.deep,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.85,
     depthWrite: false,
   }),
   new T.MeshBasicMaterial({
     map: layerTexture(11),
     color: cfg.deep,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.95,
     depthWrite: false,
   }),
 ];
@@ -214,17 +231,31 @@ export function bindIceUi() {
   if (save)
     save.addEventListener('click', async () => {
       if (status) status.textContent = 'Guardando…';
+      // se guarda todo en este dispositivo: colores, opacidad, bufanda y personaje
+      let local = false;
       try {
-        const res = await fetch('/api/ice-color', {
+        localStorage.setItem(
+          'rio:settings',
+          JSON.stringify({
+            surface: current.surface,
+            mid: current.mid,
+            deep: current.deep,
+            opacity: current.opacity,
+            scarf: getScarf(),
+            mode: isClassic() ? 'classic' : 'ice',
+          }),
+        );
+        local = true;
+      } catch {}
+      // y también en el archivo del proyecto, si el servidor lo permite
+      try {
+        await fetch('/api/ice-color', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(current),
         });
-        if (!res.ok) throw new Error('bad status');
-        if (status) status.textContent = 'Color guardado';
-      } catch (e) {
-        if (status) status.textContent = 'No se pudo guardar';
-      }
+      } catch {}
+      if (status) status.textContent = local ? 'Guardado' : 'No se pudo guardar';
     });
 }
 
