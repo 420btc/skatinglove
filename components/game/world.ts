@@ -1,0 +1,203 @@
+// @ts-nocheck
+import * as T from 'three';
+import { R, rnd, L, scene, mat, mesh, cx, hw } from './core';
+import { iceMat, plane } from './ice';
+import { GOAL } from './journey';
+
+const wind = { value: 0 };
+const reedMat = mat(0xd58f5e, { side: T.DoubleSide });
+reedMat.onBeforeCompile = (s) => {
+  s.uniforms.t = wind;
+  s.vertexShader =
+    'uniform float t;\n' +
+    s.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ntransformed.x+=sin(t*1.7+instanceMatrix[3].x*.6+instanceMatrix[3].z*.4)*.16*position.y*position.y;',
+    );
+};
+const blade = new T.ConeGeometry(0.06, 1.5, 3, 3);
+blade.translate(0, 0.75, 0);
+const cone = new T.ConeGeometry(1, 1.4, 11),
+  twig = new T.CylinderGeometry(0.03, 0.09, 1, 5);
+twig.translate(0, 0.5, 0);
+const rock = new T.DodecahedronGeometry(1, 0);
+const pineM = [mat(0x28443f, { flatShading: true }), mat(0x3b5145, { flatShading: true })],
+  snowM = mat(0xe9e2fa),
+  barkM = mat(0x70343f),
+  redM = mat(0xa23a56),
+  rockM = mat(0x6d6690, { flatShading: true });
+function pine(p, x, z) {
+  const s = rnd(1, 2),
+    m = pineM[(R() * 2) | 0];
+  for (let i = 0; i < 4; i++) {
+    const k = s * (1 - i * 0.2),
+      y = 1 + i * s * 0.6;
+    mesh(cone, m, p, x, y, z, k, k).rotation.y = R() * 7;
+    mesh(cone, snowM, p, x, y + k * 0.5, z, k * 0.32, k * 0.3);
+  }
+}
+function bush(p, x, y, z, h, m) {
+  function br(par, len, d) {
+    const o = mesh(twig, m, par, 0, 0, 0);
+    o.scale.set(1, len, 1);
+    const j = new T.Group();
+    j.position.y = len;
+    par.add(j);
+    if (d)
+      for (const s of [-1, 1]) {
+        const k = new T.Group();
+        k.rotation.set(rnd(-0.5, 0.5), R() * 3, s * rnd(0.4, 0.9));
+        j.add(k);
+        br(k, len * 0.72, d - 1);
+      }
+  }
+  const r = new T.Group();
+  r.position.set(x, y, z);
+  p.add(r);
+  br(r, h, 3);
+}
+
+const chunks = new Map(),
+  orbs = [],
+  islands = [],
+  ramps = [],
+  TAU = Math.PI * 2;
+const disc = new T.CylinderGeometry(0.8, 1, 1, 24),
+  ringG = new T.TorusGeometry(1.45, 0.05, 6, 36),
+  rampM = mat(0x9fe4f2, { emissive: 0x286878 });
+const orbG = new T.SphereGeometry(0.22, 10, 8),
+  orbM = new T.MeshBasicMaterial({ color: 0xffe3a0 }),
+  haloM = new T.MeshBasicMaterial({
+    color: 0xffbd70,
+    transparent: true,
+    opacity: 0.25,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+function makeChunk(i) {
+  const G = new T.Group(),
+    z0 = i * L,
+    mid = z0 + L / 2;
+  const ice = new T.Mesh(plane, iceMat);
+  ice.rotation.x = -Math.PI / 2;
+  ice.position.set(0, 0, mid);
+  ice.receiveShadow = true;
+  ice.renderOrder = 1;
+  G.add(ice);
+  const geos = [];
+  for (const side of [-1, 1]) {
+    const top = [],
+      wall = [];
+    for (let k = 0; k < 20; k++) {
+      const f = (n) => {
+        const z = z0 + n * 2;
+        return [cx(z) + side * (hw(z) + Math.sin(z * 1.3) * 0.4), z];
+      };
+      const [a, za] = f(k),
+        [b, zb] = f(k + 1),
+        far = side * 100;
+      top.push(a, 0.7, za, far, 0.7, za, b, 0.7, zb, b, 0.7, zb, far, 0.7, za, far, 0.7, zb);
+      wall.push(a, 0, za, a, 0.7, za, b, 0, zb, b, 0, zb, a, 0.7, za, b, 0.7, zb);
+    }
+    for (const [v, col, up] of [
+      [top, 0xded6f5, 1],
+      [wall, 0x8fa6e6, 0],
+    ]) {
+      const q = new T.BufferGeometry();
+      q.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+      q.computeVertexNormals();
+      if (up) {
+        const n = q.attributes.normal;
+        for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0);
+      }
+      geos.push(q);
+      const m = new T.Mesh(q, mat(col, { side: T.DoubleSide }));
+      m.receiveShadow = true;
+      G.add(m);
+    }
+  }
+  const reeds = new T.InstancedMesh(blade, reedMat, 900),
+    d = new T.Object3D();
+  let n = 0;
+  for (let k = 0; k < 7; k++) {
+    const z = z0 + rnd(2, 38),
+      s = R() < 0.5 ? -1 : 1,
+      px = cx(z) + s * (hw(z) - rnd(-0.5, 2.5));
+    for (let j = 0; j < ((900 / 7) | 0); j++) {
+      const a = R() * 7,
+        r = Math.sqrt(R()) * 2.4;
+      d.position.set(px + Math.cos(a) * r, 0, z + Math.sin(a) * r);
+      d.rotation.set(rnd(-0.3, 0.3), R() * 7, rnd(-0.3, 0.3));
+      d.scale.set(1, rnd(0.5, 1.4), 1);
+      d.updateMatrix();
+      reeds.setMatrixAt(n++, d.matrix);
+    }
+  }
+  reeds.count = n;
+  reeds.castShadow = true;
+  reeds.frustumCulled = false;
+  G.add(reeds);
+  for (let k = 0; k < 22; k++) {
+    const z = z0 + R() * L,
+      s = R() < 0.5 ? -1 : 1;
+    pine(G, cx(z) + s * (hw(z) + rnd(2.5, 18)), z);
+  }
+  for (let k = 0; k < 7; k++) {
+    const z = z0 + R() * L,
+      s = R() < 0.5 ? -1 : 1;
+    bush(G, cx(z) + s * (hw(z) + rnd(0.5, 3)), 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
+  }
+  for (let k = 0; k < 16; k++) {
+    const z = z0 + R() * L,
+      s = R() < 0.5 ? -1 : 1,
+      r = rnd(0.2, 0.7),
+      px = cx(z) + s * (hw(z) + rnd(0, 1));
+    mesh(rock, rockM, G, px, 0.5, z, r);
+    mesh(rock, snowM, G, px, 0.5 + r * 0.6, z, r * 0.8, r * 0.45, r * 0.8);
+  }
+  for (const s of [-1, 1]) {
+    const z = z0 + (s < 0 ? rnd(8, 15) : rnd(27, 34));
+    // deja libre la llegada al restaurante
+    if (Math.abs(z + GOAL) < 70) continue;
+    const px = cx(z) + s * rnd(7, hw(z) * 0.65),
+      r = rnd(2.2, 4.5);
+    mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
+    islands.push({ x: px, z, r: r + 0.3, i });
+    for (let j = 0; j < 3; j++) pine(G, px + rnd(-0.4, 0.4) * r, z + rnd(-0.4, 0.4) * r);
+    bush(G, px + r * 0.6, 0.6, z, rnd(0.7, 1.2), redM);
+  }
+  for (const k of [1, 20]) {
+    const z = z0 + k;
+    if (Math.abs(z + GOAL) < 45) continue;
+    const px = cx(z) + rnd(-5, 5);
+    mesh(disc, rampM, G, px, 0.1, z, 1.4, 0.22, 1.4);
+    mesh(ringG, rampM, G, px, 0.06, z).rotation.x = Math.PI / 2;
+    ramps.push({ x: px, z, i });
+  }
+  for (let k = 0; k < 8; k++) {
+    const z = z0 + k * 5 + 2,
+      ox = cx(z) + rnd(-0.7, 0.7) * hw(z),
+      o = new T.Group();
+    if (islands.some((a) => Math.hypot(a.x - ox, a.z - z) < a.r + 0.5)) continue;
+    o.position.set(ox, 1, z);
+    o.add(new T.Mesh(orbG, orbM));
+    const h = new T.Mesh(orbG, haloM);
+    h.scale.setScalar(2.6);
+    o.add(h);
+    G.add(o);
+    orbs.push({ o, i });
+  }
+  scene.add(G);
+  chunks.set(i, { G, geos });
+}
+function dropChunk(i) {
+  const c = chunks.get(i);
+  scene.remove(c.G);
+  c.geos.forEach((q) => q.dispose());
+  c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());
+  chunks.delete(i);
+  for (const a of [orbs, islands, ramps])
+    for (let k = a.length; k--; ) if (a[k].i === i) a.splice(k, 1);
+}
+
+export { wind, chunks, orbs, islands, ramps, TAU, makeChunk, dropChunk };
