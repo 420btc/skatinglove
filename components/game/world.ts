@@ -7,9 +7,9 @@ import { pineModels, bushModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
 import { planStory, planEndless, buildStory, islandCabin } from './props';
 
-// islotes fijos con cabaña y pinos en el cauce (metros 300, 600 y 800)
+// islotes fijos con cabaña y pinos en el cauce (metros 250, 600 y 800)
 const STORY_ISLANDS = [
-  { z: -300, off: -0.42 },
+  { z: -250, off: -0.42 },
   { z: -600, off: -0.38 },
   { z: -800, off: 0.08 },
 ];

@@ -8,6 +8,7 @@ import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog } from './atmosphere';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
+import { showClouds, updateClouds, hideClouds } from './clouds';
 import {
   burst,
   flakes,
@@ -73,7 +74,8 @@ let running = false,
   mouseTutShown = false;
 let introT = 0,
   introActive = false,
-  introRequested = false;
+  introRequested = false,
+  introDof = 1;
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
   distOffset = 0,
@@ -92,9 +94,11 @@ const endlessFogColor = new T.Color(0x7d93b8),
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
   fpsStamp = performance.now();
-const INTRO_CUT = 3,
-  INTRO_T = 6;
-const introCamStart = new T.Vector3(),
+const INTRO_LEAD = 2.2,
+  INTRO_CUT = 3,
+  INTRO_T = 6 + INTRO_LEAD;
+const introCloudStart = new T.Vector3(),
+  introCamStart = new T.Vector3(),
   introCamMid = new T.Vector3(),
   introPos = new T.Vector3(),
   introTarget = new T.Vector3(),
@@ -936,16 +940,28 @@ function tick() {
       const baseFov = cam.aspect < 1 ? 44 : 30;
       const ease = (k: number) => k * k * (3 - 2 * k);
       introTarget.set(look.x + 12, 25, look.z + 25);
-      if (introT < INTRO_CUT) {
-        // 0-3 s: aparece desde muy arriba mientras se abre el fundido
-        const e = ease(Math.min(1, introT / INTRO_CUT));
+      if (introT < INTRO_LEAD) {
+        // 0-2.2 s: la cámara atraviesa las nubes con calma antes del zoom
+        const e = ease(Math.min(1, introT / INTRO_LEAD));
+        introPos.lerpVectors(introCloudStart, introCamStart, e);
+        cam.fov = 46 + (40 - 46) * e;
+        introDof = 0.25;
+      } else if (introT < INTRO_LEAD + INTRO_CUT) {
+        // 2.2-5.2 s: aparece desde muy arriba mientras se abre el fundido
+        const e = ease(Math.min(1, (introT - INTRO_LEAD) / INTRO_CUT));
         introPos.lerpVectors(introCamStart, introCamMid, e);
         cam.fov = 40 + (34 - 40) * e;
+        // el desenfoque crece poco a poco para enlazar con el tramo final
+        introDof = 0.25 + 0.15 * e;
       } else {
-        // 3-6 s: la cámara baja hasta el personaje y arranca el juego
-        const e = ease(Math.min(1, (introT - INTRO_CUT) / (INTRO_T - INTRO_CUT)));
+        // 5.2-8.2 s: la cámara baja hasta el personaje y arranca el juego
+        const e = ease(
+          Math.min(1, (introT - INTRO_LEAD - INTRO_CUT) / (INTRO_T - INTRO_LEAD - INTRO_CUT)),
+        );
         introPos.lerpVectors(introCamMid, introTarget, e);
         cam.fov = 34 + (baseFov - 34) * e;
+        // al empezar a bajar hay menos profundidad de campo; vuelve a la normal al llegar
+        introDof = 0.4 + 0.6 * e;
       }
       cam.position.copy(introPos);
       // el punto de mira converge al mismo que usa la cámara de juego
@@ -953,14 +969,17 @@ function tick() {
       introLook.set(look.x, 0.9 * (1 - kLook) + look.y * kLook, look.z);
       cam.lookAt(introLook);
       cam.updateProjectionMatrix();
+      updateClouds(introT);
       // color desaturado → saturado
       const k = Math.min(1, introT / 5.2);
       const s = k * k * (3 - 2 * k);
       ren.domElement.style.filter = `saturate(${(0.06 + 0.94 * s).toFixed(3)}) contrast(${(1.05 - 0.05 * s).toFixed(3)}) brightness(${(0.9 + 0.1 * s).toFixed(3)})`;
       const fade = document.getElementById('cine-fade');
-      if (fade) fade.style.opacity = String(Math.max(0, 1 - introT / INTRO_CUT));
+      if (fade) fade.style.opacity = String(Math.max(0, 1 - introT / 1.5));
       if (introT >= INTRO_T) {
         introActive = false;
+        introDof = 1;
+        hideClouds();
         ren.domElement.style.filter = '';
         cam.fov = baseFov;
         cam.updateProjectionMatrix();
@@ -982,6 +1001,7 @@ function tick() {
     arriving,
     photoCine ? cam.position.distanceTo(photoCine.target) : null,
     !!photoCine,
+    introActive ? introDof : 1,
   );
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
@@ -1025,14 +1045,17 @@ function startIntroCinematic() {
   introRequested = false;
   introT = 0;
   introActive = true;
+  introDof = 0.25;
   look.set(x, 0, z - 1);
+  introCloudStart.set(look.x + 40, 96, look.z + 98);
   introCamStart.set(look.x + 26, 76, look.z + 72);
   introCamMid.set(look.x + 16, 44, look.z + 44);
-  introPos.copy(introCamStart);
-  cam.position.copy(introCamStart);
+  introPos.copy(introCloudStart);
+  cam.position.copy(introCloudStart);
   cam.lookAt(x, 0.9, z);
-  cam.fov = 40;
+  cam.fov = 46;
   cam.updateProjectionMatrix();
+  showClouds(introCloudStart, introCamStart);
   ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
   const fade = document.getElementById('cine-fade');
   if (fade) {
@@ -1191,6 +1214,7 @@ export function stopGame() {
   running = false;
   stopped = true;
   introActive = false;
+  hideClouds();
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);

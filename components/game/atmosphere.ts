@@ -137,17 +137,19 @@ function applyDof() {
 // noDof: desactiva el efecto (cinemática del restaurante)
 // focusOverride: fuerza la profundidad de campo enfocando a esa distancia
 // strong: desenfoque cinematográfico marcado (vista de la foto)
-export function renderFrame(noDof = false, focusOverride = null, strong = false) {
+// dofScale: 0..1 reduce la intensidad del desenfoque solo en ese fotograma
+export function renderFrame(noDof = false, focusOverride = null, strong = false, dofScale = 1) {
   const active = !noDof && (cfg.dof || focusOverride !== null);
   if (!active) {
     ren.render(scene, cam);
     return;
   }
   ensureDof();
-  const u = bokehMat.uniforms;
+  const u = bokehMat.uniforms,
+    k = Math.max(0, Math.min(1, dofScale));
   u.focus.value = focusOverride !== null ? focusOverride : cfg.dofFocus;
-  u.aperture.value = strong ? 0.0016 : cfg.dofIntensity * 0.00001;
-  u.maxblur.value = strong ? 0.05 : cfg.dofRadius * 0.0003;
+  u.aperture.value = (strong ? 0.0016 : cfg.dofIntensity * 0.00001) * (strong ? 1 : k);
+  u.maxblur.value = (strong ? 0.05 : cfg.dofRadius * 0.0003) * (strong ? 1 : k);
   u.aspect.value = cam.aspect;
   u.nearClip.value = cam.near;
   u.farClip.value = cam.far;

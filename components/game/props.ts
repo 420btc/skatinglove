@@ -318,7 +318,15 @@ export type StoryPlan = {
 
 const ARCHES = [-140, -320, -500, -680];
 // cabañas fijas que no dependen del azar: el jugador las ve siempre en el mismo punto
-const FIXED_CABINS = [{ s: -1, z: -519 }];
+const FIXED_CABINS = [
+  // arranque del recorrido: más casas entre los metros 0 y 120
+  { s: 1, z: -18 },
+  { s: -1, z: -52 },
+  { s: 1, z: -88 },
+  { s: -1, z: -118 },
+  { s: 1, z: -425 },
+  { s: -1, z: -519 },
+];
 
 // decide el decorado de un tramo antes de plantar los pinos (para dejar hueco)
 export function planStory(z0: number): StoryPlan {
