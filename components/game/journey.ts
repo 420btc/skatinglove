@@ -48,7 +48,7 @@ const trailMat = new T.ShaderMaterial({
   uniforms: {
     uTime: { value: 0 },
     uShow: { value: 1 },
-    uSize: { value: 0.62 },
+    uSize: { value: 0.55 },
   },
   vertexShader: `
     uniform float uTime;

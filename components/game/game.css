@@ -237,26 +237,26 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 580px;
-  padding: 32px 22px;
+  max-width: 780px;
+  padding: 44px 26px;
   text-align: center;
 }
 .start-eyebrow {
-  margin: 0 0 20px;
+  margin: 0 0 28px;
   font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.34em;
   text-transform: uppercase;
   color: #c9b6e8;
 }
 .start-title {
   margin: 0;
-  font-size: clamp(56px, 13vw, 104px);
+  font-size: clamp(70px, 16vw, 148px);
   font-style: italic;
   font-weight: 600;
-  line-height: 0.88;
-  letter-spacing: -0.02em;
+  line-height: 0.84;
+  letter-spacing: -0.03em;
   text-shadow: 0 12px 44px #0c0820;
 }
 .start-title em {
@@ -264,23 +264,23 @@
   color: #9fe3ff;
 }
 .start-sub {
-  max-width: 430px;
-  margin: 28px auto 0;
-  font-size: clamp(17px, 3.4vw, 21px);
-  line-height: 1.55;
+  max-width: 600px;
+  margin: 36px auto 0;
+  font-size: clamp(20px, 3.7vw, 27px);
+  line-height: 1.5;
   color: #e4d9f6;
   opacity: 0.92;
 }
 .start-btn {
-  min-height: 56px;
-  margin-top: 34px;
-  padding: 0 42px;
+  min-height: 68px;
+  margin-top: 48px;
+  padding: 0 58px;
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 999px;
   background: linear-gradient(135deg, #9fe3ff, #c9b6ff);
   color: #241c46;
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 19px;
+  font-size: 23px;
   font-weight: 600;
   font-style: normal;
   cursor: pointer;
@@ -293,15 +293,6 @@
 }
 .start-btn:active {
   transform: scale(0.98);
-}
-.start-help {
-  margin: 24px auto 0;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 12.5px;
-  line-height: 1.7;
-  letter-spacing: 0.02em;
-  color: #b9a9d8;
-  opacity: 0.8;
 }
 .start-screen.start-leaving {
   pointer-events: none;
