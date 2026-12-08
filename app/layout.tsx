@@ -4,7 +4,7 @@ import './globals.css'
 import '../components/game/game.css'
 
 export const metadata: Metadata = {
-  title: 'Polonia sin patinar · Una noche para dos',
+  title: 'El invierno te espera · Una noche para dos',
   description: 'Una experiencia privada preparada con cariño.',
   generator: 'v0.app',
   icons: {

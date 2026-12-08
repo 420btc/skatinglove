@@ -1,12 +1,23 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import BladeIntro from '@/components/blade-intro'
 import GameStage from '@/components/game-stage'
 import MenuExperience from '@/components/menu-experience'
 
-type Phase = 'start' | 'skate' | 'menu'
+type Phase = 'start' | 'blade' | 'skate' | 'menu'
 
-function StartScreen({ onStart, leaving }: { onStart: () => void; leaving: boolean }) {
+function StartScreen({
+  onStart,
+  blade,
+  leaving,
+  onBladeDone,
+}: {
+  onStart: () => void
+  blade: boolean
+  leaving: boolean
+  onBladeDone: () => void
+}) {
   return (
     <main className={`start-screen${leaving ? ' start-leaving' : ''}`}>
       <img className="start-bg" src="/images/alejandra-luna.jpg" alt="" />
@@ -14,17 +25,20 @@ function StartScreen({ onStart, leaving }: { onStart: () => void; leaving: boole
       <div className="start-content">
         <p className="start-eyebrow">Una noche para Alejandra</p>
         <h1 className="start-title">
-          Polonia
+          El invierno
           <br />
-          <em>sin patinar</em>
+          <em>te espera</em>
         </h1>
         <p className="start-sub">
-          No pudimos patinar en Polonia, así que te traje el hielo aquí. Sigue la estela y los
-          corazones azules hasta la mesa para dos.
+          El hielo esta noche es tuyo. Sigue la estela y los corazones azules hasta la mesa para
+          dos.
         </p>
-        <button type="button" className="start-btn" onClick={onStart}>
-          Empezar a patinar
-        </button>
+        <div className={`start-action${blade ? ' is-blade' : ''}`}>
+          <button type="button" className="start-btn" onClick={onStart}>
+            Empezar a patinar
+          </button>
+          {blade && <BladeIntro onDone={onBladeDone} />}
+        </div>
       </div>
     </main>
   )
@@ -32,13 +46,14 @@ function StartScreen({ onStart, leaving }: { onStart: () => void; leaving: boole
 
 export default function Experience() {
   const [phase, setPhase] = useState<Phase>('start')
-  const [launching, setLaunching] = useState(false)
+  const [revealing, setRevealing] = useState(false)
   const [fading, setFading] = useState(false)
 
-  const begin = useCallback(() => {
-    setLaunching(true)
-    setPhase('skate')
-    window.setTimeout(() => setLaunching(false), 1500)
+  const begin = useCallback(() => setPhase('blade'), [])
+
+  const bladeDone = useCallback(() => {
+    setRevealing(true)
+    window.setTimeout(() => setPhase('skate'), 700)
   }, [])
 
   const handleArrive = useCallback(() => {
@@ -55,8 +70,16 @@ export default function Experience() {
 
   return (
     <>
-      {phase === 'skate' && <GameStage onArrive={handleArrive} />}
-      {(phase === 'start' || launching) && <StartScreen onStart={begin} leaving={launching} />}
+      <div className="experience-base" />
+      {(phase === 'blade' || phase === 'skate') && <GameStage onArrive={handleArrive} />}
+      {(phase === 'start' || phase === 'blade') && (
+        <StartScreen
+          onStart={begin}
+          blade={phase === 'blade'}
+          leaving={revealing}
+          onBladeDone={bladeDone}
+        />
+      )}
       {fading && <div className="arrive-fade" />}
     </>
   )

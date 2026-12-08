@@ -22,7 +22,7 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
       <div id="hud">
-        <h1>Polonia sin patinar</h1>
+        <h1>El invierno te espera</h1>
         <div id="score">0 m · 0/12 corazones</div>
         <div id="progress">
           <div id="prog-fill" />

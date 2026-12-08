@@ -420,7 +420,7 @@ function tick() {
 
   // ——— la experiencia guiada ———
   while (stage < STAGES.length && dist >= STAGES[stage].d) {
-    say(STAGES[stage].m, 3.2);
+    say(STAGES[stage].m, stage === 0 ? 7 : 3.2);
     stage++;
   }
   const got = collectHeart(x, z);
