@@ -586,7 +586,7 @@ function tick() {
       glints[1].add(letter.x + rnd(-1, 1), letter.z + rnd(-1, 1));
     for (let j = 0; j < 22; j++)
       flakes.add(letter.x + rnd(-1.2, 1.2), letter.z + rnd(-1.2, 1.2));
-    // BESO completo: la estela de las cuchillas se vuelve morada animada
+    // BESO completo: la estela de las cuchillas se mantiene blanca con brillo
     if (letter.n === letter.total) celebrateTrail();
     say(
       letter.n === letter.total

@@ -98,7 +98,8 @@ export function updateHearts(t) {
   for (const hh of hearts) {
     if (hh.found) continue;
     hh.g.position.y = 1.7 + Math.sin(t * 1.6 + hh.ph) * 0.18;
-    hh.g.rotation.y = Math.sin(t * 0.9 + hh.ph) * 0.4;
+    // giro continuo sobre sí mismos, más rápido que el balanceo anterior
+    hh.g.rotation.y = t * 2.6 + hh.ph;
     hh.halo.material.opacity = 0.4 + 0.2 * Math.sin(t * 2.4 + hh.ph);
   }
 }

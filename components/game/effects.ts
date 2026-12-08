@@ -463,28 +463,26 @@ function endStroke() {
 }
 
 // avanza el reloj de las estelas y sube solo los tramos recién marcados
-let purpleWanted = false,
-  purpleStart = -1;
+let shineWanted = false,
+  shineStart = -1;
 
-// al completar BESO, la estela blanca pasa a un morado animado
+// al completar BESO, la estela se mantiene blanca con un pulso de brillo
 export function celebrateTrail() {
-  purpleWanted = true;
+  shineWanted = true;
 }
 
 function updateMarks(t) {
   fxNow = t;
-  if (purpleWanted) {
-    if (purpleStart < 0) purpleStart = t;
-    const k = Math.min(1, (t - purpleStart) / 1.4),
+  if (shineWanted) {
+    if (shineStart < 0) shineStart = t;
+    const k = Math.min(1, (t - shineStart) / 1.4),
       e = k * k * (3 - 2 * k),
-      pulse = 0.5 + 0.5 * Math.sin((t - purpleStart) * 4),
-      pr = 0.55 + 0.24 * pulse,
-      pg = 0.18 + 0.3 * pulse,
-      pb = 0.96;
+      pulse = 0.5 + 0.5 * Math.sin((t - shineStart) * 4),
+      w = 0.9 + 0.1 * pulse;
     line.mat.uniforms.uColor.value.setRGB(
-      0.984 + (pr - 0.984) * e,
-      0.973 + (pg - 0.973) * e,
-      1 + (pb - 1) * e,
+      0.984 + (w - 0.984) * e,
+      0.973 + (w - 0.973) * e,
+      1,
     );
   }
   for (const r of RIBBONS) r.mat.uniforms.uTime.value = t;
