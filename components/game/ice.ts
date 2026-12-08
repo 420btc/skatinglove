@@ -1,10 +1,12 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
+import iceConfig from './ice-config.json';
 
+// ——— textura de la superficie: base clara para poder teñirla con color ———
 const [ic, g] = canvas(2048);
 g.scale(2, 2);
-g.fillStyle = '#3d3b73';
+g.fillStyle = '#eef7ff';
 g.fillRect(0, 0, 1024, 1024);
 function wrap(fn) {
   const x = R() * 1024,
@@ -27,10 +29,10 @@ function blot(r, c) {
   });
 }
 for (let i = 0; i < 70; i++)
-  blot(rnd(60, 220), ['#22245499', '#8a5c9455', '#5b79b044', '#1b1c4488'][i % 4]);
+  blot(rnd(60, 220), ['#5b8db866', '#9dc4e055', '#6ba4cf44', '#416e9988'][i % 4]);
 for (let i = 0; i < 1400; i++) {
   const r = rnd(1, 5),
-    c = R() < 0.5 ? '#14143a44' : '#b7a6d626';
+    c = R() < 0.5 ? '#4a7ba955' : '#ffffff30';
   wrap(() => {
     g.fillStyle = c;
     g.beginPath();
@@ -50,7 +52,7 @@ for (let i = 0; i < 34; i++) {
     p.push([x, y]);
   }
   wrap(() => {
-    g.strokeStyle = '#d6b6e040';
+    g.strokeStyle = '#eaf7ff70';
     g.lineWidth = rnd(0.8, 2.2);
     g.beginPath();
     p.forEach((q) => g.lineTo(...q));
@@ -60,11 +62,11 @@ for (let i = 0; i < 34; i++) {
 for (let i = 0; i < 22; i++) {
   const r = R() < 0.9 ? rnd(2, 6) : rnd(8, 14);
   wrap(() => {
-    g.fillStyle = '#a9d4e01c';
+    g.fillStyle = '#d9efff40';
     g.beginPath();
     g.arc(0, 0, r, 0, 7);
     g.fill();
-    g.strokeStyle = '#dff4ff28';
+    g.strokeStyle = '#ffffff45';
     g.lineWidth = 0.6;
     g.stroke();
   });
@@ -73,14 +75,157 @@ const iceTex = new T.CanvasTexture(ic);
 iceTex.wrapS = iceTex.wrapT = T.RepeatWrapping;
 iceTex.repeat.set(5, 1);
 iceTex.anisotropy = ren.capabilities.getMaxAnisotropy();
+
+// ——— capas de hielo con huecos, para dar profundidad real ———
+function layerTexture(density) {
+  const [c, lg] = canvas(1024);
+  lg.clearRect(0, 0, 1024, 1024);
+  const wrap9 = (fn) => {
+    const x = R() * 1024,
+      y = R() * 1024;
+    for (const a of [-1024, 0, 1024])
+      for (const b of [-1024, 0, 1024]) {
+        lg.save();
+        lg.translate(x + a, y + b);
+        fn();
+        lg.restore();
+      }
+  };
+  for (let i = 0; i < density; i++) {
+    const r = rnd(50, 190),
+      a = rnd(0.16, 0.62);
+    const gr = lg.createRadialGradient(0, 0, 0, 0, 0, r);
+    gr.addColorStop(0, `rgba(255,255,255,${a})`);
+    gr.addColorStop(0.65, `rgba(236,248,255,${a * 0.55})`);
+    gr.addColorStop(1, 'rgba(225,242,255,0)');
+    wrap9(() => {
+      lg.fillStyle = gr;
+      lg.beginPath();
+      lg.ellipse(0, 0, r * 1.35, r * 0.9, R() * 7, 0, 7);
+      lg.fill();
+    });
+  }
+  for (let i = 0; i < 26; i++) {
+    const pts = [[0, 0]];
+    let a = R() * 7,
+      x = 0,
+      y = 0;
+    for (let k = 0; k < 5; k++) {
+      a += rnd(-0.8, 0.8);
+      x += Math.cos(a) * rnd(26, 80);
+      y += Math.sin(a) * rnd(26, 80);
+      pts.push([x, y]);
+    }
+    wrap9(() => {
+      lg.strokeStyle = `rgba(255,255,255,${rnd(0.12, 0.45)})`;
+      lg.lineWidth = rnd(0.8, 2);
+      lg.beginPath();
+      pts.forEach((q) => lg.lineTo(...q));
+      lg.stroke();
+    });
+  }
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.repeat.set(2, 1);
+  t.anisotropy = ren.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+const cfg = { ...iceConfig };
+const layerMats = [
+  new T.MeshBasicMaterial({
+    map: layerTexture(26),
+    color: cfg.mid,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  }),
+  new T.MeshBasicMaterial({
+    map: layerTexture(18),
+    color: cfg.deep,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+  }),
+  new T.MeshBasicMaterial({
+    map: layerTexture(11),
+    color: cfg.deep,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  }),
+];
+const iceLayers = [
+  { mat: layerMats[0], y: -0.5 },
+  { mat: layerMats[1], y: -1.15 },
+  { mat: layerMats[2], y: -1.9 },
+];
+
 const iceMat = new T.MeshStandardMaterial({
   map: iceTex,
-  color: 0xffffff,
+  color: cfg.surface,
   roughness: 0.3,
   metalness: 0.1,
   transparent: true,
-  opacity: 0.88,
+  opacity: cfg.opacity,
 });
 const plane = new T.PlaneGeometry(200, L);
 
-export { iceMat, plane };
+// ——— aplicar colorimetría (en vivo y persistida) ———
+export function applyIceLook(c = cfg) {
+  iceMat.color.set(c.surface);
+  iceMat.opacity = c.opacity;
+  layerMats[0].color.set(c.mid);
+  layerMats[1].color.set(c.deep);
+  layerMats[2].color.set(c.deep);
+}
+applyIceLook(cfg);
+
+export function bindIceUi() {
+  const surface = document.getElementById('ice-surface');
+  const mid = document.getElementById('ice-mid');
+  const deep = document.getElementById('ice-deep');
+  const opacity = document.getElementById('ice-opacity');
+  const save = document.getElementById('ice-save');
+  const status = document.getElementById('ice-status');
+  if (!surface || !mid || !deep || !opacity) return;
+
+  surface.value = cfg.surface;
+  mid.value = cfg.mid;
+  deep.value = cfg.deep;
+  opacity.value = String(cfg.opacity);
+
+  const current = {
+    surface: surface.value || cfg.surface,
+    mid: mid.value || cfg.mid,
+    deep: deep.value || cfg.deep,
+    opacity: Number(opacity.value) || cfg.opacity,
+  };
+  const update = () => {
+    current.surface = surface.value;
+    current.mid = mid.value;
+    current.deep = deep.value;
+    current.opacity = Number(opacity.value);
+    applyIceLook(current);
+    if (status) status.textContent = '';
+  };
+  for (const el of [surface, mid, deep, opacity]) el.addEventListener('input', update);
+
+  if (save)
+    save.addEventListener('click', async () => {
+      if (status) status.textContent = 'Guardando…';
+      try {
+        const res = await fetch('/api/ice-color', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(current),
+        });
+        if (!res.ok) throw new Error('bad status');
+        if (status) status.textContent = 'Color guardado';
+      } catch (e) {
+        if (status) status.textContent = 'No se pudo guardar';
+      }
+    });
+}
+
+export { iceMat, plane, iceLayers };

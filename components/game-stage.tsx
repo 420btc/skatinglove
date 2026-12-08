@@ -48,6 +48,36 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
           <button type="button" data-c="ice">
             Patinadora 3D
           </button>
+          <div id="ice-editor">
+            <div className="ice-title">Color del río</div>
+            <label className="ice-row">
+              Superficie
+              <input id="ice-surface" type="color" defaultValue="#6aa9dd" />
+            </label>
+            <label className="ice-row">
+              Media
+              <input id="ice-mid" type="color" defaultValue="#3d7cab" />
+            </label>
+            <label className="ice-row">
+              Fondo
+              <input id="ice-deep" type="color" defaultValue="#1f4874" />
+            </label>
+            <label className="ice-row">
+              Opacidad
+              <input
+                id="ice-opacity"
+                type="range"
+                min="0.4"
+                max="1"
+                step="0.01"
+                defaultValue="0.8"
+              />
+            </label>
+            <button id="ice-save" type="button">
+              Guardar color
+            </button>
+            <span id="ice-status" />
+          </div>
         </div>
       </div>
     </div>

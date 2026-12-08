@@ -5,6 +5,7 @@ import { wind, chunks, islands, TAU, makeChunk, dropChunk } from './world';
 import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
+import { bindIceUi } from './ice';
 import { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti } from './effects';
 import { GOAL, DOOR, STAGES, updateGuide } from './journey';
 import {
@@ -604,6 +605,7 @@ export function startGame() {
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
+  bindIceUi();
   setTrickMenu(false);
   clock.getDelta();
   running = true;

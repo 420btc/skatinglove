@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, scene, mat, mesh, cx, hw } from './core';
-import { iceMat, plane } from './ice';
+import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
 
 const wind = { value: 0 };
@@ -71,6 +71,13 @@ function makeChunk(i) {
   ice.receiveShadow = true;
   ice.renderOrder = 1;
   G.add(ice);
+  for (const l of iceLayers) {
+    const lm = new T.Mesh(plane, l.mat);
+    lm.rotation.x = -Math.PI / 2;
+    lm.position.set(0, l.y, mid);
+    lm.renderOrder = 0;
+    G.add(lm);
+  }
   const geos = [];
   for (const side of [-1, 1]) {
     const top = [],

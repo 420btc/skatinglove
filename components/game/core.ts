@@ -11,8 +11,8 @@ ren.shadowMap.type = T.PCFSoftShadowMap;
 const host = document.getElementById('game-stage');
 (host || document.body).prepend(ren.domElement);
 const scene = new T.Scene();
-scene.background = new T.Color(0x3a3566);
-scene.fog = new T.Fog(0x8d7aa8, 65, 130);
+scene.background = new T.Color(0x2f4463);
+scene.fog = new T.Fog(0x7d93b8, 65, 130);
 const cam = new T.PerspectiveCamera(30, 1, 1, 200);
 function resize() {
   ren.setSize(innerWidth, innerHeight);
@@ -22,7 +22,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-scene.add(new T.HemisphereLight(0xb9c4ff, 0x75506a, 0.55));
+scene.add(new T.HemisphereLight(0xb9c4ff, 0x5f6f90, 0.55));
 const sun = new T.DirectionalLight(0xffe9cf, 1.15);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(innerWidth > 900 ? 4096 : 2048);
