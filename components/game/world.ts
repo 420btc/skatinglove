@@ -82,6 +82,9 @@ function makeChunk(i) {
   for (const side of [-1, 1]) {
     const top = [],
       wall = [];
+    // el lado derecho necesita el orden inverso: si no, la cara superior queda
+    // mirando hacia abajo y la nieve se ve oscura por la iluminación invertida
+    const flip = side > 0;
     for (let k = 0; k < 20; k++) {
       const f = (n) => {
         const z = z0 + n * 2;
@@ -90,22 +93,43 @@ function makeChunk(i) {
       const [a, za] = f(k),
         [b, zb] = f(k + 1),
         far = side * 100;
-      top.push(a, 0.7, za, far, 0.7, za, b, 0.7, zb, b, 0.7, zb, far, 0.7, za, far, 0.7, zb);
-      wall.push(a, 0, za, a, 0.7, za, b, 0, zb, b, 0, zb, a, 0.7, za, b, 0.7, zb);
+      if (flip) {
+        top.push(b, 0.7, zb, far, 0.7, za, a, 0.7, za, far, 0.7, zb, far, 0.7, za, b, 0.7, zb);
+        wall.push(b, 0, zb, a, 0.7, za, a, 0, za, b, 0.7, zb, a, 0.7, za, b, 0, zb);
+      } else {
+        top.push(a, 0.7, za, far, 0.7, za, b, 0.7, zb, b, 0.7, zb, far, 0.7, za, far, 0.7, zb);
+        wall.push(a, 0, za, a, 0.7, za, b, 0, zb, b, 0, zb, a, 0.7, za, b, 0.7, zb);
+      }
     }
     for (const [v, col, up] of [
-      [top, 0xded6f5, 1],
-      [wall, 0x8fa6e6, 0],
+      [top, 0xe9effc, 1],
+      [wall, 0xa8bce4, 0],
     ]) {
       const q = new T.BufferGeometry();
       q.setAttribute('position', new T.Float32BufferAttribute(v, 3));
       q.computeVertexNormals();
       if (up) {
+        // nieve: normal siempre hacia arriba y vetas suaves para que no se vea plana
         const n = q.attributes.normal;
         for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0);
+        const pos = q.attributes.position,
+          colors = [];
+        for (let k = 0; k < pos.count; k++) {
+          const wx = pos.getX(k),
+            wz = pos.getZ(k);
+          const t =
+            0.94 +
+            0.04 * Math.sin(wx * 0.7 + wz * 0.3) +
+            0.02 * Math.sin(wx * 2.1 - wz * 0.9);
+          colors.push(t, t, Math.min(1, t * 1.015));
+        }
+        q.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
       }
       geos.push(q);
-      const m = new T.Mesh(q, mat(col, { side: T.DoubleSide }));
+      const m = new T.Mesh(
+        q,
+        mat(col, { side: T.DoubleSide, vertexColors: !!up }),
+      );
       m.receiveShadow = true;
       G.add(m);
     }
@@ -151,6 +175,8 @@ function makeChunk(i) {
   }
   for (const s of [-1, 1]) {
     const z = z0 + (s < 0 ? rnd(8, 15) : rnd(27, 34));
+    // la primera foto ya tiene su propio islote dentro del río: sin islote extra
+    if (s < 0 && Math.abs(z + 70) < 10) continue;
     // deja libre la llegada al restaurante
     if (Math.abs(z + GOAL) < 70) continue;
     const px = cx(z) + s * rnd(hw(z) * 0.62, hw(z) * 0.82),

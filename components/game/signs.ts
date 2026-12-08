@@ -114,7 +114,7 @@ function addPine(parent, x, z) {
   parent.add(cap);
 }
 
-function buildSign(photoUrl, x, z, baseY, angle, islet) {
+function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true) {
   const g = new T.Group();
   const postGeo = new T.BoxGeometry(0.16, 3.1, 0.16);
   for (const s of [-1, 1]) {
@@ -217,7 +217,7 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
       rock.castShadow = rock.receiveShadow = true;
       scene.add(rock);
     }
-    addPine(g, -1.1, -0.5);
+    if (tree) addPine(g, -1.1, -0.5);
     islands.push({ x, z, r: 1.9, i: 1e9 });
   }
 
@@ -233,7 +233,8 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
 }
 
 const LAYOUT = [
-  { z: -70, side: -1, islet: false, photo: '/images/signs/cartel-2.jpg' },
+  // la primera foto va sobre un islote dentro del río, sin árbol que la tape
+  { z: -70, side: -1, islet: true, tree: false, photo: '/images/signs/cartel-2.jpg' },
   { z: -150, side: -1, islet: true, photo: '/images/IMG_20261007_191759_1.jpg' },
   { z: -245, side: 1, islet: true, photo: '/images/IMG_20261010_114310_1.jpg' },
   { z: -340, side: 1, islet: true, photo: '/images/signs/cartel-3.jpg' },
@@ -251,5 +252,5 @@ for (const s of LAYOUT) {
     : cx(s.z) + s.side * (hw(s.z) + 0.6);
   const baseY = s.islet ? 0.66 : 0.72;
   const angle = Math.atan2(cx(s.z) - x, s.islet ? 14 : 20);
-  buildSign(s.photo, x, s.z, baseY, angle, s.islet);
+  buildSign(s.photo, x, s.z, baseY, angle, s.islet, s.tree !== false);
 }
