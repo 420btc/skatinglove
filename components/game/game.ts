@@ -76,6 +76,10 @@ let introT = 0,
   introActive = false,
   introRequested = false,
   introDof = 1;
+// modo turbo del mundo infinito: 6 clics rápidos lo activan y lo desactivan
+let turbo = false,
+  turboFx = 0,
+  clicks = [];
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
   distOffset = 0,
@@ -210,6 +214,8 @@ let sayUntil = 0,
   sayBig = false,
   pendingCount = null;
 function say(m, s = 1.6, big = false) {
+  // durante la cinemática de llegada no se muestra ningún mensaje encima
+  if (arriving) return;
   const t = document.getElementById('toast');
   if (!t) return;
   t.classList.toggle('big', big);
@@ -229,6 +235,16 @@ function sayCount(m, s = 1.5) {
   }
   pendingCount = null;
   say(m, s);
+}
+// corta cualquier frase en curso (se usa al entrar en la cinemática de llegada)
+function hideSay() {
+  const t = document.getElementById('toast');
+  if (t) {
+    t.style.animation = 'none';
+    t.textContent = '';
+  }
+  sayUntil = 0;
+  pendingCount = null;
 }
 function add(n, p) {
   air.list.push([n, p]);
@@ -486,6 +502,17 @@ const cv = ren.domElement,
       1 - ((e.clientY - cv.getBoundingClientRect().top) / cv.clientHeight) * 2,
     ));
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+// 6 clics rápidos en el modo infinito activan o desactivan el turbo
+function turboClick() {
+  if (!endlessMode) return;
+  const now = performance.now();
+  clicks = clicks.filter((c) => now - c < 1200);
+  clicks.push(now);
+  if (clicks.length >= 6) {
+    clicks.length = 0;
+    turbo = !turbo;
+  }
+}
 cv.onpointerdown = (e) => {
   if (stopped) return;
   if (menuOpen) {
@@ -509,6 +536,7 @@ cv.onpointerdown = (e) => {
     }
   }
   if (photoCine) return;
+  turboClick();
   cv.setPointerCapture(e.pointerId);
   setP(e);
   gestureStart(e);
@@ -571,6 +599,8 @@ function tick() {
     renderFrame(false);
     return;
   }
+  // el turbo dura hasta que el jugador lo desactive (otros 6 clics o frenando)
+  if (turbo && (keys.ArrowDown || keys.KeyS)) turbo = false;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
   if (ptr && !arriving && !menuOpen && !introActive && !photoCine) {
@@ -596,13 +626,17 @@ function tick() {
     if (!menuOpen) {
       // 10% menos de velocidad de patinaje
       f += push * 7.2 * dt;
+      // en modo turbo acelera sola aunque no se empuje
+      if (turbo) f += 17 * dt;
       s *= Math.exp(-3.5 * dt);
       f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
       f *= Math.exp(-steer * steer * 0.38 * dt);
     }
   }
-  f = Math.max(-2.7, Math.min(9.9, f));
+  // el modo turbo sube el tope; al acabar, la velocidad baja suave
+  if (f > 9.9) f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
+  f = Math.max(-2.7, Math.min(20, f));
   vx = fx * f + fz * s;
   vz = fz * f - fx * s;
   if (arriving) {
@@ -644,22 +678,36 @@ function tick() {
   }
   const sp = Math.hypot(vx, vz);
   dist = Math.max(dist, -z);
-  stride += dt * (push ? 6 + Math.abs(steer) * 2.5 : 0);
-  skateSteps(!!push && y === 0 && !fallen && sp > 0.6, stride);
-  const sw = push ? Math.sin(stride) : 0;
+  const go = !!push || turbo;
+  stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
+  skateSteps(go && y === 0 && !fallen && sp > 0.6, stride);
+  const sw = go ? Math.sin(stride) : 0;
+  // estela de nieve continua mientras va en turbo
+  if (turbo && y === 0 && !fallen && sp > 6) {
+    turboFx += dt;
+    if (turboFx > 0.08) {
+      turboFx = 0;
+      burst(x - fx * 1.15, z - fz * 1.15, -vx * 0.15, -vz * 0.15, 2, 1.2);
+    }
+  } else turboFx = 0;
   girl.position.set(x, y, z);
   girl.rotation.y = h + (air ? air.spin : 0);
   pivot.rotation.x = air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen ? 1.4 : 0;
   pivot.position.y = fallen ? 0.45 : 1.2;
   body.rotation.set(Math.min(sp * 0.03, 0.3), 0, steer * Math.min(sp * 0.07, 0.48));
   if (isClassic()) {
+    const pump = turbo ? 1.35 : 1;
     legs.forEach((l, i) => {
       const s = i ? 1 : -1;
-      l.rotation.set(sw * s * 0.45, 0, s * Math.max(0, sw * s) * 0.3);
+      l.rotation.set(sw * s * 0.45 * pump, 0, s * Math.max(0, sw * s) * 0.3 * pump);
     });
     arms.forEach((a, i) => {
       const s = i ? 1 : -1;
-      a.rotation.set(-sw * s * 0.5, 0, s * (y > 0 ? 1.6 : 0.55 + Math.sin(t * 2) * 0.06));
+      a.rotation.set(
+        -sw * s * 0.5 * pump,
+        0,
+        s * (y > 0 ? 1.6 : turbo ? 0.85 : 0.55 + Math.sin(t * 2) * 0.06),
+      );
     });
     const P = air && air.pt > 0 && air.pose;
     if (P) {
@@ -692,13 +740,14 @@ function tick() {
   } else
     charUpdate({
       sp,
-      push,
+      push: go ? 1 : 0,
       turn: steer,
       brake: !!(keys.ArrowDown || keys.KeyS),
       air,
       stride,
       t,
       dt,
+      hyper: turbo ? 1 : 0,
     });
   parts.forEach((o, i) => {
     const m = mparts[i];
@@ -835,7 +884,7 @@ function tick() {
     arriveLook.copy(look);
     playHallVideo();
     setTrickMenu(false);
-    say('Has llegado', 9);
+    hideSay();
     for (const id of ['chars']) {
       const el = document.getElementById(id);
       if (el) el.style.opacity = '0';
@@ -1215,6 +1264,9 @@ export function stopGame() {
   stopped = true;
   introActive = false;
   hideClouds();
+  turbo = false;
+  turboFx = 0;
+  clicks = [];
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);

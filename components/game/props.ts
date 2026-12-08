@@ -302,9 +302,13 @@ function lightArch(parent, z) {
     xr = cx(z) + (hw(z) + 2.7);
   for (const x of [xl, xr]) {
     part(parent, CYL_S, metalM, x, 3.7, z, 0.11, 6, 0.11);
-    soft(part(parent, BOX, snowM, x, 6.76, z, 0.3, 0.12, 0.3));
+    // farolillo en lo alto de cada poste
+    part(parent, BOX, trimM, x, 6.55, z, 0.36, 0.12, 0.36);
+    soft(part(parent, BOX, glassM, x, 6.75, z, 0.28, 0.3, 0.28));
+    part(parent, BOX, trimM, x, 6.94, z, 0.42, 0.08, 0.42);
+    soft(part(parent, BOX, snowM, x, 7, z, 0.46, 0.08, 0.46));
   }
-  stringLights(parent, xl, 6.55, z, xr, 6.55, z, 1.15, 27, 0.07);
+  stringLights(parent, xl, 6.45, z, xr, 6.45, z, 1.15, 27, 0.07);
 }
 
 export type StoryPlan = {
@@ -316,7 +320,7 @@ export type StoryPlan = {
   arch: number | null;
 };
 
-const ARCHES = [-140, -320, -500, -680];
+const ARCHES = [-60, -150, -225, -330, -420, -510, -580, -660, -740];
 // cabañas fijas que no dependen del azar: el jugador las ve siempre en el mismo punto
 const FIXED_CABINS = [
   // arranque del recorrido: más casas entre los metros 0 y 120
@@ -340,7 +344,8 @@ export function planStory(z0: number): StoryPlan {
     if (rand() < 0.25) cabins.push({ s: -s, z: z0 + rr(rand, 9, 31) });
   }
   const lamps: { s: number; z: number }[] = [];
-  if (rand() < 0.8) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  if (rand() < 0.9) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  if (rand() < 0.6) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
   const logs: { s: number; z: number }[] = [];
   if (!cabins.length && rand() < 0.55) {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 6, 34) });
@@ -356,7 +361,8 @@ export function planEndless(z0: number): StoryPlan {
   const cabins: { s: number; z: number }[] = [];
   if (rand() < 0.42) cabins.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 8, 32) });
   const lamps: { s: number; z: number }[] = [];
-  if (rand() < 0.6) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  if (rand() < 0.8) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  if (rand() < 0.5) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
   const logs: { s: number; z: number }[] = [];
   for (let k = 1 + ((rand() * 2) | 0); k--; ) {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });

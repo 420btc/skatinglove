@@ -208,6 +208,8 @@ export interface SkateCtx {
   stride: number;
   t: number;
   dt: number;
+  // 1 = modo turbo: piernas y brazos más exagerados
+  hyper?: number;
 }
 
 type Pose = Record<string, [number, number, number]>;
@@ -227,6 +229,8 @@ export function charUpdate(o: SkateCtx) {
   airBlend += ((air ? 1 : 0) - airBlend) * (1 - Math.exp(-11 * dt));
 
   const P: Pose = {};
+  const hyper = Math.min(1, Math.max(0, o.hyper || 0)),
+    boost = 1 + hyper * 0.55;
   // torso: inclinación adelante, giro y caída hacia el interior del giro
   P.hips = [0.02, 0.16 * sL * amp, lean];
   P.spine = [0.12 + 0.1 * spN + sway - (o.brake ? 0.1 : 0), -0.1 * sL * amp, lean * 0.5];
@@ -238,9 +242,9 @@ export function charUpdate(o: SkateCtx) {
   const pose = o.air && o.air.pt > 0 ? o.air.pose : null;
   const leg = (sgn: number, phase: number, thigh: Joint, shin: Joint, foot: Joint) => {
     const p = phase,
-      out = Math.max(0, Math.cos(p)) * amp,
-      sw = Math.sin(p) * amp,
-      rec = Math.max(0, -Math.cos(p)) * amp;
+      out = Math.max(0, Math.cos(p)) * amp * boost,
+      sw = Math.sin(p) * amp * boost,
+      rec = Math.max(0, -Math.cos(p)) * amp * boost;
     let thighX = -0.06 + 0.26 * sw - (o.brake ? 0.14 : 0);
     let thighZ = sgn * (0.14 + 0.32 * out);
     let shinX = 0.42 + 0.14 * rec - 0.3 * out + (o.brake ? 0.4 : 0);
@@ -291,7 +295,7 @@ export function charUpdate(o: SkateCtx) {
 
   // brazos: balanceo opuesto y apertura para el equilibrio
   const arm = (sgn: number, phase: number, upper: Joint, fore: Joint) => {
-    const sw = Math.sin(phase) * amp,
+    const sw = Math.sin(phase) * amp * boost,
       ax = 0.02 - 0.3 * sw,
       az = sgn * (0.34 + 0.12 * spN + (o.brake ? 0.15 : 0));
     let aX = -0.25,
@@ -321,7 +325,7 @@ export function charUpdate(o: SkateCtx) {
   }
 
   // agachado: baja el cuerpo para que los patines sigan apoyados al flexionar
-  const crouchT = air ? 0.015 : 0.045 + 0.02 * amp + (o.brake ? 0.03 : 0);
+  const crouchT = air ? 0.015 : 0.045 + 0.02 * amp + hyper * 0.02 + (o.brake ? 0.03 : 0);
   crouch += (crouchT - crouch) * k;
   avatar.position.y = baseY - crouch;
 }
