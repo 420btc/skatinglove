@@ -155,27 +155,49 @@ function makeChunk(i) {
       G.add(m);
     }
   }
-  const reeds = new T.InstancedMesh(blade, reedMat, 900),
+  const reeds = new T.InstancedMesh(blade, reedMat, 1200),
     d = new T.Object3D();
   let n = 0;
   for (let k = 0; k < 7; k++) {
     const z = z0 + rnd(2, 38),
       s = R() < 0.5 ? -1 : 1,
-      px = cx(z) + s * (hw(z) - rnd(-0.5, 2.5));
+      // siempre sobre la orilla: el centro queda lejos del borde para que
+      // ninguna brizna (ni con la inclinación o el viento) llegue al hielo
+      px = cx(z) + s * (hw(z) + 4);
     for (let j = 0; j < ((900 / 7) | 0); j++) {
       const a = R() * 7,
         r = Math.sqrt(R()) * 2.4;
-      d.position.set(px + Math.cos(a) * r, 0, z + Math.sin(a) * r);
+      d.position.set(px + Math.cos(a) * r, 0.7, z + Math.sin(a) * r);
       d.rotation.set(rnd(-0.3, 0.3), R() * 7, rnd(-0.3, 0.3));
       d.scale.set(1, rnd(0.5, 1.4), 1);
       d.updateMatrix();
       reeds.setMatrixAt(n++, d.matrix);
     }
   }
-  reeds.count = n;
   reeds.castShadow = true;
   reeds.frustumCulled = false;
   G.add(reeds);
+  // manojos de juncos marrones repartidos por los lados del árbol, con
+  // posición, número de briznas y tamaño distintos en cada islote
+  function tuft(tx, tz) {
+    const clumps = 2 + ((R() * 2) | 0);
+    for (let c = 0; c < clumps; c++) {
+      const ang = R() * 7,
+        off = rnd(0.35, 0.7),
+        ux = tx + Math.cos(ang) * off,
+        uz = tz + Math.sin(ang) * off,
+        count = 3 + ((R() * 4) | 0);
+      for (let j = 0; j < count; j++) {
+        const a = R() * 7,
+          rr = Math.sqrt(R()) * rnd(0.14, 0.26);
+        d.position.set(ux + Math.cos(a) * rr, 0.6, uz + Math.sin(a) * rr);
+        d.rotation.set(rnd(-0.2, 0.2), R() * 7, rnd(-0.2, 0.2));
+        d.scale.set(0.8, rnd(0.35, 0.85), 0.8);
+        d.updateMatrix();
+        reeds.setMatrixAt(n++, d.matrix);
+      }
+    }
+  }
   for (let k = 0; k < 22; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
@@ -204,7 +226,12 @@ function makeChunk(i) {
       r = rnd(1.8, 3.4);
     mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
     islands.push({ x: px, z, r: r + 0.3, i });
-    for (let j = 0; j < 3; j++) pine(G, px + rnd(-0.4, 0.4) * r, z + rnd(-0.4, 0.4) * r);
+    for (let j = 0; j < 3; j++) {
+      const tx = px + rnd(-0.4, 0.4) * r,
+        tz = z + rnd(-0.4, 0.4) * r;
+      pine(G, tx, tz);
+      tuft(tx, tz);
+    }
     bush(G, px + rnd(-0.2, 0.2) * r, 0.6, z, rnd(0.55, 0.9), redM);
   }
   // islote fijo con árboles a la derecha, en pleno río, a la altura del primer cartel
@@ -214,9 +241,15 @@ function makeChunk(i) {
       r = 2.4;
     mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
     islands.push({ x: px, z, r: r + 0.3, i });
-    for (let j = 0; j < 4; j++) pine(G, px + rnd(-0.55, 0.55) * r, z + rnd(-0.55, 0.55) * r);
+    for (let j = 0; j < 4; j++) {
+      const tx = px + rnd(-0.55, 0.55) * r,
+        tz = z + rnd(-0.55, 0.55) * r;
+      pine(G, tx, tz);
+      tuft(tx, tz);
+    }
     bush(G, px + rnd(-0.3, 0.3) * r, 0.6, z + rnd(-0.3, 0.3) * r, rnd(0.6, 0.95), redM);
   }
+  reeds.count = n;
   scene.add(G);
   chunks.set(i, { G, geos });
 }
