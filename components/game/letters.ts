@@ -40,7 +40,7 @@ const glowMat = new T.SpriteMaterial({
 
 const letters = [];
 const WORD = ['B', 'E', 'S', 'O'];
-const ZS = [-70, -340, -520, -700];
+const ZS = [-85, -340, -520, -700];
 const XS = [0.8, -0.9, 0.7, -0.8];
 for (let i = 0; i < WORD.length; i++) {
   const z = ZS[i];

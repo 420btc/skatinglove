@@ -172,7 +172,8 @@ let air = null,
   points = 0,
   fallen = 0;
 let sayUntil = 0,
-  sayBig = false;
+  sayBig = false,
+  pendingCount = null;
 function say(m, s = 1.6, big = false) {
   const t = document.getElementById('toast');
   if (!t) return;
@@ -184,9 +185,14 @@ function say(m, s = 1.6, big = false) {
   sayUntil = performance.now() + s * 1000;
   sayBig = big;
 }
-// el contador de corazones no interrumpe los mensajes grandes de guía
+// el contador de corazones nunca corta una frase en curso: queda en espera
+// y sale cuando la frase termina su tiempo
 function sayCount(m, s = 1.5) {
-  if (performance.now() < sayUntil && sayBig) return;
+  if (performance.now() < sayUntil) {
+    pendingCount = { m, s };
+    return;
+  }
+  pendingCount = null;
   say(m, s);
 }
 function add(n, p) {
@@ -558,7 +564,7 @@ function tick() {
       letter.n === letter.total
         ? 'BESO · te lo debo'
         : letter.letter === 'E'
-          ? 'Hay palabras que solo el hielo sabe decirte…'
+          ? 'Pronto patinaremos juntos...'
           : `${letter.word} · ${letter.n}/${letter.total}`,
       3,
     );
@@ -575,6 +581,12 @@ function tick() {
   updateGuide(t, (guideT += dt));
   updateLetters(t);
   updateHearts(t);
+  // el contador de corazón que quedó en espera sale al acabar la frase
+  if (pendingCount && performance.now() >= sayUntil) {
+    const p = pendingCount;
+    pendingCount = null;
+    say(p.m, p.s);
+  }
   if (
     !arriving &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)

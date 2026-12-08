@@ -8,8 +8,8 @@ export const DOOR = new T.Vector3(cx(-GOAL), 0, -GOAL + 1);
 
 export const STAGES = [
   { d: 120, m: 'Muy bien… no hay prisa' },
-  { d: 250, m: 'Sigue el brillo entre la nieve' },
-  { d: 390, m: 'A mitad del río. Respira.' },
+  { d: 250, m: 'Que sepas que te quiero tres mil ...' },
+  { d: 390, m: 'O tu haciendo trucos y yo fotos! ...' },
   { d: 520, m: 'Ya se ve un brillo cálido al fondo' },
   { d: 650, m: 'Queda poco. Sigue las letras' },
   { d: 750, m: 'Ahí está. Te espera una mesa para dos' },
