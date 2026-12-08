@@ -155,6 +155,8 @@ const POSE: Record<string, [string, number]> = {
 let air = null,
   points = 0,
   fallen = 0;
+let sayUntil = 0,
+  sayBig = false;
 function say(m, s = 1.6, big = false) {
   const t = document.getElementById('toast');
   if (!t) return;
@@ -163,6 +165,13 @@ function say(m, s = 1.6, big = false) {
   t.style.animation = 'none';
   void t.offsetWidth;
   t.style.animation = `toast-life ${s}s ease forwards`;
+  sayUntil = performance.now() + s * 1000;
+  sayBig = big;
+}
+// el contador de corazones no interrumpe los mensajes grandes de guía
+function sayCount(m, s = 1.5) {
+  if (performance.now() < sayUntil && sayBig) return;
+  say(m, s);
 }
 function add(n, p) {
   air.list.push([n, p]);
@@ -560,6 +569,7 @@ function tick() {
       glints[1].add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
     for (let j = 0; j < 12; j++)
       flakes.add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
+    sayCount(`♥ ${heart.n}/${heart.total}`, 1.5);
   }
   updateGuide(t, (guideT += dt));
   updateLetters(t);
@@ -582,7 +592,9 @@ function tick() {
 
   const score = document.getElementById('score');
   if (score)
-    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal} · ♥ ${getHeartsFound()}/${heartsTotal}`;
+    score.textContent = `${Math.round(dist)} m · BESO ${getLettersFound()}/${lettersTotal}`;
+  const heartsEl = document.getElementById('hearts');
+  if (heartsEl) heartsEl.textContent = `♥ ${getHeartsFound()} / ${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
 
@@ -604,6 +616,23 @@ function tick() {
   ren.render(scene, cam);
 }
 
+export function teleportToRestaurant() {
+  if (stopped || arriving) return;
+  x = DOOR.x;
+  z = DOOR.z + 10;
+  vx = vz = y = vy = 0;
+  h = Math.PI;
+  air = null;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  guideT = 1e9;
+  setTrickMenu(false);
+  look.set(x, 0, z - 3);
+  cam.position.set(look.x + 12, 25, look.z + 25);
+  cam.lookAt(look);
+}
+
 export function startGame() {
   if (running) return;
   stopped = false;
@@ -611,6 +640,15 @@ export function startGame() {
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
   bindIceUi();
+  const teleport = document.getElementById('teleport');
+  if (teleport)
+    teleport.onclick = () => {
+      const list = document.getElementById('charList');
+      if (list) list.classList.remove('open');
+      const btn = document.getElementById('charBtn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      teleportToRestaurant();
+    };
   setTrickMenu(false);
   clock.getDelta();
   running = true;

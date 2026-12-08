@@ -131,7 +131,7 @@ const LAYOUT = [
   { z: -70, side: -1, islet: false, photo: 2 },
   { z: -340, side: 1, islet: true, photo: 3 },
   { z: -520, side: -1, islet: true, photo: 4 },
-  { z: -700, side: 1, islet: false, photo: 5 },
+  { z: -700, side: 1, islet: true, photo: 5 },
 ];
 
 for (const s of LAYOUT) {

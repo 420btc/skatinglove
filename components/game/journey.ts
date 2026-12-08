@@ -111,7 +111,6 @@ const wood = mat(0x5a3a33),
   carpetM = mat(0x8f2f45),
   rockM = mat(0x6d6690, { flatShading: true });
 const warm = new T.MeshBasicMaterial({ color: 0xffc98a });
-const warmSoft = new T.MeshBasicMaterial({ color: 0xffe3bb });
 
 const G = new T.Group();
 G.position.set(cx(-GOAL), 0, -GOAL);
@@ -177,16 +176,23 @@ for (const x of [-6.4, 6.4]) {
   box(2.7, 0.1, 0.08, x, 4.15, 0.47, trim);
 }
 
-// puerta abierta con luz cálida dentro
-const doorGlow = new T.Mesh(new T.PlaneGeometry(5.8, 3.8), warmSoft);
-doorGlow.position.set(0, 1.9, -0.28);
-G.add(doorGlow);
+// puerta abierta: el interior del restaurante es la foto de ella cocinando
+const interiorMat = new T.MeshBasicMaterial({ color: 0x2a2420 });
+new T.TextureLoader().load('/images/interior-restaurante.jpg', (tex) => {
+  tex.anisotropy = 4;
+  interiorMat.map = tex;
+  interiorMat.color.set(0xffffff);
+  interiorMat.needsUpdate = true;
+});
+const interior = new T.Mesh(new T.PlaneGeometry(5.8, 3.8), interiorMat);
+interior.position.set(0, 1.9, -0.3);
+G.add(interior);
 const doorHalo = new T.Sprite(
   new T.SpriteMaterial({
     map: warmGlowTex,
     color: 0xffb066,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.3,
     depthWrite: false,
     blending: T.AdditiveBlending,
   }),

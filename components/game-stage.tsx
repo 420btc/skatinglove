@@ -23,7 +23,8 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       <div className="fx" id="vig" />
       <div id="hud">
         <h1>El invierno te espera</h1>
-        <div id="score">0 m · BESO 0/4 · ♥ 0/13</div>
+        <div id="hearts">♥ 0 / 13</div>
+        <div id="score">0 m · BESO 0/4</div>
         <div id="progress">
           <div id="prog-fill" />
         </div>
@@ -47,6 +48,9 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
           </button>
           <button type="button" data-c="ice">
             Patinadora 3D
+          </button>
+          <button id="teleport" type="button">
+            Ir al restaurante
           </button>
           <div id="ice-editor">
             <div className="ice-title">Color del río</div>
