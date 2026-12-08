@@ -400,7 +400,7 @@
   opacity: 1;
 }
 .game-root #chars button {
-  font: italic 500 15px 'Cormorant Garamond', Georgia, serif;
+  font: 600 16px 'Cormorant Garamond', Georgia, serif;
   color: #f6edff;
   background: rgba(36, 28, 72, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.24);
@@ -470,10 +470,11 @@
   width: 100%;
   min-height: 40px;
   padding: 8px 13px;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: normal;
-  font-size: 13px;
-  letter-spacing: 0.02em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
   opacity: 1;
 }
 .game-root .vol-wrap {
@@ -675,6 +676,39 @@
   transform: translateX(16px);
 }
 
+/* ——— portada del menú del restaurante ——— */
+.menu-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+}
+.menu-cover-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.menu-cover-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 50%,
+    rgba(0, 0, 0, 0.5) 76%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
+}
+.menu-cover-action {
+  position: relative;
+  z-index: 2;
+}
+
 /* ——— portada previa al recorrido ——— */
 .start-screen {
   position: fixed;
@@ -787,11 +821,11 @@
   border-radius: 999px;
   background: linear-gradient(135deg, #9fe3ff, #c9b6ff);
   color: #241c46;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 20px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 23px;
   font-weight: 600;
   font-style: normal;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   cursor: pointer;
   box-shadow: 0 16px 44px rgba(120, 180, 255, 0.32);
   transition: opacity 0.3s ease, transform 0.3s ease, box-shadow 0.2s;
@@ -814,11 +848,11 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 20px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 23px;
   font-weight: 600;
   font-style: normal;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   color: #241c46;
   pointer-events: none;
   opacity: 1;
@@ -888,6 +922,12 @@
 }
 .menu-reveal {
   animation: menu-reveal 0.7s ease-out both;
+}
+/* tipografía clásica y elegante en todos los botones del menú */
+.menu-reveal button {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 @keyframes menu-reveal {
   from {
