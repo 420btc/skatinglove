@@ -32,8 +32,18 @@ sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 const mat = (c: number, o?: object) => new T.MeshLambertMaterial(Object.assign({ color: c }, o));
-const cx = (z) => Math.sin(z * 0.022) * 13 + Math.sin(z * 0.009) * 9,
-  hw = (z) => 15 + Math.sin(z * 0.04) * 4 + Math.sin(z * 0.17) * 1.2;
+// forma original del río (la que usa toda la experiencia normal)
+const defaultCx = (z) => Math.sin(z * 0.022) * 13 + Math.sin(z * 0.009) * 9,
+  defaultHw = (z) => 15 + Math.sin(z * 0.04) * 4 + Math.sin(z * 0.17) * 1.2;
+// el modo infinito puede sustituir la forma sin tocar el recorrido original
+let shapeCx = defaultCx,
+  shapeHw = defaultHw;
+const cx = (z) => shapeCx(z),
+  hw = (z) => shapeHw(z);
+function setRiverShape(cxFn?, hwFn?) {
+  shapeCx = cxFn || defaultCx;
+  shapeHw = hwFn || defaultHw;
+}
 
 function canvas(s) {
   const c = document.createElement('canvas');
@@ -49,4 +59,4 @@ function mesh(geo, m, p, x, y, z, sx = 1, sy = sx, sz = sx) {
   return o;
 }
 
-export { R, rnd, L, ren, scene, cam, sun, mat, mesh, cx, hw, canvas };
+export { R, rnd, L, ren, scene, cam, sun, mat, mesh, cx, hw, canvas, defaultCx, defaultHw, setRiverShape };

@@ -1,12 +1,12 @@
 // @ts-nocheck
 import * as T from 'three';
-import { R, rnd, L, ren, scene, cam, sun, cx, hw } from './core';
-import { wind, chunks, islands, TAU, makeChunk, dropChunk } from './world';
+import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
+import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
-import { bindAtmosphereUi, renderFrame } from './atmosphere';
+import { bindAtmosphereUi, renderFrame, setDynamicFog } from './atmosphere';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import {
   burst,
@@ -20,6 +20,17 @@ import {
   celebrateTrail,
 } from './effects';
 import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo } from './journey';
+import {
+  ENDLESS_START,
+  endlessCenter,
+  endlessHalfWidth,
+  biomeAtZ,
+  MISSIONS,
+  missionValue,
+  loadEndlessSave,
+  saveEndlessGame,
+  clearEndlessSave,
+} from './endless';
 import {
   lettersTotal,
   getLettersFound,
@@ -64,9 +75,20 @@ let introT = 0,
   introActive = false,
   introRequested = false;
 // modo infinito: se entra más allá del restaurante y no hay meta
-const ENDLESS_START = -1100;
 let endlessMode = false,
-  distOffset = 0;
+  distOffset = 0,
+  endlessPaused = false,
+  endlessTricks = 0,
+  endlessMission = 0,
+  endlessAllDone = false,
+  endlessBiome = '',
+  missionStamp = 0,
+  endlessFogNear = 65,
+  endlessFogFar = 130;
+const endlessFogColor = new T.Color(0x7d93b8),
+  endlessFogTarget = new T.Color(),
+  endlessSunColor = new T.Color(0xffe9cf),
+  endlessSunTarget = new T.Color();
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
   fpsStamp = performance.now();
@@ -207,6 +229,129 @@ function sayCount(m, s = 1.5) {
 function add(n, p) {
   air.list.push([n, p]);
   say(air.list.map((a) => a[0]).join(' + '));
+  if (endlessMode) endlessTricks++;
+}
+// ——— modo infinito: estado, misiones, niebla, sol y guardado ———
+function endlessMeters() {
+  return Math.max(0, Math.round(dist - distOffset));
+}
+function syncEndlessBiome() {
+  const b = biomeAtZ(z);
+  endlessBiome = b.name;
+  endlessFogNear = b.fogNear;
+  endlessFogFar = b.fogFar;
+  endlessFogColor.setHex(b.fogColor);
+  setDynamicFog(endlessFogNear, endlessFogFar, endlessFogColor);
+  const el = document.getElementById('biome');
+  if (el) el.textContent = b.name;
+}
+function placeEndlessCamera() {
+  look.set(x, 0, z - 3);
+  cam.position.set(look.x + 12, 25, look.z + 25);
+  cam.lookAt(look);
+}
+function primeEndlessChunks() {
+  const cur = Math.floor(z / L);
+  for (let i = cur - 3; i <= cur + 2; i++) if (!chunks.has(i)) makeChunk(i);
+  for (const i of [...chunks.keys()]) if (i < cur - 4 || i > cur + 4) dropChunk(i);
+}
+function applyEndlessState(saved) {
+  z = Number.isFinite(saved.z) ? saved.z : ENDLESS_START;
+  x = Number.isFinite(saved.x) ? saved.x : endlessCenter(z);
+  const lim = hw(z) - 0.7;
+  x = Math.max(cx(z) - lim, Math.min(cx(z) + lim, x));
+  h = Number.isFinite(saved.h) ? saved.h : Math.PI;
+  dist = Number.isFinite(saved.dist) ? saved.dist : Math.max(0, -z + distOffset);
+  endlessTricks = Number.isFinite(saved.tricks) ? saved.tricks : 0;
+  endlessMission = Number.isFinite(saved.mission) ? saved.mission : 0;
+  endlessAllDone = endlessMission >= MISSIONS.length;
+  vx = vz = y = vy = 0;
+  air = null;
+  fallen = 0;
+  feet = [null, null];
+  arriving = false;
+  arriveT = 0;
+  arriveSent = false;
+  photoCine = null;
+  placeEndlessCamera();
+  syncEndlessBiome();
+  primeEndlessChunks();
+}
+function resetEndlessState() {
+  z = ENDLESS_START;
+  x = endlessCenter(z);
+  h = Math.PI;
+  vx = vz = y = vy = 0;
+  dist = 0;
+  endlessTricks = 0;
+  endlessMission = 0;
+  endlessAllDone = false;
+  air = null;
+  fallen = 0;
+  feet = [null, null];
+  arriving = false;
+  arriveT = 0;
+  arriveSent = false;
+  photoCine = null;
+  placeEndlessCamera();
+  syncEndlessBiome();
+  primeEndlessChunks();
+}
+function updateEndless(dt, t) {
+  const meters = endlessMeters();
+  const b = biomeAtZ(z);
+  if (b.name !== endlessBiome) {
+    endlessBiome = b.name;
+    const el = document.getElementById('biome');
+    if (el) el.textContent = b.name;
+    say(b.name, 3.2, true);
+  }
+  // niebla y temperatura de color por bioma, suavizadas
+  const k = 1 - Math.exp(-0.7 * dt);
+  endlessFogNear += (b.fogNear - endlessFogNear) * k;
+  endlessFogFar += (b.fogFar - endlessFogFar) * k;
+  endlessFogColor.lerp(endlessFogTarget.setHex(b.fogColor), k);
+  setDynamicFog(endlessFogNear, endlessFogFar, endlessFogColor);
+
+  // el sol se mueve despacio y la exposición HDR respira con el día
+  const a = t * 0.035;
+  const day = 0.5 + 0.5 * Math.sin(a);
+  sun.position.set(x + Math.cos(a) * 38, 30 + Math.sin(a) * 18, z + Math.sin(a) * 38);
+  sun.intensity = 0.35 + day;
+  endlessSunColor.lerp(endlessSunTarget.setHex(b.sun), k);
+  sun.color.copy(endlessSunColor);
+  ren.toneMappingExposure = Math.max(0.65, Math.min(1.3, (0.8 + day * 0.35) * b.exposure));
+
+  // misiones encadenadas
+  let completed = null;
+  while (endlessMission < MISSIONS.length) {
+    const m = MISSIONS[endlessMission];
+    if (missionValue(m, meters, endlessTricks) < m.target) break;
+    completed = m;
+    endlessMission++;
+  }
+  if (completed) say(`Misión completada · ${completed.label}`, 3.6, true);
+  if (endlessMission >= MISSIONS.length && !endlessAllDone) {
+    endlessAllDone = true;
+    window.setTimeout(() => say('Todas las misiones completadas', 4, true), 1200);
+  }
+
+  if (performance.now() - missionStamp > 150) {
+    missionStamp = performance.now();
+    const mission = MISSIONS[endlessMission];
+    const labelEl = document.getElementById('mission-label');
+    const countEl = document.getElementById('mission-count');
+    const fillEl = document.getElementById('mission-fill');
+    if (labelEl) labelEl.textContent = mission ? mission.label : 'Todas las misiones completadas';
+    if (countEl)
+      countEl.textContent = mission
+        ? `${Math.min(missionValue(mission, meters, endlessTricks), mission.target)} / ${mission.target}`
+        : 'Completadas';
+    if (fillEl)
+      fillEl.style.width = mission
+        ? `${Math.min(100, (missionValue(mission, meters, endlessTricks) / mission.target) * 100).toFixed(1)}%`
+        : '100%';
+  }
 }
 let introStarted = false;
 function startIntroMessages() {
@@ -418,6 +563,10 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.04),
     t = clock.elapsedTime;
   wind.value = t;
+  if (endlessMode && endlessPaused) {
+    renderFrame(false);
+    return;
+  }
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
   if (ptr && !arriving && !menuOpen && !introActive && !photoCine) {
@@ -706,6 +855,7 @@ function tick() {
   if (heartsEl) heartsEl.textContent = `♥ ${getHeartsFound()} / ${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
+  if (endlessMode) updateEndless(dt, t);
 
   if (arriving) {
     arriveT += dt;
@@ -824,7 +974,7 @@ function tick() {
       cam.lookAt(look);
     }
   }
-  sun.position.set(x - 26, 23, z - 4);
+  if (!endlessMode) sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto
@@ -915,26 +1065,30 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (endlessMode) {
     // arrancamos más allá del restaurante y seguimos sin meta
     distOffset = -ENDLESS_START;
-    x = cx(ENDLESS_START);
-    z = ENDLESS_START;
-    h = Math.PI;
-    vx = vz = y = vy = 0;
-    dist = 0;
-    arriving = false;
-    arriveT = 0;
-    arriveSent = false;
-    photoCine = null;
-    fallen = 0;
+    setRiverShape(endlessCenter, endlessHalfWidth);
+    setEndlessWorld(true);
+    ren.toneMapping = T.ACESFilmicToneMapping;
+    ren.toneMappingExposure = 1;
+    endlessPaused = false;
     stage = STAGES.length;
     guideT = 1e9;
     mouseTutShown = true;
     introActive = false;
     introRequested = false;
-    look.set(x, 0, z - 3);
-    cam.position.set(look.x + 12, 25, look.z + 25);
-    cam.lookAt(look);
+    const saved = loadEndlessSave();
+    if (saved) applyEndlessState(saved);
+    else resetEndlessState();
+    if (saved)
+      window.setTimeout(() => say(`Partida recuperada · ${endlessMeters()} m`, 3.2, true), 900);
+    else window.setTimeout(() => say('Río sin final', 3, true), 900);
   } else {
     distOffset = 0;
+    setRiverShape();
+    setEndlessWorld(false);
+    ren.toneMapping = T.NoToneMapping;
+    ren.toneMappingExposure = 1;
+    sun.intensity = 1.15;
+    sun.color.setHex(0xffe9cf);
   }
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
@@ -996,6 +1150,41 @@ export function startGame(opts: { endless?: boolean } = {}) {
       }
       startIntroMessages();
     }, 12000);
+}
+
+// ——— API del menú de partida (solo modo infinito) ———
+export function setEndlessPaused(value) {
+  if (!endlessMode) return;
+  endlessPaused = !!value;
+  if (!endlessPaused) clock.getDelta();
+}
+export function getEndlessMeters() {
+  return endlessMeters();
+}
+export function getEndlessSnapshot() {
+  return { x, z, h, dist, tricks: endlessTricks, mission: endlessMission };
+}
+export function saveEndlessCheckpoint() {
+  if (!endlessMode) return 0;
+  saveEndlessGame(getEndlessSnapshot());
+  return endlessMeters();
+}
+export function hasEndlessCheckpoint() {
+  return !!loadEndlessSave();
+}
+export function loadEndlessCheckpoint() {
+  const saved = loadEndlessSave();
+  if (!saved) return null;
+  applyEndlessState(saved);
+  missionStamp = 0;
+  clock.getDelta();
+  return endlessMeters();
+}
+export function restartEndlessRun() {
+  clearEndlessSave();
+  resetEndlessState();
+  missionStamp = 0;
+  say('Empezamos de nuevo', 3, true);
 }
 
 export function stopGame() {

@@ -1,21 +1,91 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
+  const gameRef = useRef<any>(null)
+  const menuOpenRef = useRef(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [meters, setMeters] = useState(0)
+  const [hasSave, setHasSave] = useState(false)
+  const [saveStatus, setSaveStatus] = useState('')
+
   useEffect(() => {
     let alive = true
     import('./game/game').then((m) => {
-      if (alive) m.startGame({ endless })
+      if (!alive) return
+      gameRef.current = m
+      m.startGame({ endless })
+      if (endless) setHasSave(m.hasEndlessCheckpoint())
     })
     const handler = () => onArrive?.()
     if (onArrive) window.addEventListener('rio:arrive', handler)
     return () => {
       alive = false
       if (onArrive) window.removeEventListener('rio:arrive', handler)
+      gameRef.current = null
       import('./game/game').then((m) => m.stopGame())
     }
   }, [onArrive, endless])
+
+  const toggleMenu = useCallback(
+    (open?: boolean) => {
+      if (!endless) return
+      const next = typeof open === 'boolean' ? open : !menuOpenRef.current
+      menuOpenRef.current = next
+      setMenuOpen(next)
+      gameRef.current?.setEndlessPaused(next)
+      if (next) {
+        setMeters(gameRef.current?.getEndlessMeters() ?? 0)
+        setHasSave(gameRef.current?.hasEndlessCheckpoint() ?? false)
+        setSaveStatus('')
+      }
+    },
+    [endless],
+  )
+
+  useEffect(() => {
+    if (!endless) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        toggleMenu()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [endless, toggleMenu])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const id = window.setInterval(() => setMeters(gameRef.current?.getEndlessMeters() ?? 0), 300)
+    return () => window.clearInterval(id)
+  }, [menuOpen])
+
+  function saveNow() {
+    const m = gameRef.current?.saveEndlessCheckpoint() ?? 0
+    setMeters(m)
+    setHasSave(true)
+    setSaveStatus(`Guardado · ${m} m`)
+  }
+  function loadNow() {
+    const m = gameRef.current?.loadEndlessCheckpoint()
+    if (m == null) return
+    setMeters(m)
+    setSaveStatus(`Partida cargada · ${m} m`)
+    toggleMenu(false)
+  }
+  function restartNow() {
+    gameRef.current?.restartEndlessRun()
+    setMeters(0)
+    setHasSave(false)
+    setSaveStatus('Nueva partida')
+    toggleMenu(false)
+  }
+  function exitRun() {
+    if (window.history.length > 1) window.history.back()
+    else window.location.href = '/'
+  }
 
   return (
     <div id="game-stage" className="game-root">
@@ -39,6 +109,18 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         {!endless && (
           <div id="progress">
             <div id="prog-fill" />
+          </div>
+        )}
+        {endless && <div id="biome">Bosque helado</div>}
+        {endless && (
+          <div id="mission">
+            <div className="mission-row">
+              <span id="mission-label">Misión</span>
+              <span id="mission-count">0 / 0</span>
+            </div>
+            <div className="mission-bar">
+              <i id="mission-fill" />
+            </div>
           </div>
         )}
         <div id="fps" aria-hidden="true">
@@ -239,6 +321,38 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </div>
         </div>
       </div>
+      {endless && (
+        <button id="endless-menu-btn" type="button" onClick={() => toggleMenu(true)}>
+          Menú
+        </button>
+      )}
+      {endless && menuOpen && (
+        <div id="endless-menu" role="dialog" aria-modal="true" onClick={() => toggleMenu(false)}>
+          <div className="endless-panel" onClick={(event) => event.stopPropagation()}>
+            <p className="endless-eyebrow">Partida</p>
+            <h2 className="endless-title">Río sin final</h2>
+            <p className="endless-meters">{meters} m recorridos</p>
+            <div className="endless-actions">
+              <button type="button" onClick={() => toggleMenu(false)}>
+                Continuar
+              </button>
+              <button type="button" onClick={saveNow}>
+                Guardar partida
+              </button>
+              <button type="button" onClick={loadNow} disabled={!hasSave}>
+                Cargar partida
+              </button>
+              <button type="button" onClick={restartNow}>
+                Empezar de nuevo
+              </button>
+              <button type="button" onClick={exitRun}>
+                Volver al inicio
+              </button>
+            </div>
+            {saveStatus && <p className="endless-status">{saveStatus}</p>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

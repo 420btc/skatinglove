@@ -55,6 +55,14 @@ function applyFog() {
 }
 applyFog();
 
+// el modo infinito mueve la niebla de forma dinámica sin pasar por el editor
+export function setDynamicFog(near, far, color) {
+  fog.near = near;
+  fog.far = far;
+  fog.color.copy(color);
+  scene.fog = fog;
+}
+
 // ——— profundidad de campo (un solo render de escena) ———
 // La escena se dibuja una sola vez en un render target que lleva su propio
 // buffer de profundidad; después un único pase de pantalla completa aplica el

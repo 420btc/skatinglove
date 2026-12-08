@@ -4,6 +4,13 @@ import { R, rnd, L, scene, mat, mesh, cx, hw } from './core';
 import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
 import { pineModels, bushModels, loadNature } from './vegetation';
+import { biomeAtZ } from './endless';
+
+// el modo infinito puede variar densidades por bioma sin afectar al recorrido normal
+let endlessWorld = false;
+export function setEndlessWorld(enabled) {
+  endlessWorld = enabled;
+}
 
 const wind = { value: 0 };
 const reedMat = mat(0xd58f5e, { side: T.DoubleSide });
@@ -22,6 +29,8 @@ const cone = new T.ConeGeometry(1, 1.4, 11),
   twig = new T.CylinderGeometry(0.03, 0.09, 1, 5);
 twig.translate(0, 0.5, 0);
 const rock = new T.DodecahedronGeometry(1, 0);
+const crystal = new T.ConeGeometry(0.16, 1.8, 5);
+const crystalM = mat(0x9fe3ff, { transparent: true, opacity: 0.6 });
 const pineM = [mat(0x28443f, { flatShading: true }), mat(0x3b5145, { flatShading: true })],
   snowM = mat(0xe9e2fa),
   barkM = mat(0x70343f),
@@ -86,6 +95,7 @@ function makeChunk(i) {
   const G = new T.Group(),
     z0 = i * L,
     mid = z0 + L / 2;
+  const biome = endlessWorld ? biomeAtZ(mid) : null;
   const ice = new T.Mesh(plane, iceMat);
   ice.rotation.x = -Math.PI / 2;
   ice.position.set(0, 0, mid);
@@ -158,7 +168,8 @@ function makeChunk(i) {
   const reeds = new T.InstancedMesh(blade, reedMat, 1200),
     d = new T.Object3D();
   let n = 0;
-  for (let k = 0; k < 7; k++) {
+  const reedTufts = biome ? Math.min(8, Math.max(2, Math.round(7 * biome.reed))) : 7;
+  for (let k = 0; k < reedTufts; k++) {
     const z = z0 + rnd(2, 38),
       s = R() < 0.5 ? -1 : 1,
       // siempre sobre la orilla: el centro queda lejos del borde para que
@@ -198,23 +209,38 @@ function makeChunk(i) {
       }
     }
   }
-  for (let k = 0; k < 22; k++) {
+  const pineCount = biome ? Math.max(2, Math.round(22 * biome.tree)) : 22;
+  for (let k = 0; k < pineCount; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
     pine(G, cx(z) + s * (hw(z) + rnd(2.5, 18)), z);
   }
-  for (let k = 0; k < 7; k++) {
+  const bushCount = biome ? Math.max(1, Math.round(7 * biome.bush)) : 7;
+  for (let k = 0; k < bushCount; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
     bush(G, cx(z) + s * (hw(z) + rnd(2, 4.2)), 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
   }
-  for (let k = 0; k < 16; k++) {
+  const rockCount = biome ? Math.max(2, Math.round(16 * biome.rock)) : 16;
+  for (let k = 0; k < rockCount; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1,
       r = rnd(0.2, 0.7),
       px = cx(z) + s * (hw(z) + rnd(0, 1));
     mesh(rock, rockM, G, px, 0.5, z, r);
     mesh(rock, snowM, G, px, 0.5 + r * 0.6, z, r * 0.8, r * 0.45, r * 0.8);
+  }
+  // cristales de hielo en los biomas de aurora y ventisca
+  if (biome && biome.crystal > 0) {
+    const crystalCount = Math.round(rnd(4, 10) * biome.crystal);
+    for (let k = 0; k < crystalCount; k++) {
+      const z = z0 + rnd(1, L - 1),
+        s = R() < 0.5 ? -1 : 1,
+        r = rnd(0.5, 1.3),
+        px = cx(z) + s * (hw(z) + rnd(0.8, 4));
+      const m = mesh(crystal, crystalM, G, px, 0.7 + 0.9 * r, z, r);
+      m.castShadow = false;
+    }
   }
   for (const s of [-1, 1]) {
     const z = z0 + (s < 0 ? rnd(8, 15) : rnd(27, 34));
