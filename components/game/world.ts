@@ -5,7 +5,7 @@ import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
 import { pineModels, bushModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
-import { planStory, buildStory, islandCabin } from './props';
+import { planStory, planEndless, buildStory, islandCabin } from './props';
 
 // islotes fijos con cabaña y pinos en el cauce (metros 300, 600 y 800)
 const STORY_ISLANDS = [
@@ -104,8 +104,12 @@ function makeChunk(i) {
     z0 = i * L,
     mid = z0 + L / 2;
   const biome = endlessWorld ? biomeAtZ(mid) : null;
-  // decorado del recorrido: cabañas, faroles y arcos de luces (nunca en el modo infinito)
-  const story = !endlessWorld && mid > -GOAL + 70 && mid < -14 ? planStory(z0) : null;
+  // decorado: en la historia cabañas, faroles y arcos; en el infinito una versión más ligera
+  const decor = endlessWorld
+    ? planEndless(z0)
+    : mid > -GOAL + 70 && mid < -14
+      ? planStory(z0)
+      : null;
   const ice = new T.Mesh(plane, iceMat);
   ice.rotation.x = -Math.PI / 2;
   ice.position.set(0, 0, mid);
@@ -224,8 +228,8 @@ function makeChunk(i) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
     // deja libre el hueco de las cabañas y de los postes del arco de luces
-    if (story && story.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
-    if (story && story.arch != null && Math.abs(story.arch - z) < 2) continue;
+    if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
+    if (decor && decor.arch != null && Math.abs(decor.arch - z) < 2) continue;
     pine(G, cx(z) + s * (hw(z) + rnd(2.5, 18)), z);
   }
   const bushCount = biome ? Math.max(1, Math.round(7 * biome.bush)) : 7;
@@ -311,7 +315,7 @@ function makeChunk(i) {
   }
   reeds.count = n;
   // cabañas y adornos sobre las orillas, después de la vegetación
-  if (story) buildStory(G, story);
+  if (decor) buildStory(G, decor);
   scene.add(G);
   chunks.set(i, { G, geos });
 }

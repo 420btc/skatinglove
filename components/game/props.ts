@@ -131,9 +131,9 @@ function logPile(p, x, z) {
   }
 }
 
-function snowman(p, x, z, ry) {
+function snowman(p, x, z, ry, y0 = 0) {
   const g = new T.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, y0, z);
   g.rotation.y = ry;
   p.add(g);
   part(g, SPH, snowM, 0, 0.52, 0, 0.56);
@@ -151,9 +151,9 @@ function snowman(p, x, z, ry) {
   soft(part(g, CYL_S, coalM, 0, 2.28, 0, 0.22, 0.3, 0.22));
 }
 
-function xmasTree(p, x, z, h) {
+function xmasTree(p, x, z, h, y0 = 0) {
   const g = new T.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, y0, z);
   g.scale.setScalar(h);
   p.add(g);
   part(g, CYL, woodD, 0, 0.25, 0, 0.16, 0.5, 0.16);
@@ -311,6 +311,8 @@ export type StoryPlan = {
   cabins: { s: number; z: number }[];
   lamps: { s: number; z: number }[];
   logs: { s: number; z: number }[];
+  snowmen: { s: number; z: number }[];
+  trees: { s: number; z: number }[];
   arch: number | null;
 };
 
@@ -336,7 +338,29 @@ export function planStory(z0: number): StoryPlan {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 6, 34) });
   }
   const arch = ARCHES.find((z) => z >= z0 && z < z0 + 40) ?? null;
-  return { cabins, lamps, logs, arch };
+  return { cabins, lamps, logs, snowmen: [], trees: [], arch };
+}
+
+// decorado del mundo infinito: menos casas que en la historia y sin arcos,
+// pero con más troncos y muñecos de nieve sueltos por las orillas
+export function planEndless(z0: number): StoryPlan {
+  const rand = rngFor(Math.abs(z0) * 613 + 7);
+  const cabins: { s: number; z: number }[] = [];
+  if (rand() < 0.42) cabins.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 8, 32) });
+  const lamps: { s: number; z: number }[] = [];
+  if (rand() < 0.6) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  const logs: { s: number; z: number }[] = [];
+  for (let k = 1 + ((rand() * 2) | 0); k--; ) {
+    logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  }
+  const snowmen: { s: number; z: number }[] = [];
+  if (rand() < 0.75) {
+    snowmen.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+    if (rand() < 0.35) snowmen.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  }
+  const trees: { s: number; z: number }[] = [];
+  if (rand() < 0.4) trees.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 6, 34) });
+  return { cabins, lamps, logs, snowmen, trees, arch: null };
 }
 
 // cabaña suelta para islotes: sin patio aleatorio y con orientación libre
@@ -364,6 +388,16 @@ export function buildStory(parent, plan: StoryPlan) {
     g.rotation.y = rr(rand, 0, TAU);
     parent.add(g);
     logPile(g, 0, 0);
+  }
+  for (const m of plan.snowmen) {
+    const rand = rngFor(Math.abs(m.z * 503 + 17) | 0);
+    const x = cx(m.z) + m.s * (hw(m.z) + rr(rand, 2.8, 4.4));
+    snowman(parent, x, m.z, rr(rand, 0, TAU), 0.7);
+  }
+  for (const t of plan.trees) {
+    const rand = rngFor(Math.abs(t.z * 349 + 43) | 0);
+    const x = cx(t.z) + t.s * (hw(t.z) + rr(rand, 3.4, 5.2));
+    xmasTree(parent, x, t.z, rr(rand, 0.7, 1), 0.7);
   }
   if (plan.arch != null) lightArch(parent, plan.arch);
 }
