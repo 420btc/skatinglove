@@ -34,6 +34,17 @@ Todo está pensado como un recorrido emocional: la estela luminosa marca el cami
 | :---: | :---: |
 | <img src="public/capts%20(1).png" alt="Patinadora junto a un cartel con fotos sobre el hielo" width="100%" /> | <img src="public/capts%20(2).png" alt="Vista del río helado con corazones y contador de progreso" width="100%" /> |
 
+### El mundo infinito y su skatepark
+
+<p align="center">
+  <img src="public/infinito%20(2).png" alt="Skatepark del mundo infinito con barras de grind, quarters y el río helado sin final" width="100%" />
+</p>
+<p align="center"><em>El modo infinito: barras de grind, quarters y un río abierto sin meta que no termina nunca.</em></p>
+
+| Río sin final |
+| :---: |
+| <img src="public/infinito%20(1).png" alt="Vista del río del mundo infinito entre biomas de invierno" width="100%" /> |
+
 ---
 
 ## Cómo funciona
