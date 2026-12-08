@@ -24,6 +24,7 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
       <div id="hud">
         <h1>El invierno te espera</h1>
         <div id="score">0 m · 0/12 corazones</div>
+        <div id="kisses">Besos 0/5</div>
         <div id="progress">
           <div id="prog-fill" />
         </div>

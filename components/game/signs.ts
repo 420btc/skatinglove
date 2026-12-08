@@ -1,0 +1,144 @@
+// @ts-nocheck
+import * as T from 'three';
+import { scene, cx, hw, mat } from './core';
+import { islands } from './world';
+
+const wood = mat(0x5a3a33);
+const woodL = mat(0x7a5145);
+const trim = mat(0x3b2626);
+const snowM = mat(0xe9e2fa);
+const rockM = mat(0x6d6690, { flatShading: true });
+const pineM = mat(0x2c4a44);
+const bulbM = new T.MeshBasicMaterial({ color: 0xffc98a });
+
+function warmTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.3, 'rgba(255,190,120,0.7)');
+  g.addColorStop(1, 'rgba(255,150,80,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
+}
+const glowMat = new T.SpriteMaterial({
+  map: warmTexture(),
+  color: 0xffb066,
+  transparent: true,
+  opacity: 0.5,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+});
+
+function addPine(parent, x, z) {
+  for (let i = 0; i < 3; i++) {
+    const cone = new T.Mesh(new T.ConeGeometry(0.45 * (1 - i * 0.18), 0.8, 7), pineM);
+    cone.position.set(x, 0.35 + i * 0.35, z);
+    cone.castShadow = true;
+    parent.add(cone);
+  }
+  const cap = new T.Mesh(new T.ConeGeometry(0.18, 0.45, 7), snowM);
+  cap.position.set(x, 1.25, z);
+  parent.add(cap);
+}
+
+function buildSign(photoUrl, x, z, baseY, angle, islet) {
+  const g = new T.Group();
+  const postGeo = new T.BoxGeometry(0.16, 3.1, 0.16);
+  for (const s of [-1, 1]) {
+    const post = new T.Mesh(postGeo, wood);
+    post.position.set(s * 0.72, 1.55, -0.12);
+    post.castShadow = post.receiveShadow = true;
+    g.add(post);
+  }
+
+  const board = new T.Mesh(new T.BoxGeometry(1.9, 2.45, 0.16), woodL);
+  board.position.set(0, 1.8, 0.02);
+  board.castShadow = board.receiveShadow = true;
+  g.add(board);
+
+  const photoMat = new T.MeshBasicMaterial({ color: 0x181818 });
+  new T.TextureLoader().load(photoUrl, (tex) => {
+    tex.anisotropy = 4;
+    photoMat.map = tex;
+    photoMat.color.set(0xffffff);
+    photoMat.needsUpdate = true;
+  });
+  const photo = new T.Mesh(new T.PlaneGeometry(1.65, 2.2), photoMat);
+  photo.position.set(0, 1.8, 0.115);
+  g.add(photo);
+
+  for (const [w, h, px, py] of [
+    [1.95, 0.07, 0, 2.96],
+    [1.95, 0.07, 0, 0.64],
+    [0.07, 2.35, 0.88, 1.8],
+    [0.07, 2.35, -0.88, 1.8],
+  ]) {
+    const bar = new T.Mesh(new T.BoxGeometry(w, h, 0.06), trim);
+    bar.position.set(px, py, 0.12);
+    g.add(bar);
+  }
+
+  const cap = new T.Mesh(new T.BoxGeometry(2.0, 0.1, 0.3), snowM);
+  cap.position.set(0, 3.08, 0.06);
+  cap.castShadow = cap.receiveShadow = true;
+  g.add(cap);
+
+  const lantern = new T.Mesh(new T.BoxGeometry(0.18, 0.26, 0.18), trim);
+  lantern.position.set(0, 3.26, 0.12);
+  g.add(lantern);
+  const bulb = new T.Mesh(new T.SphereGeometry(0.085, 8, 6), bulbM);
+  bulb.position.set(0, 3.26, 0.23);
+  g.add(bulb);
+  const halo = new T.Sprite(glowMat);
+  halo.scale.setScalar(1.4);
+  halo.position.set(0, 3.26, 0.32);
+  g.add(halo);
+
+  const foot = new T.Mesh(new T.BoxGeometry(1.9, 0.12, 0.32), wood);
+  foot.position.set(0, 0.06, 0.02);
+  foot.castShadow = true;
+  g.add(foot);
+
+  if (islet) {
+    const mound = new T.Mesh(new T.SphereGeometry(1, 14, 10), snowM);
+    mound.position.set(x, -0.3, z);
+    mound.scale.set(2.6, 1.0, 2.2);
+    mound.castShadow = mound.receiveShadow = true;
+    scene.add(mound);
+    for (const [dx, dz, r] of [
+      [-1.55, 0.5, 0.55],
+      [1.45, -0.55, 0.45],
+    ]) {
+      const rock = new T.Mesh(new T.DodecahedronGeometry(1, 0), rockM);
+      rock.position.set(x + dx, 0.42, z + dz);
+      rock.scale.set(r, r * 0.8, r);
+      rock.castShadow = rock.receiveShadow = true;
+      scene.add(rock);
+    }
+    addPine(g, -1.45, -0.9);
+    islands.push({ x, z, r: 2.4, i: 1e9 });
+  }
+
+  g.position.set(x, baseY, z);
+  g.rotation.y = angle;
+  scene.add(g);
+}
+
+const LAYOUT = [
+  { z: -120, side: -1, islet: false, photo: 2 },
+  { z: -300, side: 1, islet: true, photo: 3 },
+  { z: -470, side: -1, islet: true, photo: 4 },
+  { z: -650, side: 1, islet: false, photo: 5 },
+];
+
+for (const s of LAYOUT) {
+  const x = s.islet
+    ? cx(s.z) + s.side * hw(s.z) * 0.42
+    : cx(s.z) + s.side * (hw(s.z) + 1.7);
+  const baseY = s.islet ? 0.68 : 0.72;
+  const angle = Math.atan2(cx(s.z) - x, s.islet ? 8 : 10);
+  buildSign(`/images/signs/cartel-${s.photo}.jpg`, x, s.z, baseY, angle, s.islet);
+}

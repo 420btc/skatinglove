@@ -66,6 +66,15 @@
   letter-spacing: 0.03em;
   opacity: 0.8;
 }
+.game-root #kisses {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-style: normal;
+  letter-spacing: 0.05em;
+  color: #ffc2d6;
+  opacity: 0.95;
+}
 .game-root #progress {
   width: min(48vw, 240px);
   height: 6px;

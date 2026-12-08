@@ -1,10 +1,10 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw } from './core';
-import { wind, chunks, orbs, islands, ramps, TAU, makeChunk, dropChunk } from './world';
+import { wind, chunks, islands, ramps, TAU, makeChunk, dropChunk } from './world';
 import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
-import { initSteps, skateSteps } from './audio';
+import { initSteps, skateSteps, kissSound } from './audio';
 import { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti } from './effects';
 import {
   GOAL,
@@ -15,6 +15,13 @@ import {
   collectHeart,
   updateGuide,
 } from './journey';
+import {
+  kissesTotal,
+  getKissesFound,
+  collectKiss,
+  updateKisses,
+} from './kisses';
+import './signs';
 
 const keys: Record<string, number> = {};
 let ptr = null,
@@ -27,7 +34,6 @@ let ptr = null,
   vy = 0,
   spin = 0,
   stride = 0,
-  lights = 0,
   dist = 0,
   feet = [null, null],
   ac,
@@ -383,14 +389,6 @@ function tick() {
     if (tEl) tEl.textContent = '';
   }
   fallen = Math.max(0, fallen - dt);
-  for (const o of orbs) {
-    o.o.position.y = 1 + Math.sin(t * 2 + o.o.position.z) * 0.2;
-    if (o.o.visible && Math.hypot(o.o.position.x - x, o.o.position.z - z) < 1.1) {
-      o.o.visible = false;
-      lights++;
-      burst(x, z, 0, 0, 50, 2.5);
-    }
-  }
   for (let i = 0; i < 500; i++) {
     const v = spray.v[i];
     if (!v) continue;
@@ -430,7 +428,18 @@ function tick() {
       flakes.add(got.x + rnd(-1.2, 1.2), got.z + rnd(-1.2, 1.2));
     say(`Corazón ${got.n} de ${got.total}`, 2.4);
   }
+  const kiss = collectKiss(x, z);
+  if (kiss) {
+    kissSound();
+    burst(x, z, 0, 0, 44, 2.6);
+    for (let j = 0; j < 16; j++)
+      glints[1].add(kiss.x + rnd(-1, 1), kiss.z + rnd(-1, 1));
+    for (let j = 0; j < 20; j++)
+      flakes.add(kiss.x + rnd(-1.3, 1.3), kiss.z + rnd(-1.3, 1.3));
+    say(`Beso ${kiss.n} de ${kiss.total} · te lo debo`, 2.8);
+  }
   updateGuide(t, (guideT += dt));
+  updateKisses(t);
   if (
     !arriving &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
@@ -449,6 +458,8 @@ function tick() {
   const score = document.getElementById('score');
   if (score)
     score.textContent = `${Math.round(dist)} m · ${getHeartsFound()}/${heartsTotal} corazones`;
+  const kissesEl = document.getElementById('kisses');
+  if (kissesEl) kissesEl.textContent = `Besos ${getKissesFound()}/${kissesTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
 

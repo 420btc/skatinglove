@@ -58,22 +58,12 @@ function bush(p, x, y, z, h, m) {
 }
 
 const chunks = new Map(),
-  orbs = [],
   islands = [],
   ramps = [],
   TAU = Math.PI * 2;
 const disc = new T.CylinderGeometry(0.8, 1, 1, 24),
   ringG = new T.TorusGeometry(1.45, 0.05, 6, 36),
   rampM = mat(0x9fe4f2, { emissive: 0x286878 });
-const orbG = new T.SphereGeometry(0.22, 10, 8),
-  orbM = new T.MeshBasicMaterial({ color: 0xffe3a0 }),
-  haloM = new T.MeshBasicMaterial({
-    color: 0xffbd70,
-    transparent: true,
-    opacity: 0.25,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  });
 function makeChunk(i) {
   const G = new T.Group(),
     z0 = i * L,
@@ -174,19 +164,6 @@ function makeChunk(i) {
     mesh(ringG, rampM, G, px, 0.06, z).rotation.x = Math.PI / 2;
     ramps.push({ x: px, z, i });
   }
-  for (let k = 0; k < 8; k++) {
-    const z = z0 + k * 5 + 2,
-      ox = cx(z) + rnd(-0.7, 0.7) * hw(z),
-      o = new T.Group();
-    if (islands.some((a) => Math.hypot(a.x - ox, a.z - z) < a.r + 0.5)) continue;
-    o.position.set(ox, 1, z);
-    o.add(new T.Mesh(orbG, orbM));
-    const h = new T.Mesh(orbG, haloM);
-    h.scale.setScalar(2.6);
-    o.add(h);
-    G.add(o);
-    orbs.push({ o, i });
-  }
   scene.add(G);
   chunks.set(i, { G, geos });
 }
@@ -196,8 +173,8 @@ function dropChunk(i) {
   c.geos.forEach((q) => q.dispose());
   c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());
   chunks.delete(i);
-  for (const a of [orbs, islands, ramps])
+  for (const a of [islands, ramps])
     for (let k = a.length; k--; ) if (a[k].i === i) a.splice(k, 1);
 }
 
-export { wind, chunks, orbs, islands, ramps, TAU, makeChunk, dropChunk };
+export { wind, chunks, islands, ramps, TAU, makeChunk, dropChunk };
