@@ -32,6 +32,43 @@ const glowMat = new T.SpriteMaterial({
   blending: T.AdditiveBlending,
 });
 
+// ——— botón "VER" semi 3D (bajo cada cartel, sin tapar la foto) ———
+function verTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const x = c.getContext('2d');
+  const r = 36;
+  x.beginPath();
+  x.moveTo(r, 3);
+  x.arcTo(253, 3, 253, 93, r);
+  x.arcTo(253, 93, 3, 93, r);
+  x.arcTo(3, 93, 3, 3, r);
+  x.arcTo(3, 3, 253, 3, r);
+  x.closePath();
+  x.fillStyle = 'rgba(34,25,58,0.94)';
+  x.fill();
+  x.lineWidth = 6;
+  x.strokeStyle = 'rgba(255,214,150,0.92)';
+  x.stroke();
+  x.fillStyle = '#ffe9c9';
+  x.font = '600 46px Georgia, serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('VER', 128, 49);
+  const t = new T.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+const verMat = new T.MeshBasicMaterial({
+  map: verTexture(),
+  transparent: true,
+  depthWrite: false,
+});
+const verGeo = new T.PlaneGeometry(0.8, 0.3);
+// meshes del botón que el juego usa para el raycast del clic
+export const photoButtons: any[] = [];
+
 function addPine(parent, x, z) {
   for (let i = 0; i < 3; i++) {
     const cone = new T.Mesh(new T.ConeGeometry(0.45 * (1 - i * 0.18), 0.8, 7), pineM);
@@ -114,6 +151,19 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
   foot.castShadow = true;
   g.add(foot);
 
+  // botón "VER" semi 3D: sobre la isla, bajo el cartel y sin tapar la foto
+  const btnBack = new T.Mesh(new T.BoxGeometry(0.86, 0.34, 0.07), trim);
+  btnBack.position.set(0, 0.34, 0.26);
+  btnBack.castShadow = true;
+  g.add(btnBack);
+  const btnGlow = new T.Sprite(glowMat);
+  btnGlow.scale.set(1.6, 1.15, 1);
+  btnGlow.position.set(0, 0.34, 0.3);
+  g.add(btnGlow);
+  const btn = new T.Mesh(verGeo, verMat);
+  btn.position.set(0, 0.34, 0.32);
+  g.add(btn);
+
   if (islet) {
     const mound = new T.Mesh(new T.SphereGeometry(1, 14, 10), snowM);
     mound.position.set(x, -0.24, z);
@@ -137,6 +187,12 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
   g.position.set(x, baseY, z);
   g.rotation.y = angle;
   scene.add(g);
+  // datos de la "vista de foto" para la cinemática al pulsar VER
+  g.updateMatrixWorld(true);
+  const viewTarget = g.localToWorld(new T.Vector3(0, 1.8, 0.3));
+  const viewCam = g.localToWorld(new T.Vector3(0, 1.8, 4.4));
+  btn.userData.view = { target: viewTarget, camPos: viewCam, x, z };
+  photoButtons.push(btn);
 }
 
 const LAYOUT = [

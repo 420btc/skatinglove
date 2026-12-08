@@ -126,14 +126,19 @@ function applyDof() {
 }
 
 // el bucle del juego llama a esto en lugar de ren.render()
-// durante la cinemática del restaurante se pasa noDof = true
-export function renderFrame(noDof = false) {
-  if (!cfg.dof || noDof) {
+// noDof: desactiva el efecto (cinemática del restaurante)
+// focusOverride: fuerza la profundidad de campo enfocando a esa distancia
+export function renderFrame(noDof = false, focusOverride = null) {
+  const active = !noDof && (cfg.dof || focusOverride !== null);
+  if (!active) {
     ren.render(scene, cam);
     return;
   }
   ensureDof();
   const u = bokehMat.uniforms;
+  u.focus.value = focusOverride !== null ? focusOverride : cfg.dofFocus;
+  u.aperture.value = cfg.dofIntensity * 0.00001;
+  u.maxblur.value = cfg.dofRadius * 0.0003;
   u.aspect.value = cam.aspect;
   u.nearClip.value = cam.near;
   u.farClip.value = cam.far;

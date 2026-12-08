@@ -31,7 +31,7 @@ import {
   collectHeart,
   updateHearts,
 } from './hearts';
-import './signs';
+import { photoButtons } from './signs';
 
 const keys: Record<string, number> = {};
 let ptr = null,
@@ -54,7 +54,8 @@ let running = false,
   arriveT = 0,
   arriveSent = false,
   guideT = 0,
-  stage = 0;
+  stage = 0,
+  photoCine = null;
 let introT = 0,
   introActive = false,
   introRequested = false;
@@ -212,14 +213,14 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
-  if (stopped || arriving || y !== 0 || fallen) return;
+  if (stopped || arriving || photoCine || y !== 0 || fallen) return;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
   sound();
 }
 function trick(k) {
-  if (stopped || arriving || introActive) return;
+  if (stopped || arriving || introActive || photoCine) return;
   if (!air) jump();
   if (!air) return;
   if (k === 'Spin') air.goal += TAU;
@@ -268,7 +269,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = 1;
   sound();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  if (e.repeat || arriving || introActive) return;
+  if (e.repeat || arriving || introActive || photoCine) return;
   if (e.code === 'Space') jump();
   else if (air || POSE[e.code]) trick(e.code);
 });
@@ -292,6 +293,22 @@ cv.onpointerdown = (e) => {
     return;
   }
   if (e.button !== 0) return;
+  // clic izquierdo sobre el botón VER de un cartel → cinemática de la foto
+  if (!arriving && !introActive && !photoCine) {
+    const rect = cv.getBoundingClientRect();
+    const ndc = new T.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((e.clientY - rect.top) / rect.height) * 2,
+    );
+    ray.setFromCamera(ndc, cam);
+    const b = ray.intersectObjects(photoButtons, false)[0];
+    const v = b && b.object.userData.view;
+    if (v && Math.hypot(v.x - x, v.z - z) < 20) {
+      startPhotoView(v);
+      return;
+    }
+  }
+  if (photoCine) return;
   cv.setPointerCapture(e.pointerId);
   setP(e);
   sound();
@@ -299,7 +316,7 @@ cv.onpointerdown = (e) => {
 cv.addEventListener('mousedown', (e) => {
   if (e.button !== 2) return;
   e.preventDefault();
-  if (stopped || arriving || introActive) return;
+  if (stopped || arriving || introActive || photoCine) return;
   sound();
   if (menuOpen) setTrickMenu(false);
   else {
@@ -346,7 +363,7 @@ function tick() {
   wind.value = t;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
-  if (ptr && !arriving && !menuOpen && !introActive) {
+  if (ptr && !arriving && !menuOpen && !introActive && !photoCine) {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
@@ -356,7 +373,7 @@ function tick() {
       push = Math.hypot(hit.x - x, hit.z - z) > 1.5 ? 1 : 0;
     }
   }
-  if (fallen || arriving || introActive) turn = push = 0;
+  if (fallen || arriving || introActive || photoCine) turn = push = 0;
   // suavizado del giro: entra rápido y se suelta algo más lento
   const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
   steer += (turn - steer) * steerK;
@@ -589,6 +606,7 @@ function tick() {
   }
   if (
     !arriving &&
+    !photoCine &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
   ) {
     arriving = true;
@@ -658,6 +676,31 @@ function tick() {
       arriveSent = true;
       window.dispatchEvent(new CustomEvent('rio:arrive'));
     }
+  } else if (photoCine) {
+    // ——— cinemática de la foto: zoom en primera persona y vuelta ———
+    photoCine.t += dt;
+    const T_ZOOM = 2.2,
+      T_HOLD = 3.2,
+      T_BACK = 1.5,
+      T1 = T_ZOOM,
+      T2 = T1 + T_HOLD,
+      T3 = T2 + T_BACK,
+      ease = (k) => k * k * (3 - 2 * k);
+    if (photoCine.t < T1) {
+      const e = ease(photoCine.t / T1);
+      cam.position.lerpVectors(photoCine.fromPos, photoCine.camPos, e);
+      cineLook.lerpVectors(photoCine.fromLook, photoCine.target, e);
+    } else if (photoCine.t < T2) {
+      cam.position.copy(photoCine.camPos);
+      cineLook.copy(photoCine.target);
+    } else if (photoCine.t < T3) {
+      const e = ease((photoCine.t - T2) / T_BACK);
+      cam.position.lerpVectors(photoCine.camPos, photoCine.fromPos, e);
+      cineLook.lerpVectors(photoCine.target, photoCine.fromLook, e);
+    } else {
+      photoCine = null;
+    }
+    if (photoCine) cam.lookAt(cineLook);
   } else {
     look.lerp(hit.set(x + vx * 0.25, 0, z + vz * 0.25 - 1), 1 - Math.exp(-3 * dt));
     if (introActive) {
@@ -706,9 +749,27 @@ function tick() {
   }
   sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
-  // en la cinemática del restaurante la profundidad de campo se desactiva sola
-  renderFrame(arriving);
+  // en la cinemática del restaurante la profundidad de campo se desactiva sola;
+  // en la cinemática de la foto se fuerza enfocando justo la foto
+  renderFrame(arriving, photoCine ? cam.position.distanceTo(photoCine.target) : null);
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
+}
+
+function startPhotoView(view) {
+  if (stopped || arriving || introActive || photoCine) return;
+  vx = vz = y = vy = 0;
+  air = null;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  setTrickMenu(false);
+  photoCine = {
+    t: 0,
+    fromPos: cam.position.clone(),
+    fromLook: look.clone(),
+    camPos: view.camPos.clone(),
+    target: view.target.clone(),
+  };
 }
 
 export function teleportToRestaurant() {
