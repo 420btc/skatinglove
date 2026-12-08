@@ -188,28 +188,28 @@ export function buildEndlessPark(parent, z0, chunk) {
     return null;
   };
 
-  // primer tramo: skatepark garantizado para descubrirlo nada más empezar
-  if (Math.abs(z0 + 1120) < 1) {
-    createRail(parent, cx(-1110), -1110, railDir(-1110) + 0.12, 13, chunk);
-    return;
-  }
+  // el tramo de salida se deja limpio para que lo primero sea la barra central
+  if (Math.abs(z0 + 1120) < 1) return;
+  // al principio solo una barra, centrada y lejos del punto de salida
   if (Math.abs(z0 + 1160) < 1) {
-    createQuarter(parent, cx(-1144) - 1.4, -1144, rampDir(-1144), chunk);
-    createRail(parent, cx(-1131) + 2.6, -1131, railDir(-1131), 10, chunk);
+    createRail(parent, cx(-1140), -1140, railDir(-1140), 12, chunk);
     return;
   }
 
+  // el resto de piezas van siempre pegadas a los lados del río
   if (rand() < 0.62) {
     const z = freeZ(9);
     if (z != null) {
-      const off = (rand() * 2 - 1) * hw(z) * 0.38;
+      const side = rand() < 0.5 ? -1 : 1,
+        off = side * hw(z) * (0.5 + rand() * 0.18);
       createRail(parent, cx(z) + off, z, railDir(z) + (rand() - 0.5) * 0.35, 9 + rand() * 6, chunk);
     }
   }
   if (rand() < 0.5) {
     const z = freeZ(11);
     if (z != null) {
-      const off = (rand() * 2 - 1) * hw(z) * 0.3;
+      const side = rand() < 0.5 ? -1 : 1,
+        off = side * hw(z) * (0.48 + rand() * 0.18);
       createQuarter(parent, cx(z) + off, z, rampDir(z) + (rand() - 0.5) * 0.3, chunk);
     }
   }
