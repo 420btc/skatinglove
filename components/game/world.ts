@@ -3,6 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, scene, mat, mesh, cx, hw } from './core';
 import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
+import { pineModels, bushModels, loadNature } from './vegetation';
 
 const wind = { value: 0 };
 const reedMat = mat(0xd58f5e, { side: T.DoubleSide });
@@ -27,6 +28,17 @@ const pineM = [mat(0x28443f, { flatShading: true }), mat(0x3b5145, { flatShading
   redM = mat(0xa23a56),
   rockM = mat(0x6d6690, { flatShading: true });
 function pine(p, x, z) {
+  // modelos del pack (Kenney Nature Kit); si aún no han cargado, pino procedural
+  if (pineModels.length) {
+    const t = pineModels[(R() * pineModels.length) | 0],
+      h = rnd(3.8, 6.6),
+      o = t.root.clone();
+    o.position.set(x, 0, z);
+    o.scale.setScalar(h / t.h);
+    o.rotation.y = R() * TAU;
+    p.add(o);
+    return;
+  }
   const s = rnd(1, 2),
     m = pineM[(R() * 2) | 0];
   for (let i = 0; i < 4; i++) {
@@ -37,6 +49,15 @@ function pine(p, x, z) {
   }
 }
 function bush(p, x, y, z, h, m) {
+  if (bushModels.length) {
+    const t = bushModels[(R() * bushModels.length) | 0],
+      o = t.root.clone();
+    o.position.set(x, y, z);
+    o.scale.setScalar((h * 1.15) / t.h);
+    o.rotation.y = R() * 7;
+    p.add(o);
+    return;
+  }
   function br(par, len, d) {
     const o = mesh(twig, m, par, 0, 0, 0);
     o.scale.set(1, len, 1);
@@ -186,6 +207,16 @@ function makeChunk(i) {
     for (let j = 0; j < 3; j++) pine(G, px + rnd(-0.4, 0.4) * r, z + rnd(-0.4, 0.4) * r);
     bush(G, px + rnd(-0.2, 0.2) * r, 0.6, z, rnd(0.55, 0.9), redM);
   }
+  // islote fijo con árboles a la derecha, en pleno río, a la altura del primer cartel
+  if (i === -2) {
+    const z = -72,
+      px = cx(z) + hw(z) * 0.45,
+      r = 2.4;
+    mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
+    islands.push({ x: px, z, r: r + 0.3, i });
+    for (let j = 0; j < 4; j++) pine(G, px + rnd(-0.55, 0.55) * r, z + rnd(-0.55, 0.55) * r);
+    bush(G, px + rnd(-0.3, 0.3) * r, 0.6, z + rnd(-0.3, 0.3) * r, rnd(0.6, 0.95), redM);
+  }
   scene.add(G);
   chunks.set(i, { G, geos });
 }
@@ -197,5 +228,14 @@ function dropChunk(i) {
   chunks.delete(i);
   for (let k = islands.length; k--; ) if (islands[k].i === i) islands.splice(k, 1);
 }
+
+// al terminar la carga, se regeneran los tramos ya creados para cambiar
+// los pinos/arbustos procedurales por los modelos del pack
+loadNature(() => {
+  for (const i of [...chunks.keys()]) {
+    dropChunk(i);
+    makeChunk(i);
+  }
+});
 
 export { wind, chunks, islands, TAU, makeChunk, dropChunk };
