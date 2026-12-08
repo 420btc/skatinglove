@@ -60,15 +60,27 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
   g.add(board);
 
   const photoMat = new T.MeshBasicMaterial({ color: 0x181818 });
+  const photo = new T.Mesh(new T.PlaneGeometry(1.65, 2.2), photoMat);
+  photo.position.set(0, 1.8, 0.115);
+  g.add(photo);
   new T.TextureLoader().load(photoUrl, (tex) => {
     tex.anisotropy = 4;
     photoMat.map = tex;
     photoMat.color.set(0xffffff);
     photoMat.needsUpdate = true;
+    // respeta la proporción real de cada foto (vertical u horizontal) sin deformarla
+    const aspect = tex.image.width / tex.image.height;
+    const maxW = 1.65,
+      maxH = 2.2;
+    let w = maxW,
+      h = w / aspect;
+    if (h > maxH) {
+      h = maxH;
+      w = h * aspect;
+    }
+    photo.geometry.dispose();
+    photo.geometry = new T.PlaneGeometry(w, h);
   });
-  const photo = new T.Mesh(new T.PlaneGeometry(1.65, 2.2), photoMat);
-  photo.position.set(0, 1.8, 0.115);
-  g.add(photo);
 
   for (const [w, h, px, py] of [
     [1.95, 0.07, 0, 2.96],
@@ -128,10 +140,16 @@ function buildSign(photoUrl, x, z, baseY, angle, islet) {
 }
 
 const LAYOUT = [
-  { z: -70, side: -1, islet: false, photo: 2 },
-  { z: -340, side: 1, islet: true, photo: 3 },
-  { z: -520, side: -1, islet: true, photo: 4 },
-  { z: -700, side: 1, islet: true, photo: 5 },
+  { z: -70, side: -1, islet: false, photo: '/images/signs/cartel-2.jpg' },
+  { z: -150, side: -1, islet: true, photo: '/images/IMG_20261007_191759_1.jpg' },
+  { z: -245, side: 1, islet: true, photo: '/images/IMG_20261010_114310_1.jpg' },
+  { z: -340, side: 1, islet: true, photo: '/images/signs/cartel-3.jpg' },
+  { z: -435, side: -1, islet: true, photo: '/images/IMG_20261114_114244_1.jpg' },
+  { z: -520, side: -1, islet: true, photo: '/images/signs/cartel-4.jpg' },
+  { z: -590, side: 1, islet: true, photo: '/images/IMG_20261114_151412.jpg' },
+  { z: -700, side: 1, islet: true, photo: '/images/signs/cartel-5.jpg' },
+  { z: -775, side: -1, islet: true, photo: '/images/IMG_20261114_173027.jpg' },
+  { z: -825, side: 1, islet: true, photo: '/images/IMG_20261121_115949.jpg' },
 ];
 
 for (const s of LAYOUT) {
@@ -140,5 +158,5 @@ for (const s of LAYOUT) {
     : cx(s.z) + s.side * (hw(s.z) + 0.6);
   const baseY = s.islet ? 0.66 : 0.72;
   const angle = Math.atan2(cx(s.z) - x, s.islet ? 14 : 20);
-  buildSign(`/images/signs/cartel-${s.photo}.jpg`, x, s.z, baseY, angle, s.islet);
+  buildSign(s.photo, x, s.z, baseY, angle, s.islet);
 }

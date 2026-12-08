@@ -1,8 +1,16 @@
 // @ts-nocheck
 import * as T from 'three';
-import { R, rnd, scene, canvas } from './core';
+import { R, rnd, scene, canvas, ren } from './core';
 
-// partículas
+// ——— textura suave reutilizable para partículas ———
+const [dc, dg] = canvas(32);
+dg.fillStyle = '#fff';
+dg.beginPath();
+dg.arc(16, 16, 13, 0, 7);
+dg.fill();
+const dotTex = new T.CanvasTexture(dc);
+
+// ——— nieve ambiental que cae en bucle alrededor del patinador ———
 function cloud(n, size, op) {
   const q = new T.BufferGeometry(),
     p = new Float32Array(n * 3);
@@ -27,19 +35,181 @@ function cloud(n, size, op) {
   scene.add(o);
   return { p, q, v: [] };
 }
-const snow = cloud(700, 0.15, 0.85),
-  spray = cloud(500, 0.2, 0.95);
+const snow = cloud(700, 0.15, 0.85);
 for (let i = 0; i < 700; i++) snow.p.set([rnd(-25, 25), rnd(0, 18), rnd(-25, 25)], i * 3);
-spray.p.fill(-9);
+
+// ——— partículas con vida propia: física, caída al hielo y desvanecido ———
+const POINT_VERT = `
+  attribute float aLife;
+  uniform float uSize;
+  uniform float uScale;
+  varying float vLife;
+  void main() {
+    vLife = aLife;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = uSize * (0.6 + 0.4 * aLife) * (uScale / max(1.0, -mv.z));
+  }
+`;
+const POINT_FRAG = `
+  uniform sampler2D uTex;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying float vLife;
+  void main() {
+    vec4 t = texture2D(uTex, gl_PointCoord);
+    gl_FragColor = vec4(uColor, t.a * uOpacity * vLife);
+  }
+`;
+function lifePoints(n, size, color, opacity, order) {
+  const a = new Float32Array(n * 3).fill(-9),
+    al = new Float32Array(n),
+    q = new T.BufferGeometry(),
+    pos = new T.BufferAttribute(a, 3),
+    lifeAttr = new T.BufferAttribute(al, 1);
+  q.setAttribute('position', pos);
+  q.setAttribute('aLife', lifeAttr);
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      uTex: { value: dotTex },
+      uColor: { value: new T.Color(color) },
+      uOpacity: { value: opacity },
+      uSize: { value: size },
+      uScale: { value: ren.domElement.height / 2 || 450 },
+    },
+    vertexShader: POINT_VERT,
+    fragmentShader: POINT_FRAG,
+    transparent: true,
+    depthWrite: false,
+  });
+  const o = new T.Points(q, mat);
+  o.frustumCulled = false;
+  o.renderOrder = order;
+  scene.add(o);
+  return { a, al, q, pos, lifeAttr, mat };
+}
+
+// la nieve que salta al patinar: gravedad, rebote, arrastre y vida corta
+const SPRAY_N = 500;
+const spraySys = lifePoints(SPRAY_N, 0.2, 0xf2f7ff, 0.95, 3);
+const spray = { p: spraySys.a, q: spraySys.q };
+const sprayVel = new Float32Array(SPRAY_N * 3);
+const sprayLife = new Float32Array(SPRAY_N);
+const sprayMax = new Float32Array(SPRAY_N);
+const sprayLanded = new Uint8Array(SPRAY_N);
 let si = 0;
+
+function freeSlot() {
+  for (let k = 0; k < SPRAY_N; k++) {
+    const i = (si + k) % SPRAY_N;
+    if (sprayLife[i] <= 0) {
+      si = (i + 1) % SPRAY_N;
+      return i;
+    }
+  }
+  return -1;
+}
+
 function burst(x, z, vx, vz, n, s, y = 0.1) {
   while (n--) {
-    spray.p.set([x, y, z], si * 3);
-    spray.v[si] = [vx + rnd(-s, s), rnd(0.5, 2.5), vz + rnd(-s, s), rnd(0.4, 0.9)];
-    si = (si + 1) % 500;
+    const i = freeSlot();
+    if (i < 0) break; // sin huecos libres: no se reciclan partículas vivas
+    const j = i * 3;
+    spray.p[j] = x + rnd(-0.15, 0.15);
+    spray.p[j + 1] = y + rnd(0, 0.2);
+    spray.p[j + 2] = z + rnd(-0.15, 0.15);
+    sprayVel[j] = vx + rnd(-s, s);
+    sprayVel[j + 1] = rnd(1, 2.8);
+    sprayVel[j + 2] = vz + rnd(-s, s);
+    const life = rnd(0.9, 1.7);
+    sprayLife[i] = life;
+    sprayMax[i] = life;
+    spraySys.al[i] = 1;
+    sprayLanded[i] = 0;
+  }
+  spraySys.pos.needsUpdate = true;
+  spraySys.lifeAttr.needsUpdate = true;
+}
+
+function updateSpray(dt) {
+  let alive = false;
+  spraySys.mat.uniforms.uScale.value = ren.domElement.height / 2 || 450;
+  for (let i = 0; i < SPRAY_N; i++) {
+    if (sprayLife[i] <= 0) continue;
+    alive = true;
+    sprayLife[i] -= dt;
+    const j = i * 3;
+    if (sprayLife[i] <= 0) {
+      spraySys.al[i] = 0;
+      spray.p[j + 1] = -9;
+      sprayLanded[i] = 0;
+      continue;
+    }
+    sprayVel[j + 1] -= 9.8 * dt;
+    spray.p[j] += sprayVel[j] * dt;
+    spray.p[j + 1] += sprayVel[j + 1] * dt;
+    spray.p[j + 2] += sprayVel[j + 2] * dt;
+    if (spray.p[j + 1] <= 0.04) {
+      spray.p[j + 1] = 0.04;
+      if (!sprayLanded[i] && sprayVel[j + 1] < -1.2) {
+        // primer contacto: rebote corto
+        sprayVel[j + 1] *= -0.28;
+        sprayVel[j] *= 0.55;
+        sprayVel[j + 2] *= 0.55;
+      } else {
+        // se posa en el hielo, se arrastra y se detiene
+        sprayLanded[i] = 1;
+        sprayVel[j + 1] = 0;
+        const damp = Math.exp(-8 * dt);
+        sprayVel[j] *= damp;
+        sprayVel[j + 2] *= damp;
+      }
+    }
+    spraySys.al[i] = Math.min(1, sprayLife[i] / (sprayMax[i] * 0.5));
+  }
+  if (alive) {
+    spraySys.pos.needsUpdate = true;
+    spraySys.lifeAttr.needsUpdate = true;
   }
 }
 
+// ——— copos que quedan marcados en el hielo y se desvanecen poco a poco ———
+const FLAKE_N = 9000;
+const flakeSys = lifePoints(FLAKE_N, 0.15, 0xeef0ff, 0.85, 4);
+const flakeLife = new Float32Array(FLAKE_N);
+const flakeTotal = new Float32Array(FLAKE_N);
+let fi = 0;
+const flakes = {
+  add(x, z) {
+    const i = fi;
+    fi = (fi + 1) % FLAKE_N;
+    flakeSys.a[i * 3] = x;
+    flakeSys.a[i * 3 + 1] = 0.04;
+    flakeSys.a[i * 3 + 2] = z;
+    const ttl = rnd(14, 20);
+    flakeTotal[i] = ttl;
+    flakeLife[i] = ttl;
+    flakeSys.al[i] = 1;
+    flakeSys.pos.needsUpdate = true;
+    flakeSys.lifeAttr.needsUpdate = true;
+  },
+  update(dt) {
+    flakeSys.mat.uniforms.uScale.value = ren.domElement.height / 2 || 450;
+    let dirty = false;
+    for (let i = 0; i < FLAKE_N; i++) {
+      if (flakeLife[i] <= 0) continue;
+      flakeLife[i] -= dt;
+      const v = flakeLife[i] <= 0 ? 0 : Math.min(1, flakeLife[i] / (flakeTotal[i] * 0.45));
+      if (v !== flakeSys.al[i]) {
+        flakeSys.al[i] = v;
+        dirty = true;
+      }
+    }
+    if (dirty) flakeSys.lifeAttr.needsUpdate = true;
+  },
+};
+
+// ——— estelas de las cuchillas: se desvanecen con la edad ———
 const [gc, gx] = canvas(32),
   gr = gx.createLinearGradient(0, 0, 32, 0);
 gr.addColorStop(0, 'rgba(255,255,255,0)');
@@ -47,37 +217,81 @@ gr.addColorStop(0.5, '#fff');
 gr.addColorStop(1, 'rgba(255,255,255,0)');
 gx.fillStyle = gr;
 gx.fillRect(0, 0, 32, 32);
+
 const MAX = 16000;
+const RIB_VERT = `
+  attribute vec4 aCol;
+  attribute float aBorn;
+  uniform float uTime;
+  varying vec2 vUv;
+  varying vec4 vCol;
+  varying float vFade;
+  void main() {
+    vUv = uv;
+    vCol = aCol;
+    float age = uTime - aBorn;
+    // intacta 14 s y después se desvanece durante 8 s
+    vFade = age <= 14.0 ? 1.0 : max(0.0, 1.0 - (age - 14.0) / 8.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const RIB_FRAG = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec4 vCol;
+  varying float vFade;
+  void main() {
+    gl_FragColor = vec4(uColor, uOpacity * vCol.a * vFade);
+  }
+`;
+const RIB_FRAG_MAP = `
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec4 vCol;
+  varying float vFade;
+  void main() {
+    vec4 tex = texture2D(uMap, vUv);
+    gl_FragColor = vec4(uColor * tex.rgb, tex.a * uOpacity * vCol.a * vFade);
+  }
+`;
 function ribbon(half, color, opacity, map, order) {
   const a = new T.BufferAttribute(new Float32Array(MAX * 18), 3),
     uv = new Float32Array(MAX * 12),
     col = new T.BufferAttribute(new Float32Array(MAX * 24).fill(1), 4),
+    born = new T.BufferAttribute(new Float32Array(MAX * 6).fill(-1e9), 1),
     q = new T.BufferGeometry();
   for (let i = 0; i < MAX; i++) uv.set([0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0], i * 12);
   q.setAttribute('position', a);
   q.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  q.setAttribute('color', col);
+  q.setAttribute('aCol', col);
+  q.setAttribute('aBorn', born);
   const m = new T.Mesh(
     q,
-    new T.MeshBasicMaterial({
-      color,
-      opacity,
-      map,
+    new T.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new T.Color(color) },
+        uOpacity: { value: opacity },
+        uTime: { value: 0 },
+        ...(map ? { uMap: { value: map } } : {}),
+      },
+      vertexShader: RIB_VERT,
+      fragmentShader: map ? RIB_FRAG_MAP : RIB_FRAG,
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      vertexColors: true,
     }),
   );
   m.frustumCulled = false;
   m.renderOrder = order;
   scene.add(m);
-  return { a, half, col };
+  return { a, half, col, born, mat: m.material };
 }
 const halo = ribbon(0.17, 0x9fc4ff, 0.42, new T.CanvasTexture(gc), 2),
   line = ribbon(0.018, 0xfbf8ff, 0.95, null, 3);
 
-// desvanecido suave del alfa en las puntas del trazo (sin cortes secos)
+// desvanecido suave del alfa en las puntas del trazo de cada pisada
 const FADE = 10;
 function alphaSeg(r, seg, a0, a1) {
   const c = r.col.array,
@@ -100,12 +314,8 @@ function ramp(r, start, count, a0, a1) {
   r.col.updateRange = lo + span <= MAX * 24 ? { offset: lo, count: span } : { offset: 0, count: -1 };
   r.col.needsUpdate = true;
 }
-const [dc, dg] = canvas(32);
-dg.fillStyle = '#fff';
-dg.beginPath();
-dg.arc(16, 16, 13, 0, 7);
-dg.fill();
-const dotTex = new T.CanvasTexture(dc);
+
+// ——— destellos sueltos sobre el hielo ———
 function dots(n, size, color, opacity, blending = T.NormalBlending) {
   const a = new T.BufferAttribute(new Float32Array(n * 3).fill(-9), 3),
     q = new T.BufferGeometry();
@@ -135,21 +345,26 @@ function dots(n, size, color, opacity, blending = T.NormalBlending) {
     },
   };
 }
-const flakes = dots(9000, 0.15, 0xeef0ff, 0.85),
-  glints = [
-    dots(700, 0.34, 0xbfe8ff, 1, T.AdditiveBlending),
-    dots(700, 0.34, 0xffc8ec, 1, T.AdditiveBlending),
-  ];
+const glints = [
+  dots(700, 0.34, 0xbfe8ff, 1, T.AdditiveBlending),
+  dots(700, 0.34, 0xffc8ec, 1, T.AdditiveBlending),
+];
+
 let ti = 0,
   strokeOn = false,
   strokeStart = 0,
-  strokeLen = 0;
+  strokeLen = 0,
+  fxNow = 0,
+  bornLo = Infinity,
+  bornHi = -Infinity;
+
 function mark(a, b) {
   const dx = b[0] - a[0],
     dz = b[1] - a[1],
     len = Math.hypot(dx, dz) || 1,
     nx = -dz / len,
     nz = dx / len;
+  const seg = ti;
   for (const [r, y] of [
     [halo, 0.01],
     [line, 0.018],
@@ -177,13 +392,16 @@ function mark(a, b) {
         y,
         b[1] - Z,
       ],
-      ti * 18,
+      seg * 18,
     );
-    alphaSeg(r, ti, 1, 1);
-    r.col.updateRange = { offset: ti * 24, count: 24 };
+    alphaSeg(r, seg, 1, 1);
+    r.col.updateRange = { offset: seg * 24, count: 24 };
     r.col.needsUpdate = true;
+    r.born.array.fill(fxNow, seg * 6, seg * 6 + 6);
   }
-  const seg = ti;
+  if (seg < bornLo) bornLo = seg;
+  if (seg > bornHi) bornHi = seg;
+
   if (!strokeOn) {
     strokeOn = true;
     strokeStart = seg;
@@ -214,4 +432,38 @@ function endStroke() {
   strokeLen = 0;
 }
 
-export { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti };
+// avanza el reloj de las estelas y sube solo los tramos recién marcados
+function updateMarks(t) {
+  fxNow = t;
+  halo.mat.uniforms.uTime.value = t;
+  line.mat.uniforms.uTime.value = t;
+  if (bornLo <= bornHi) {
+    for (const r of [halo, line]) {
+      r.born.updateRange = { offset: bornLo * 6, count: (bornHi - bornLo + 1) * 6 };
+      r.born.needsUpdate = true;
+    }
+  } else if (bornHi >= 0) {
+    // el anillo dio la vuelta: se sube entero
+    for (const r of [halo, line]) {
+      r.born.updateRange = { offset: 0, count: -1 };
+      r.born.needsUpdate = true;
+    }
+  }
+  bornLo = Infinity;
+  bornHi = -Infinity;
+}
+
+export {
+  snow,
+  spray,
+  burst,
+  halo,
+  line,
+  flakes,
+  glints,
+  mark,
+  endStroke,
+  ti,
+  updateSpray,
+  updateMarks,
+};

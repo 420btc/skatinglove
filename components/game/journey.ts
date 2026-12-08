@@ -222,27 +222,58 @@ for (const s of [-1, 1]) {
   G.add(hinge);
 }
 
-// la foto de entrada, entera y al fondo del pasillo (sin recortes)
+// la foto de entrada, entera y al fondo del pasillo (sin recortes).
+// el tamaño se adapta a su proporción real: vertical = vertical, horizontal = horizontal
 const PHOTO_ASPECT = 1536 / 1006;
-const PHOTO_W = 4.5,
-  PHOTO_H = PHOTO_W / PHOTO_ASPECT;
+const PHOTO_CENTER_Y = 1.8,
+  MAX_PHOTO_W = 4.2,
+  MAX_PHOTO_H = 2.7;
+let photoW = MAX_PHOTO_W,
+  photoH = photoW / PHOTO_ASPECT;
+if (photoH > MAX_PHOTO_H) {
+  photoH = MAX_PHOTO_H;
+  photoW = photoH * PHOTO_ASPECT;
+}
 const interiorMat = new T.MeshBasicMaterial({ color: 0x1a120e });
-const interior = new T.Mesh(new T.PlaneGeometry(PHOTO_W, PHOTO_H), interiorMat);
-interior.position.set(0, 0.55 + PHOTO_H / 2, HALL_END + 0.03);
+const interior = new T.Mesh(new T.PlaneGeometry(photoW, photoH), interiorMat);
+interior.position.set(0, PHOTO_CENTER_Y, HALL_END + 0.03);
 G.add(interior);
-new T.TextureLoader().load('/images/interior-restaurante.jpg', (tex) => {
+// marco de madera, ajustado al tamaño final de la foto
+const frameGroup = new T.Group();
+frameGroup.position.set(0, PHOTO_CENTER_Y, HALL_END + 0.09);
+G.add(frameGroup);
+function setFrame(w, h) {
+  for (const c of frameGroup.children) c.geometry.dispose();
+  frameGroup.clear();
+  for (const [bw, bh, bx, by] of [
+    [w + 0.34, 0.17, 0, h / 2 + 0.08],
+    [w + 0.34, 0.17, 0, -h / 2 - 0.08],
+    [0.17, h + 0.34, w / 2 + 0.08, 0],
+    [0.17, h + 0.34, -w / 2 - 0.08, 0],
+  ]) {
+    const bar = new T.Mesh(new T.BoxGeometry(bw, bh, 0.14), woodL);
+    bar.position.set(bx, by, 0);
+    bar.castShadow = bar.receiveShadow = true;
+    frameGroup.add(bar);
+  }
+}
+setFrame(photoW, photoH);
+new T.TextureLoader().load('/images/interior-restaurante.jpg?v=3', (tex) => {
   tex.anisotropy = 4;
   interiorMat.map = tex;
   interiorMat.color.set(0xffffff);
   interiorMat.needsUpdate = true;
+  const aspect = tex.image.width / tex.image.height;
+  let w = MAX_PHOTO_W,
+    h = w / aspect;
+  if (h > MAX_PHOTO_H) {
+    h = MAX_PHOTO_H;
+    w = h * aspect;
+  }
+  interior.geometry.dispose();
+  interior.geometry = new T.PlaneGeometry(w, h);
+  setFrame(w, h);
 });
-// marco de madera de la foto
-const frameZ = HALL_END + 0.09,
-  frameY = 0.55 + PHOTO_H / 2;
-box(PHOTO_W + 0.34, 0.17, 0.14, 0, frameY + PHOTO_H / 2 + 0.08, frameZ, woodL);
-box(PHOTO_W + 0.34, 0.17, 0.14, 0, frameY - PHOTO_H / 2 - 0.08, frameZ, woodL);
-box(0.17, PHOTO_H + 0.34, 0.14, PHOTO_W / 2 + 0.08, frameY, frameZ, woodL);
-box(0.17, PHOTO_H + 0.34, 0.14, -PHOTO_W / 2 - 0.08, frameY, frameZ, woodL);
 
 // apliques cálidos dentro del pasillo
 for (const z of [-2.6, -5.6]) {

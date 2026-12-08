@@ -6,7 +6,19 @@ import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } fro
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
-import { snow, spray, burst, halo, line, flakes, glints, mark, endStroke, ti } from './effects';
+import {
+  snow,
+  burst,
+  halo,
+  line,
+  flakes,
+  glints,
+  mark,
+  endStroke,
+  ti,
+  updateSpray,
+  updateMarks,
+} from './effects';
 import { GOAL, DOOR, STAGES, updateGuide } from './journey';
 import {
   lettersTotal,
@@ -42,6 +54,7 @@ let running = false,
   stopped = true,
   arriving = false,
   arriveT = 0,
+  arriveSent = false,
   guideT = 0,
   stage = 0;
 const arriveFrom = new T.Vector3(),
@@ -519,20 +532,7 @@ function tick() {
     }
   }
   fallen = Math.max(0, fallen - dt);
-  for (let i = 0; i < 500; i++) {
-    const v = spray.v[i];
-    if (!v) continue;
-    v[3] -= dt;
-    v[1] -= 6 * dt;
-    const p = spray.p;
-    p[i * 3] += v[0] * dt;
-    p[i * 3 + 1] = Math.max(0.04, p[i * 3 + 1] + v[1] * dt);
-    p[i * 3 + 2] += v[2] * dt;
-    if (v[3] < 0) {
-      p[i * 3 + 1] = -9;
-      spray.v[i] = null;
-    }
-  }
+  updateSpray(dt);
   for (let i = 0; i < 700; i++) {
     const p = snow.p,
       j = i * 3;
@@ -544,7 +544,9 @@ function tick() {
     if (p[j + 2] - z > 25) p[j + 2] -= 50;
     if (p[j + 2] - z < -25) p[j + 2] += 50;
   }
-  spray.q.attributes.position.needsUpdate = snow.q.attributes.position.needsUpdate = true;
+  snow.q.attributes.position.needsUpdate = true;
+  updateMarks(t);
+  flakes.update(dt);
 
   // ——— la experiencia guiada ———
   while (stage < STAGES.length && dist >= STAGES[stage].d) {
@@ -585,6 +587,7 @@ function tick() {
   ) {
     arriving = true;
     arriveT = 0;
+    arriveSent = false;
     arriveFrom.copy(cam.position);
     arriveLook.copy(look);
     setTrickMenu(false);
@@ -593,7 +596,6 @@ function tick() {
       const el = document.getElementById(id);
       if (el) el.style.opacity = '0';
     }
-    window.setTimeout(() => window.dispatchEvent(new CustomEvent('rio:arrive')), 7900);
   }
 
   const score = document.getElementById('score');
@@ -620,9 +622,9 @@ function tick() {
       endFov = baseFov + 8,
       halfV = (endFov * Math.PI) / 360,
       halfH = Math.atan(Math.tan(halfV) * cam.aspect),
-      endDist = Math.max(1.9 / Math.tan(halfV), 2.7 / Math.tan(halfH));
+      endDist = Math.max(2.15 / Math.tan(halfV), 2.7 / Math.tan(halfH));
     cineB.set(DOOR.x, 2.35, photoZ + endDist);
-    cineC.set(DOOR.x, 2.02, photoZ);
+    cineC.set(DOOR.x, 1.8, photoZ);
     if (arriveT < HERO_T) {
       const e = sweep(arriveT / HERO_T);
       cam.position.lerpVectors(arriveFrom, cineCam, e);
@@ -645,6 +647,11 @@ function tick() {
       cam.updateProjectionMatrix();
     }
     cam.lookAt(cineLook);
+    // el fundido se lanza cuando la cámara ya está dentro encuadrando la foto entera
+    if (!arriveSent && arriveT >= 8.8) {
+      arriveSent = true;
+      window.dispatchEvent(new CustomEvent('rio:arrive'));
+    }
   } else {
     look.lerp(hit.set(x + vx * 0.25, 0, z + vz * 0.25 - 1), 1 - Math.exp(-3 * dt));
     cam.position.set(look.x + 12, 25, look.z + 25);
