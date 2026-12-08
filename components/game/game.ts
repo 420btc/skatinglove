@@ -243,8 +243,8 @@ function trick(k) {
 }
 const flipName = () => (air.flip > 0 ? 'Mortal adelante' : 'Mortal atrás');
 
-// ——— gesto circular con el ratón: dos vueltas completas lanzan el giro de 360 ———
-const CIRCLE_TURN = Math.PI * 4;
+// ——— gesto circular con el ratón: tres vueltas completas lanzan el giro de 360 ———
+const CIRCLE_TURN = Math.PI * 6;
 let gesture = null;
 function gestureStart(e) {
   gesture = { lx: e.clientX, ly: e.clientY, dx: 0, dy: 0, has: false, total: 0 };
