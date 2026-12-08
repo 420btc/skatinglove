@@ -55,6 +55,15 @@ let running = false,
   arriveSent = false,
   guideT = 0,
   stage = 0;
+let introT = 0,
+  introActive = false,
+  introRequested = false;
+const INTRO_CUT = 3,
+  INTRO_T = 6;
+const introCamStart = new T.Vector3(),
+  introCamMid = new T.Vector3(),
+  introPos = new T.Vector3(),
+  introTarget = new T.Vector3();
 const arriveFrom = new T.Vector3(),
   arriveLook = new T.Vector3(),
   cineCam = new T.Vector3(),
@@ -201,6 +210,10 @@ function startIntroMessages() {
   window.setTimeout(() => say('Tu menú está al final de este río…', 3.5, true), 10000);
 }
 addEventListener('rio:play', startIntroMessages);
+addEventListener('rio:play', () => {
+  introRequested = true;
+  startIntroCinematic();
+});
 function jump(v?: number) {
   if (stopped || arriving || y !== 0 || fallen) return;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
@@ -209,7 +222,7 @@ function jump(v?: number) {
   sound();
 }
 function trick(k) {
-  if (stopped || arriving) return;
+  if (stopped || arriving || introActive) return;
   if (!air) jump();
   if (!air) return;
   if (k === 'Spin') air.goal += TAU;
@@ -258,7 +271,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = 1;
   sound();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  if (e.repeat || arriving) return;
+  if (e.repeat || arriving || introActive) return;
   if (e.code === 'Space') jump();
   else if (air || POSE[e.code]) trick(e.code);
 });
@@ -289,7 +302,7 @@ cv.onpointerdown = (e) => {
 cv.addEventListener('mousedown', (e) => {
   if (e.button !== 2) return;
   e.preventDefault();
-  if (stopped || arriving) return;
+  if (stopped || arriving || introActive) return;
   sound();
   if (menuOpen) setTrickMenu(false);
   else {
@@ -327,7 +340,7 @@ function tick() {
   wind.value = t;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
-  if (ptr && !arriving && !menuOpen) {
+  if (ptr && !arriving && !menuOpen && !introActive) {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
@@ -337,7 +350,7 @@ function tick() {
       push = Math.hypot(hit.x - x, hit.z - z) > 1.5 ? 1 : 0;
     }
   }
-  if (fallen || arriving) turn = push = 0;
+  if (fallen || arriving || introActive) turn = push = 0;
   // suavizado del giro: entra rápido y se suelta algo más lento
   const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
   steer += (turn - steer) * steerK;
@@ -636,8 +649,47 @@ function tick() {
     }
   } else {
     look.lerp(hit.set(x + vx * 0.25, 0, z + vz * 0.25 - 1), 1 - Math.exp(-3 * dt));
-    cam.position.set(look.x + 12, 25, look.z + 25);
-    cam.lookAt(look);
+    if (introActive) {
+      // ——— cinematografía de entrada: despertar de un sueño ———
+      introT += dt;
+      const baseFov = cam.aspect < 1 ? 44 : 30;
+      const ease = (k: number) => k * k * (3 - 2 * k);
+      introTarget.set(look.x + 12, 25, look.z + 25);
+      if (introT < INTRO_CUT) {
+        // 0-3 s: aparece desde muy arriba mientras se abre el fundido
+        const e = ease(Math.min(1, introT / INTRO_CUT));
+        introPos.lerpVectors(introCamStart, introCamMid, e);
+        cam.fov = 40 + (34 - 40) * e;
+      } else {
+        // 3-6 s: la cámara baja hasta el personaje y arranca el juego
+        const e = ease(Math.min(1, (introT - INTRO_CUT) / (INTRO_T - INTRO_CUT)));
+        introPos.lerpVectors(introCamMid, introTarget, e);
+        cam.fov = 34 + (baseFov - 34) * e;
+      }
+      cam.position.copy(introPos);
+      cam.lookAt(look.x, 0.9, look.z);
+      cam.updateProjectionMatrix();
+      // color desaturado → saturado
+      const k = Math.min(1, introT / 5.2);
+      const s = k * k * (3 - 2 * k);
+      ren.domElement.style.filter = `saturate(${(0.06 + 0.94 * s).toFixed(3)}) contrast(${(1.05 - 0.05 * s).toFixed(3)}) brightness(${(0.9 + 0.1 * s).toFixed(3)})`;
+      const fade = document.getElementById('cine-fade');
+      if (fade) fade.style.opacity = String(Math.max(0, 1 - introT / INTRO_CUT));
+      if (introT >= INTRO_T) {
+        introActive = false;
+        ren.domElement.style.filter = '';
+        cam.fov = baseFov;
+        cam.updateProjectionMatrix();
+        look.set(x, 0, z - 3);
+        if (fade) {
+          fade.style.opacity = '0';
+          fade.style.display = 'none';
+        }
+      }
+    } else {
+      cam.position.set(look.x + 12, 25, look.z + 25);
+      cam.lookAt(look);
+    }
   }
   sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
@@ -661,6 +713,28 @@ export function teleportToRestaurant() {
   cam.lookAt(look);
 }
 
+function startIntroCinematic() {
+  if (!running || arriving) return;
+  introRequested = false;
+  introT = 0;
+  introActive = true;
+  look.set(x, 0, z - 3);
+  introCamStart.set(look.x + 26, 76, look.z + 72);
+  introCamMid.set(look.x + 16, 44, look.z + 44);
+  introPos.copy(introCamStart);
+  cam.position.copy(introCamStart);
+  cam.lookAt(x, 0.9, z);
+  cam.fov = 40;
+  cam.updateProjectionMatrix();
+  ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
+  const fade = document.getElementById('cine-fade');
+  if (fade) {
+    fade.style.display = 'block';
+    fade.style.opacity = '1';
+  }
+  clock.getDelta();
+}
+
 export function startGame() {
   if (running) return;
   stopped = false;
@@ -679,15 +753,43 @@ export function startGame() {
     };
   setTrickMenu(false);
   clock.getDelta();
+  // pre-roll: lienzo en negro y color apagado hasta que termine la portada;
+  // 'rio:play' dispara la cinematografía de entrada
+  ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
+  const prerollFade = document.getElementById('cine-fade');
+  if (prerollFade) {
+    prerollFade.style.display = 'block';
+    prerollFade.style.opacity = '1';
+  }
   running = true;
   requestAnimationFrame(tick);
   window.setTimeout(startIntroMessages, 4000);
+  if (introRequested) startIntroCinematic();
+  else
+    window.setTimeout(() => {
+      if (introActive) return;
+      ren.domElement.style.filter = '';
+      const fade = document.getElementById('cine-fade');
+      if (fade) {
+        fade.style.opacity = '0';
+        fade.style.display = 'none';
+      }
+    }, 12000);
 }
 
 export function stopGame() {
   running = false;
   stopped = true;
+  introActive = false;
   setTrickMenu(false);
+  try {
+    ren.domElement.style.filter = '';
+  } catch (e) {}
+  const cineFade = document.getElementById('cine-fade');
+  if (cineFade) {
+    cineFade.style.display = 'none';
+    cineFade.style.opacity = '0';
+  }
   if (gain) gain.gain.value = 0;
   if (ac) {
     try {

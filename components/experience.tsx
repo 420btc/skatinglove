@@ -36,8 +36,9 @@ function StartScreen({
         </p>
         <div className={`start-action${blade ? ' is-blade' : ''}`}>
           <button type="button" className="start-btn" onClick={onStart}>
-            Empezar a patinar
+            Empezar a...
           </button>
+          {blade && <span className="start-blade-word">patinar!</span>}
           {blade && <BladeIntro onDone={onBladeDone} />}
         </div>
       </div>

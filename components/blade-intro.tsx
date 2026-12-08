@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import type * as THREE from 'three'
 
 const CTRL: [number, number][] = [
   [0.08, 0.58],
@@ -10,11 +11,11 @@ const CTRL: [number, number][] = [
   [0.8, 0.58],
   [0.92, 0.42],
 ]
-const DRAW_MS = 1150
-const DELAY_MS = 160
-const HOLD_MS = 400
+const DRAW_MS = 1300
+const DELAY_MS = 1750
+const HOLD_MS = 450
 const POINTS = 140
-const SPARKS = 48
+const SPARKS = 90
 
 export default function BladeIntro({ onDone }: { onDone: () => void }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -50,13 +51,31 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
       dctx.fillRect(0, 0, 64, 64)
       const dotTex = new T.CanvasTexture(dotCanvas)
 
-      const lineMat = new T.LineBasicMaterial({
-        color: 0xeaf7ff,
+      const shadowMat = new T.LineBasicMaterial({
+        color: 0x0b2740,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.5,
       })
+      const glowMat = new T.LineBasicMaterial({
+        color: 0xa9e4ff,
+        transparent: true,
+        opacity: 0.35,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      })
+      const lineMat = new T.LineBasicMaterial({
+        color: 0xf7fdff,
+        transparent: true,
+        opacity: 0.98,
+      })
+      const shadowLine = new T.Line(new T.BufferGeometry(), shadowMat)
+      shadowLine.position.set(0.014, -0.034, 0)
+      const glowLine = new T.Line(new T.BufferGeometry(), glowMat)
       const line = new T.Line(new T.BufferGeometry(), lineMat)
+      scene.add(shadowLine)
+      scene.add(glowLine)
       scene.add(line)
+      let drawGeo: THREE.BufferGeometry | null = null
 
       const tipGeo = new T.BufferGeometry()
       const tipPos = new Float32Array(3)
@@ -84,10 +103,10 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
         new T.PointsMaterial({
           map: dotTex,
           color: 0xffffff,
-          size: 3.5,
+          size: 3,
           sizeAttenuation: false,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.85,
           depthWrite: false,
           blending: T.AdditiveBlending,
         }),
@@ -104,7 +123,7 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
       }))
       let cursor = 0
 
-      let pts: T.Vector3[] = []
+      let pts: THREE.Vector3[] = []
       let halfW = 1
       let halfH = 0.5
       const build = () => {
@@ -126,10 +145,14 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
         const curve = new T.CatmullRomCurve3(ctrl, false, 'catmullrom', 0.35)
         pts = []
         for (let i = 0; i < POINTS; i++) pts.push(curve.getPoint(i / (POINTS - 1)))
+        const oldGeo = new Set([shadowLine.geometry, glowLine.geometry, line.geometry])
+        oldGeo.forEach((geometry) => geometry.dispose())
         const geo = new T.BufferGeometry().setFromPoints(pts)
         geo.setDrawRange(0, 2)
-        line.geometry.dispose()
+        shadowLine.geometry = geo
+        glowLine.geometry = geo
         line.geometry = geo
+        drawGeo = geo
       }
       build()
       window.addEventListener('resize', build)
@@ -143,13 +166,13 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
         cursor = (cursor + 1) % SPARKS
         const side = Math.random() < 0.5 ? -1 : 1
         const a = Math.atan2(ty, tx) + Math.PI + side * (0.4 + Math.random() * 0.5)
-        const sp = 0.15 + Math.random() * 0.55
+        const sp = 0.1 + Math.random() * 0.45
         s.x = x
         s.y = y
         s.vx = Math.cos(a) * sp
         s.vy = Math.sin(a) * sp
         s.born = now
-        s.life = 0.25 + Math.random() * 0.3
+        s.life = 0.4 + Math.random() * 0.55
         s.on = true
       }
 
@@ -162,21 +185,34 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
             2,
             Math.min(pts.length, Math.floor(t * (pts.length - 1)) + 1),
           )
-          line.geometry.setDrawRange(0, count)
+          drawGeo?.setDrawRange(0, count)
           const tipP = pts[count - 1]
           const prevP = pts[Math.max(0, count - 2)]
           tipPos[0] = tipP.x
           tipPos[1] = tipP.y
           tipPos[2] = 0
           tipGeo.attributes.position.needsUpdate = true
-          if (raw > 0 && raw < 1 && Math.random() < 0.75)
-            spawnSpark(
-              tipP.x,
-              tipP.y,
-              tipP.x - prevP.x,
-              tipP.y - prevP.y,
-              now,
-            )
+          if (raw > 0 && raw < 1) {
+            if (Math.random() < 0.8)
+              spawnSpark(
+                tipP.x,
+                tipP.y,
+                tipP.x - prevP.x,
+                tipP.y - prevP.y,
+                now,
+              )
+            if (Math.random() < 0.45) {
+              const back = Math.floor(Math.random() * Math.min(count - 1, 40))
+              const p = pts[Math.max(0, count - 1 - back)]
+              spawnSpark(
+                p.x + (Math.random() - 0.5) * 0.08,
+                p.y + (Math.random() - 0.5) * 0.08,
+                0,
+                0,
+                now,
+              )
+            }
+          }
         }
 
         for (let i = 0; i < SPARKS; i++) {
@@ -189,7 +225,7 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
             continue
           }
           sparkPos[i * 3] = s.x + s.vx * age
-          sparkPos[i * 3 + 1] = s.y + s.vy * age
+          sparkPos[i * 3 + 1] = s.y + s.vy * age - 0.55 * age * age
           sparkPos[i * 3 + 2] = 0.1
         }
         sparkGeo.attributes.position.needsUpdate = true
@@ -213,6 +249,8 @@ export default function BladeIntro({ onDone }: { onDone: () => void }) {
         renderer.dispose()
         line.geometry.dispose()
         lineMat.dispose()
+        glowMat.dispose()
+        shadowMat.dispose()
         tipGeo.dispose()
         sparkGeo.dispose()
         dotTex.dispose()

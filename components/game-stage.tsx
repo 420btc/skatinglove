@@ -21,6 +21,7 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
     <div id="game-stage" className="game-root">
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
+      <div id="cine-fade" aria-hidden="true" />
       <div id="hud">
         <h1>El invierno te espera</h1>
         <div id="hearts">♥ 0 / 13</div>
