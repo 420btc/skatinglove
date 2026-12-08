@@ -63,7 +63,8 @@ const INTRO_CUT = 3,
 const introCamStart = new T.Vector3(),
   introCamMid = new T.Vector3(),
   introPos = new T.Vector3(),
-  introTarget = new T.Vector3();
+  introTarget = new T.Vector3(),
+  introLook = new T.Vector3();
 const arriveFrom = new T.Vector3(),
   arriveLook = new T.Vector3(),
   cineCam = new T.Vector3(),
@@ -209,7 +210,6 @@ function startIntroMessages() {
   // 3 s visible + 7 s de pausa antes del siguiente mensaje
   window.setTimeout(() => say('Tu menú está al final de este río…', 3.5, true), 10000);
 }
-addEventListener('rio:play', startIntroMessages);
 addEventListener('rio:play', () => {
   introRequested = true;
   startIntroCinematic();
@@ -667,7 +667,10 @@ function tick() {
         cam.fov = 34 + (baseFov - 34) * e;
       }
       cam.position.copy(introPos);
-      cam.lookAt(look.x, 0.9, look.z);
+      // el punto de mira converge al mismo que usa la cámara de juego
+      const kLook = ease(Math.min(1, introT / INTRO_T));
+      introLook.set(look.x, 0.9 * (1 - kLook) + look.y * kLook, look.z);
+      cam.lookAt(introLook);
       cam.updateProjectionMatrix();
       // color desaturado → saturado
       const k = Math.min(1, introT / 5.2);
@@ -680,7 +683,6 @@ function tick() {
         ren.domElement.style.filter = '';
         cam.fov = baseFov;
         cam.updateProjectionMatrix();
-        look.set(x, 0, z - 3);
         if (fade) {
           fade.style.opacity = '0';
           fade.style.display = 'none';
@@ -718,7 +720,7 @@ function startIntroCinematic() {
   introRequested = false;
   introT = 0;
   introActive = true;
-  look.set(x, 0, z - 3);
+  look.set(x, 0, z - 1);
   introCamStart.set(look.x + 26, 76, look.z + 72);
   introCamMid.set(look.x + 16, 44, look.z + 44);
   introPos.copy(introCamStart);
@@ -732,6 +734,8 @@ function startIntroCinematic() {
     fade.style.display = 'block';
     fade.style.opacity = '1';
   }
+  // "Sigue hacia delante" justo 2 s después de terminar la cinemática
+  window.setTimeout(startIntroMessages, (INTRO_T + 2) * 1000);
   clock.getDelta();
 }
 
@@ -763,7 +767,6 @@ export function startGame() {
   }
   running = true;
   requestAnimationFrame(tick);
-  window.setTimeout(startIntroMessages, 4000);
   if (introRequested) startIntroCinematic();
   else
     window.setTimeout(() => {
@@ -774,6 +777,7 @@ export function startGame() {
         fade.style.opacity = '0';
         fade.style.display = 'none';
       }
+      startIntroMessages();
     }, 12000);
 }
 
