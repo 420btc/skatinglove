@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import BladeIntro from '@/components/blade-intro'
 import GameStage from '@/components/game-stage'
 import MenuExperience from '@/components/menu-experience'
+import Snowfall from '@/components/snowfall'
 
 type Phase = 'start' | 'blade' | 'skate' | 'menu'
 
@@ -22,6 +23,7 @@ function StartScreen({
     <main className={`start-screen${leaving ? ' start-leaving' : ''}`}>
       <img className="start-bg" src="/images/alejandra-luna.jpg" alt="" />
       <div className="start-veil" />
+      <Snowfall />
       <div className="start-content">
         <p className="start-eyebrow">Una noche para Alejandra</p>
         <h1 className="start-title">
