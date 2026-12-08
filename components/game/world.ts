@@ -5,6 +5,14 @@ import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
 import { pineModels, bushModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
+import { planStory, buildStory, islandCabin } from './props';
+
+// islotes fijos con cabaña y pinos en el cauce (metros 300, 600 y 800)
+const STORY_ISLANDS = [
+  { z: -300, off: -0.42 },
+  { z: -600, off: -0.38 },
+  { z: -800, off: 0.08 },
+];
 
 // el modo infinito puede variar densidades por bioma sin afectar al recorrido normal
 let endlessWorld = false;
@@ -36,13 +44,13 @@ const pineM = [mat(0x28443f, { flatShading: true }), mat(0x3b5145, { flatShading
   barkM = mat(0x70343f),
   redM = mat(0xa23a56),
   rockM = mat(0x6d6690, { flatShading: true });
-function pine(p, x, z) {
+function pine(p, x, z, y0 = 0) {
   // modelos del pack (Kenney Nature Kit); si aún no han cargado, pino procedural
   if (pineModels.length) {
     const t = pineModels[(R() * pineModels.length) | 0],
       h = rnd(3.8, 6.6),
       o = t.root.clone();
-    o.position.set(x, 0, z);
+    o.position.set(x, y0, z);
     o.scale.setScalar(h / t.h);
     o.rotation.y = R() * TAU;
     p.add(o);
@@ -52,7 +60,7 @@ function pine(p, x, z) {
     m = pineM[(R() * 2) | 0];
   for (let i = 0; i < 4; i++) {
     const k = s * (1 - i * 0.2),
-      y = 1 + i * s * 0.6;
+      y = y0 + 1 + i * s * 0.6;
     mesh(cone, m, p, x, y, z, k, k).rotation.y = R() * 7;
     mesh(cone, snowM, p, x, y + k * 0.5, z, k * 0.32, k * 0.3);
   }
@@ -96,6 +104,8 @@ function makeChunk(i) {
     z0 = i * L,
     mid = z0 + L / 2;
   const biome = endlessWorld ? biomeAtZ(mid) : null;
+  // decorado del recorrido: cabañas, faroles y arcos de luces (nunca en el modo infinito)
+  const story = !endlessWorld && mid > -GOAL + 70 && mid < -14 ? planStory(z0) : null;
   const ice = new T.Mesh(plane, iceMat);
   ice.rotation.x = -Math.PI / 2;
   ice.position.set(0, 0, mid);
@@ -213,6 +223,9 @@ function makeChunk(i) {
   for (let k = 0; k < pineCount; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
+    // deja libre el hueco de las cabañas y de los postes del arco de luces
+    if (story && story.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
+    if (story && story.arch != null && Math.abs(story.arch - z) < 2) continue;
     pine(G, cx(z) + s * (hw(z) + rnd(2.5, 18)), z);
   }
   const bushCount = biome ? Math.max(1, Math.round(7 * biome.bush)) : 7;
@@ -248,6 +261,8 @@ function makeChunk(i) {
     if (s < 0 && Math.abs(z + 70) < 10) continue;
     // deja libre la llegada al restaurante
     if (Math.abs(z + GOAL) < 70) continue;
+    // no siembra islotes sueltos junto a los islotes fijos con cabaña
+    if (!endlessWorld && STORY_ISLANDS.some((f) => Math.abs(f.z - z) < 9)) continue;
     const px = cx(z) + s * rnd(hw(z) * 0.62, hw(z) * 0.82),
       r = rnd(1.8, 3.4);
     mesh(disc, snowM, G, px, 0.3, z, r, 0.6, r);
@@ -275,7 +290,28 @@ function makeChunk(i) {
     }
     bush(G, px + rnd(-0.3, 0.3) * r, 0.6, z + rnd(-0.3, 0.3) * r, rnd(0.6, 0.95), redM);
   }
+  // islotes fijos con cabaña y pinos: sin arbustos marrones, solo casa y árboles
+  if (!endlessWorld) {
+    for (const f of STORY_ISLANDS) {
+      if (f.z < z0 || f.z >= z0 + L) continue;
+      const r = 5.8,
+        px = cx(f.z) + f.off * hw(f.z);
+      mesh(disc, snowM, G, px, 0.3, f.z, r, 0.6, r);
+      islands.push({ x: px, z: f.z, r: r * 0.8 + 0.3, i });
+      islandCabin(G, px, 0.6, f.z, 0);
+      for (const [dx, dz] of [
+        [-3.5, -2.2],
+        [3.4, -2.4],
+        [-1.7, -3.9],
+        [2.2, -3.9],
+      ]) {
+        pine(G, px + dx, f.z + dz, 0.6);
+      }
+    }
+  }
   reeds.count = n;
+  // cabañas y adornos sobre las orillas, después de la vegetación
+  if (story) buildStory(G, story);
   scene.add(G);
   chunks.set(i, { G, geos });
 }
