@@ -186,7 +186,8 @@ function startIntroMessages() {
   if (introStarted) return;
   introStarted = true;
   say('Sigue hacia delante', 3, true);
-  window.setTimeout(() => say('Tu menú está al final de este río…', 3, true), 3050);
+  // 3 s visible + 7 s de pausa antes del siguiente mensaje
+  window.setTimeout(() => say('Tu menú está al final de este río…', 3.5, true), 10000);
 }
 addEventListener('rio:play', startIntroMessages);
 function jump(v?: number) {

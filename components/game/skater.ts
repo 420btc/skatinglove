@@ -10,22 +10,50 @@ girl.add(pivot);
 pivot.add(body);
 pivot.position.y = 1.2;
 body.position.y = -1.2;
-const coat = mat(0xf2b233),
-  teal = mat(0x1fb5a8),
+const coat = mat(0x2b59ff),
+  teal = mat(0x7df9ff),
   skin = mat(0xf1b996),
-  dark = mat(0x3a2348),
+  hair = mat(0x4a2b18),
+  pants = mat(0x1a2f8f),
   white = mat(0xfff5ea),
   steel = mat(0xdfeaff);
+
+// abrigo azul eléctrico con una "A" pintada en la espalda:
+// en el cilindro, el centro del UV (u = 0.5) cae en la espalda (z negativa)
+function coatTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#2b59ff';
+  x.fillRect(0, 0, 512, 512);
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = '700 140px "Segoe UI", Arial, sans-serif';
+  x.lineWidth = 8;
+  x.strokeStyle = 'rgba(9, 18, 70, 0.55)';
+  x.fillStyle = '#f2f7ff';
+  x.strokeText('A', 256, 340);
+  x.fillText('A', 256, 340);
+  const t = new T.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+const torsoMat = new T.MeshLambertMaterial({ map: coatTexture(), color: 0xffffff });
+
 const cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
   ball = new T.SphereGeometry(1, 16, 12),
   box = new T.BoxGeometry(1, 1, 1);
-mesh(cyl(0.23, 0.46, 0.8), coat, body, 0, 1.12, 0);
-mesh(cyl(0.47, 0.48, 0.1), white, body, 0, 0.76, 0);
+mesh(new T.CylinderGeometry(0.22, 0.34, 0.8, 24), torsoMat, body, 0, 1.12, 0);
+mesh(cyl(0.35, 0.36, 0.1), white, body, 0, 0.76, 0);
 mesh(ball, skin, body, 0, 1.78, 0, 0.25);
-mesh(ball, dark, body, 0, 1.84, -0.06, 0.28);
-mesh(ball, white, body, 0, 1.99, -0.03, 0.25, 0.18, 0.25);
-mesh(ball, teal, body, 0, 2.2, -0.04, 0.11);
-mesh(cyl(0.27, 0.27, 0.15), teal, body, 0, 1.52, 0);
+// pelo castaño oscuro, largo y cayendo por la espalda
+mesh(ball, hair, body, 0, 1.84, -0.06, 0.285);
+mesh(ball, hair, body, 0, 1.92, 0.04, 0.24, 0.14, 0.19);
+mesh(ball, hair, body, 0, 1.62, -0.17, 0.25, 0.4, 0.16);
+mesh(ball, hair, body, 0, 1.4, -0.2, 0.17, 0.22, 0.12);
+mesh(ball, hair, body, -0.19, 1.6, -0.11, 0.08, 0.3, 0.08);
+mesh(ball, hair, body, 0.19, 1.6, -0.11, 0.08, 0.3, 0.08);
+mesh(cyl(0.22, 0.22, 0.15), teal, body, 0, 1.52, 0);
 const limb = (x, y, m, len, r) => {
   const j = new T.Group();
   j.position.set(x, y, 0);
@@ -34,12 +62,12 @@ const limb = (x, y, m, len, r) => {
   return j;
 };
 const arms = [-1, 1].map((s) => {
-  const a = limb(s * 0.26, 1.45, coat, 0.6, 0.1);
-  mesh(ball, teal, a, 0, -0.65, 0, 0.11);
+  const a = limb(s * 0.26, 1.45, coat, 0.6, 0.09);
+  mesh(ball, teal, a, 0, -0.65, 0, 0.1);
   return a;
 });
 const legs = [-1, 1].map((s) => {
-  const l = limb(s * 0.17, 0.82, dark, 0.66, 0.11);
+  const l = limb(s * 0.17, 0.82, pants, 0.66, 0.1);
   mesh(box, white, l, 0, -0.66, 0.06, 0.2, 0.18, 0.36);
   mesh(box, steel, l, 0, -0.79, 0.07, 0.04, 0.08, 0.48);
   return l;
