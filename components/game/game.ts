@@ -59,6 +59,9 @@ let running = false,
 let introT = 0,
   introActive = false,
   introRequested = false;
+// medición de FPS del contador de la esquina
+let fpsCount = 0,
+  fpsStamp = performance.now();
 const INTRO_CUT = 3,
   INTRO_T = 6;
 const introCamStart = new T.Vector3(),
@@ -336,6 +339,15 @@ const ray = new T.Raycaster(),
 function tick() {
   if (!running) return;
   requestAnimationFrame(tick);
+  // ——— contador de FPS (medido en tiempo real, sin tocar el render) ———
+  fpsCount++;
+  const fpsNow = performance.now();
+  if (fpsNow - fpsStamp >= 500) {
+    const el = document.getElementById('fps');
+    if (el) el.textContent = `${Math.round((fpsCount * 1000) / (fpsNow - fpsStamp))} FPS`;
+    fpsCount = 0;
+    fpsStamp = fpsNow;
+  }
   const dt = Math.min(clock.getDelta(), 0.04),
     t = clock.elapsedTime;
   wind.value = t;
@@ -769,6 +781,8 @@ export function startGame() {
     prerollFade.style.opacity = '1';
   }
   running = true;
+  fpsCount = 0;
+  fpsStamp = performance.now();
   requestAnimationFrame(tick);
   if (introRequested) startIntroCinematic();
   else

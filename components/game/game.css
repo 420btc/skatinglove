@@ -103,6 +103,14 @@
 }
 
 /* ——— textos y menú de trucos ——— */
+/* ——— contador de FPS (arriba a la izquierda, dentro del HUD) ——— */
+.game-root #fps {
+  margin-top: 6px;
+  font: 600 11px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  color: rgba(200, 225, 255, 0.7);
+}
+
 .game-root #toast {
   position: fixed;
   left: 16px;

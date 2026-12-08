@@ -29,6 +29,9 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
         <div id="progress">
           <div id="prog-fill" />
         </div>
+        <div id="fps" aria-hidden="true">
+          — FPS
+        </div>
       </div>
       <div id="toast" aria-live="polite" />
       <div id="trick-menu" aria-hidden="true">
