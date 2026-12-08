@@ -3,6 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
 import { getScarf } from './skater';
 import { isClassic } from './characters';
+import { saveAtmosphere } from './atmosphere';
 import iceConfig from './ice-config.json';
 
 // ——— textura de la superficie: base clara para poder teñirla con color ———
@@ -229,9 +230,10 @@ export function bindIceUi() {
   for (const el of [surface, mid, deep, opacity]) el.addEventListener('input', update);
 
   if (save)
-    save.addEventListener('click', async () => {
+    save.addEventListener('click', () => {
       if (status) status.textContent = 'Guardando…';
-      // se guarda todo en este dispositivo: colores, opacidad, bufanda y personaje
+      // todo queda guardado solo en este dispositivo: color del río,
+      // opacidad, bufanda, personaje, niebla y profundidad de campo
       let local = false;
       try {
         localStorage.setItem(
@@ -247,14 +249,7 @@ export function bindIceUi() {
         );
         local = true;
       } catch {}
-      // y también en el archivo del proyecto, si el servidor lo permite
-      try {
-        await fetch('/api/ice-color', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(current),
-        });
-      } catch {}
+      saveAtmosphere();
       if (status) status.textContent = local ? 'Guardado' : 'No se pudo guardar';
     });
 }

@@ -56,6 +56,91 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
           <button id="teleport" type="button">
             Ir al restaurante
           </button>
+          <button id="atmo-btn" type="button" aria-expanded="false">
+            Atmósfera
+          </button>
+          <div id="atmo-editor">
+            <div className="ice-title">Niebla</div>
+            <label className="ice-row">
+              Activar
+              <input id="fog-on" type="checkbox" defaultChecked />
+            </label>
+            <label className="ice-row">
+              Color
+              <input id="fog-color" type="color" defaultValue="#7d93b8" />
+            </label>
+            <label className="ice-row">
+              Cantidad
+              <input
+                id="fog-amount"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                defaultValue="68"
+              />
+            </label>
+            <label className="ice-row">
+              Inicio
+              <input
+                id="fog-near"
+                type="range"
+                min="0"
+                max="400"
+                step="5"
+                defaultValue="65"
+              />
+            </label>
+            <label className="ice-row">
+              Fin
+              <input
+                id="fog-far"
+                type="range"
+                min="10"
+                max="500"
+                step="5"
+                defaultValue="130"
+              />
+            </label>
+            <div className="ice-title">Profundidad de campo</div>
+            <label className="ice-row">
+              Activar
+              <input id="dof-on" type="checkbox" />
+            </label>
+            <label className="ice-row">
+              Enfoque
+              <input
+                id="dof-focus"
+                type="range"
+                min="5"
+                max="100"
+                step="1"
+                defaultValue="37"
+              />
+            </label>
+            <label className="ice-row">
+              Radio
+              <input
+                id="dof-radius"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                defaultValue="50"
+              />
+            </label>
+            <label className="ice-row">
+              Intensidad
+              <input
+                id="dof-intensity"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                defaultValue="40"
+              />
+            </label>
+          </div>
           <div id="ice-editor">
             <div className="ice-title">Color del río</div>
             <label className="ice-row">
@@ -82,7 +167,7 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
               />
             </label>
             <button id="ice-save" type="button">
-              Guardar color
+              Guardar
             </button>
             <span id="ice-status" />
           </div>

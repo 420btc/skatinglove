@@ -252,6 +252,8 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
   opacity: 0;
   pointer-events: none;
   transform: translateY(-6px);
@@ -341,6 +343,30 @@
   color: #9fe3ff;
   text-align: right;
   opacity: 0.85;
+}
+
+/* ——— editor de atmósfera (niebla y profundidad de campo) ——— */
+.game-root #atmo-editor {
+  width: 214px;
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(40, 32, 80, 0.7), rgba(22, 16, 48, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 28px rgba(10, 5, 30, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+.game-root #atmo-editor.open {
+  display: flex;
+}
+.game-root .ice-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #8fd0ff;
+  cursor: pointer;
 }
 
 /* ——— portada previa al recorrido ——— */

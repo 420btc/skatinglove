@@ -6,6 +6,7 @@ import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } fro
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
+import { bindAtmosphereUi, renderFrame } from './atmosphere';
 import {
   burst,
   flakes,
@@ -695,7 +696,8 @@ function tick() {
   }
   sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
-  ren.render(scene, cam);
+  renderFrame();
+  // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
 
 export function teleportToRestaurant() {
@@ -746,6 +748,7 @@ export function startGame() {
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
   bindIceUi();
+  bindAtmosphereUi();
   const teleport = document.getElementById('teleport');
   if (teleport)
     teleport.onclick = () => {
