@@ -34,6 +34,27 @@ export default function GameStage({ onArrive }: { onArrive: () => void }) {
         </div>
       </div>
       <div id="toast" aria-live="polite" />
+      <div id="tut-mouse" aria-hidden="true">
+        <svg viewBox="0 0 120 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect
+            className="mouse-body"
+            x="20"
+            y="10"
+            width="80"
+            height="130"
+            rx="40"
+            pathLength="1"
+          />
+          <path
+            className="mouse-right"
+            d="M60 10 H76 a24 24 0 0 1 24 24 V56 H60 Z"
+            pathLength="1"
+          />
+          <line className="mouse-wheel" x1="60" y1="32" x2="60" y2="58" pathLength="1" />
+          <circle className="mouse-ripple" cx="82" cy="38" r="16" />
+        </svg>
+        <div className="tut-label">Clic derecho · Trucos</div>
+      </div>
       <div id="trick-menu" aria-hidden="true">
         <div className="trick-row on">Spagat</div>
         <div className="trick-row">Agarre</div>

@@ -31,7 +31,7 @@ import {
   collectHeart,
   updateHearts,
 } from './hearts';
-import { photoButtons } from './signs';
+import { photoButtons, updatePhotoButtons } from './signs';
 
 const keys: Record<string, number> = {};
 let ptr = null,
@@ -55,7 +55,8 @@ let running = false,
   arriveSent = false,
   guideT = 0,
   stage = 0,
-  photoCine = null;
+  photoCine = null,
+  mouseTutShown = false;
 let introT = 0,
   introActive = false,
   introRequested = false;
@@ -568,6 +569,15 @@ function tick() {
     say(STAGES[stage].m, 3.2);
     stage++;
   }
+  // ——— tutorial: a los 80 m enseña el clic derecho de los trucos ———
+  if (!mouseTutShown && dist >= 80 && !arriving && !introActive && !photoCine) {
+    mouseTutShown = true;
+    const tut = document.getElementById('tut-mouse');
+    if (tut) {
+      tut.classList.add('show');
+      window.setTimeout(() => tut.classList.remove('show'), 5600);
+    }
+  }
   const letter = collectLetter(x, z);
   if (letter) {
     burst(x, z, 0, 0, 36, 2.2);
@@ -598,6 +608,7 @@ function tick() {
   updateGuide(t, (guideT += dt));
   updateLetters(t);
   updateHearts(t);
+  updatePhotoButtons(t);
   // el contador de corazón que quedó en espera sale al acabar la frase
   if (pendingCount && performance.now() >= sayUntil) {
     const p = pendingCount;
@@ -751,7 +762,11 @@ function tick() {
   sun.target.position.set(x, 0, z);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto
-  renderFrame(arriving, photoCine ? cam.position.distanceTo(photoCine.target) : null);
+  renderFrame(
+    arriving,
+    photoCine ? cam.position.distanceTo(photoCine.target) : null,
+    !!photoCine,
+  );
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
 
@@ -841,6 +856,7 @@ export function startGame() {
     prerollFade.style.opacity = '1';
   }
   running = true;
+  mouseTutShown = false;
   fpsCount = 0;
   fpsStamp = performance.now();
   requestAnimationFrame(tick);
@@ -863,6 +879,8 @@ export function stopGame() {
   stopped = true;
   introActive = false;
   setTrickMenu(false);
+  const tut = document.getElementById('tut-mouse');
+  if (tut) tut.classList.remove('show');
   try {
     ren.domElement.style.filter = '';
   } catch (e) {}
