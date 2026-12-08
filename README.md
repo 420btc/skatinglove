@@ -18,7 +18,7 @@
 
 ## ¿Qué es esto?
 
-No es una web al uso: es **una sorpresa interactiva**. Empieza como una portada de invierno, continúa como un pequeño juego 3D en el que patinas sobre un río helado durante 850 metros y termina en un **menú de restaurante privado** que hay que desbloquear con un código.
+No es una web al uso: es **una sorpresa interactiva**. Empieza como una portada de invierno, continúa como un pequeño juego 3D en el que patinas sobre un río helado durante 850 metros y termina en un **menú de restaurante privado** que hay que desbloquear con un código. Y si te quedas con ganas de más, el **modo infinito** deja el río abierto para seguir patinando sin final.
 
 Todo está pensado como un recorrido emocional: la estela luminosa marca el camino, las fotos personales aparecen como carteles sobre el hielo y el premio final es una mesa para dos.
 
@@ -26,6 +26,7 @@ Todo está pensado como un recorrido emocional: la estela luminosa marca el cami
 - **Coleccionables**: 13 corazones azules y las letras **B E S O** repartidas por el río.
 - **Recuerdos**: carteles con fotos reales que se pueden "ver" con una pequeña cinemática.
 - **Final**: al llegar a la puerta del restaurante, la cámara entra en un menú privado.
+- **Mundo infinito / abierto**: un segundo recorrido sin meta (`/seguir`) con biomas, misiones, turbo, guardado y un skatepark low-poly para hacer grinds.
 
 ## Capturas del juego
 
@@ -48,8 +49,21 @@ El escenario se genera por fragmentos (chunks) a medida que avanzas, así que el
 - Estela de puntos luminosos que te guía durante el primer minuto.
 - Atmósfera propia: niebla volumétrica simulada y **profundidad de campo** con shader *Bokeh*.
 - Personaje clásico modelado con geometría procedural, animación de patinaje, frenada y trucos aéreos.
+- Avatar 3D alternativo (Quaternius *Animated Woman*, CC0) con esqueleto animado mediante código.
+- HUD con distancia, corazones, letras BESO, progreso y contador de FPS.
 
-### 3. El menú (después del río)
+### 3. El mundo infinito / abierto (Río sin final)
+Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/seguir`. El río continúa más allá del restaurante, se juega sobre un mundo abierto por chunks y **no hay meta**:
+
+- **Biomas por distancia**: cada 500 m cambia el ambiente entre *Bosque helado*, *Cañón de hielo*, *Cielo de aurora*, *Niebla densa*, *Atardecer* y *Ventisca*. La niebla, el sol y la exposición se adaptan suavemente al bioma.
+- **Misiones encadenadas**: recorrer metros y hacer trucos (5, 15, 30…). El HUD muestra la misión actual y su barra de progreso.
+- **Guardado local**: pausa con `Esc` o el botón **Menú** para continuar, guardar, cargar, reiniciar o volver al inicio. La partida se conserva en `localStorage`.
+- **Turbo**: seis clics rápidos sobre el hielo activan o desactivan una aceleración extra con estela de nieve.
+- **Skatepark low-poly**: barras de grind y quarters generados en el propio río (el primer tramo tiene un skatepark garantizado). También se pueden colocar delante de la patinadora desde el menú de trucos (clic derecho → **Barra de grind** / **Quarter**).
+- **Grinds**: al pasar por encima de una barra (o caer cerca de ella) la patinadora se engancha, desliza con chispas de nieve, suma puntos y trucos, y puede saltar con `Espacio`. Sobre el raíl, **mover el ratón** cambia el estilo: arriba *a una pierna*, abajo *de lado* y al volver al punto inicial *normal*.
+- **Quarters**: se suben completos siguiendo la curva (los patines se mantienen pegados y el cuerpo se inclina con el ángulo real de la rampa) y se sale por el labio con un mini salto para enlazar trucos aéreos.
+
+### 4. El menú (después del río)
 Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de tercio:
 
 - Tres "sorpresas" configurables, cada una protegida por un **código de 4 cifras**.
@@ -64,12 +78,16 @@ Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de
 | Empujar / acelerar | `W` · `↑` |
 | Girar | `A` / `D` · `←` / `→` |
 | Frenar | `S` · `↓` |
-| Saltar | `Espacio` |
+| Saltar / salir del raíl | `Espacio` |
 | Trucos en el aire | `Q` · `E` · `R` · `F` · `↑` |
 | Menú de trucos | Clic derecho |
+| Colocar barra o quarter (modo infinito) | Clic derecho → **Barra de grind** / **Quarter** |
+| Cambiar estilo de grind | Mover el ratón arriba/abajo sobre el raíl |
+| Turbo (modo infinito) | 6 clics rápidos seguidos |
+| Pausa y partida (modo infinito) | `Esc` o botón **Menú** |
 | Ver una foto | Clic en el botón **VER** del cartel |
 
-El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa esquina: personaje, atmósfera, color del río, salto al restaurante y controles de música (pausar, reiniciar y volumen).
+El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa esquina: personaje, atmósfera, color del río, salto al restaurante, acceso al **Mundo infinito** y controles de música (pausar, reiniciar y volumen).
 
 ---
 
@@ -84,22 +102,26 @@ El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa 
 | Componentes UI | **shadcn/ui** (estilo *base-nova*), `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge` |
 | Iconografía | **Lucide React** |
 | Audio | **Web Audio API** (detección de pasos sobre `sound1.mp3`) y reproducción de la banda sonora *Copos de Nieve* |
-| Persistencia | **localStorage** para menús, volumen, ajustes de niebla, profundidad de campo y color del río |
+| Persistencia | **localStorage** para menús, volumen, ajustes de niebla, profundidad de campo, color del río y guardado del modo infinito |
 | Analítica | **Vercel Analytics** (solo en producción) |
 | Tipografía | **Cormorant Garamond** desde Google Fonts |
 | Gestor de paquetes | **pnpm 12** |
 
-Además se usan recursos generados en tiempo real: texturas de hielo, niebla, resplandores y estelas creadas con **Canvas 2D** y shaders, en lugar de imágenes pesadas.
+Además se usan recursos generados en tiempo real: texturas de hielo, niebla, resplandores y estelas creadas con **Canvas 2D** y shaders, en lugar de imágenes pesadas. El skatepark (raíles de grind y quarters) es geometría **low-poly generada en código** con `BoxGeometry`, `CylinderGeometry` y `ExtrudeGeometry`, para mantener la estética y no depender de modelos externos.
 
 ## Estructura del proyecto
 
 ```text
 app/                  Layout, metadatos y estilos globales
+  seguir/page.tsx     Modo infinito: monta el juego sin meta
 components/
   experience.tsx      Orquesta las fases: portada → juego → menú
   blade-intro.tsx     Animación de la cuchilla luminosa
-  game-stage.tsx      HUD y controles del recorrido
+  game-stage.tsx      HUD, menú de trucos y menú de partida
   game/               Motor 3D (mundo, hielo, personaje, audio, efectos…)
+    endless.ts        Curvas del río infinito, biomas, misiones y guardado
+    skatepark.ts      Barras de grind y quarters low-poly, detección y piezas
+    world.ts          Generación de chunks y unión del decorado
   menu-experience.tsx Menú del restaurante y panel de administración
   ui/                 Componentes base de shadcn/ui
 lib/
@@ -129,7 +151,7 @@ pnpm start
 
 ## Privacidad
 
-La experiencia no envía datos personales a ningún servidor: los menús, códigos, volumen y ajustes visuales viven únicamente en tu navegador. Esa es también la razón de que todo sea tan personal.
+La experiencia no envía datos personales a ningún servidor: los menús, códigos, volumen, ajustes visuales y la partida del modo infinito viven únicamente en tu navegador. Esa es también la razón de que todo sea tan personal.
 
 ---
 

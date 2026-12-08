@@ -140,12 +140,14 @@ export function findGrind(x, z, dirx, dirz) {
 export function findLaunch(x, z, dirx, dirz) {
   for (const q of quarters) {
     const rx = x - q.x,
-      rz = z - q.z;
-    if (Math.hypot(rx, rz) > q.r * 0.8) continue;
+      rz = z - q.z,
+      side = rx * q.fx + rz * q.fz,
+      // desvío lateral respecto al eje de la rampa
+      lat = rx * q.fz - rz * q.fx;
+    // arranca justo delante de la base y dentro del ancho del quarter
+    if (side < -2 || side > 0.6) continue;
+    if (Math.abs(lat) > q.W * 0.62) continue;
     if (dirx * q.fx + dirz * q.fz < 0.35) continue;
-    // solo por delante de la base, justo en el arranque de la curva
-    const side = rx * q.fx + rz * q.fz;
-    if (side < -1.4 || side > 0.4) continue;
     return q;
   }
   return null;

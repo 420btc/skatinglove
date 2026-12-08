@@ -212,6 +212,8 @@ export interface SkateCtx {
   hyper?: number;
   // 1 = grindando sobre una barra: postura de equilibrio
   grind?: number;
+  // 0 normal, 1 a una pierna, 2 de lado
+  grindStyle?: number;
 }
 
 type Pose = Record<string, [number, number, number]>;
@@ -337,6 +339,22 @@ export function charUpdate(o: SkateCtx) {
     mix('foreL', [-0.45, 0, 0]);
     mix('armR', [-0.15, 0, -1.25 + wob]);
     mix('foreR', [-0.45, 0, 0]);
+    // variantes: una pierna levantada o cuerpo cruzado de lado
+    const gs = o.grindStyle || 0;
+    if (gs === 1) {
+      mix('thighR', [1.35, 0, -0.2]);
+      mix('shinR', [0.35, 0, 0]);
+      mix('footR', [-0.7, 0, 0]);
+      mix('armL', [0.15, 0, 1.5 + wob]);
+      mix('armR', [0.1, 0, -1.3 + wob]);
+    } else if (gs === 2) {
+      mix('thighL', [-0.65, 0, 0.45]);
+      mix('shinL', [1.05, 0, 0]);
+      mix('thighR', [-0.35, 0, -0.3]);
+      mix('shinR', [1.0, 0, 0]);
+      mix('armL', [0.15, 0, 1.55 + wob]);
+      mix('armR', [0.05, 0, -0.7 + wob]);
+    }
   }
 
   // suavizado y aplicación a los huesos

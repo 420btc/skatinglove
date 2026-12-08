@@ -240,7 +240,8 @@ let grind = null,
   // estado del quarter: recorrido sobre la curva y ángulo de inclinación
   ramp = null,
   tilt = 0,
-  launchCool = 0;
+  // giro lateral del cuerpo en el grind de lado
+  gyaw = 0;
 let sayUntil = 0,
   sayBig = false,
   pendingCount = null;
@@ -321,6 +322,7 @@ function applyEndlessState(saved) {
   grind = null;
   ramp = null;
   tilt = 0;
+  gyaw = 0;
   fallen = 0;
   feet = [null, null];
   arriving = false;
@@ -344,6 +346,7 @@ function resetEndlessState() {
   grind = null;
   ramp = null;
   tilt = 0;
+  gyaw = 0;
   fallen = 0;
   feet = [null, null];
   arriving = false;
@@ -610,6 +613,16 @@ cv.onpointermove = (e) => {
     updateTrickMenuSelection(e.clientY);
     return;
   }
+  // sobre el raíl, mover el ratón cambia el tipo de grind
+  if (grind) {
+    if (grind.mouseY == null) grind.mouseY = e.clientY;
+    const dy = e.clientY - grind.mouseY,
+      next = dy < -70 ? 1 : dy > 70 ? 2 : 0;
+    if (next !== grind.style) {
+      grind.style = next;
+      say(next === 1 ? 'Grind a una pierna' : next === 2 ? 'Grind de lado' : 'Grind normal', 1.2);
+    }
+  }
   if (ptr) {
     setP(e);
     gestureMove(e);
@@ -714,7 +727,7 @@ function tick() {
       // desde el suelo se sube sola; en el aire hay que caer cerca de la barra
       const reach = g && (y === 0 || (air && y > g.rail.y - 0.5 && y < g.rail.y + 0.7 && vy <= 1.5));
       if (reach) {
-        grind = { rail: g.rail, t: g.t, dir: g.dir, speed: Math.max(3.4, sp), sparkT: 0 };
+        grind = { rail: g.rail, t: g.t, dir: g.dir, speed: Math.max(3.4, sp), sparkT: 0, style: 0, mouseY: null };
         x = g.rail.ax + (g.rail.bx - g.rail.ax) * g.t;
         z = g.rail.az + (g.rail.bz - g.rail.az) * g.t;
         y = g.rail.y;
@@ -758,13 +771,13 @@ function tick() {
     }
   }
   // quarter: se sube toda la curva y se salta desde el labio
-  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine && performance.now() > launchCool) {
+  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.5) {
       const q = findLaunch(x, z, vx / sp, vz / sp);
       if (q) {
         ramp = { q, u: 0, speed: Math.max(3.4, sp) };
-        launchCool = performance.now() + 900;
+        y = 0;
       }
     }
   }
@@ -791,8 +804,8 @@ function tick() {
     const rampH = Math.atan2(q.fx, q.fz),
       dhR = Math.atan2(Math.sin(rampH - h), Math.cos(rampH - h));
     h += dhR * Math.min(1, 14 * dt);
-    if (side < -1.2) {
-      // se ha salido por detrás de la base
+    if (side < -2.5) {
+      // se ha salido muy atrás de la base (no debería ocurrir al entrar)
       ramp = null;
       y = 0;
     } else if (side >= R - 0.02) {
@@ -847,7 +860,10 @@ function tick() {
     }
   } else turboFx = 0;
   girl.position.set(x, y, z);
-  girl.rotation.y = h + (air ? air.spin : 0);
+  // el grind de lado gira el cuerpo cruzado sobre la barra
+  const yawTarget = grind && grind.style === 2 ? -0.95 : 0;
+  gyaw += (yawTarget - gyaw) * (1 - Math.exp(-10 * dt));
+  girl.rotation.y = h + (air ? air.spin : 0) + gyaw;
   // inclinación real de la rampa: los patines se alinean con la curva
   // (el cuerpo queda perpendicular a la superficie, hacia atrás al subir)
   const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
@@ -898,16 +914,32 @@ function tick() {
       }
       burst(x, z, 0, 0, 2, 1, y + 1);
     }
-    // postura de grind: rodillas flexionadas, brazos abiertos y balanceo
+    // postura de grind: normal, a una pierna o de lado (según el ratón)
     if (grind) {
-      const wob = Math.sin(t * 8) * 0.06;
-      const [l0, l1] = legs,
+      const wob = Math.sin(t * 8) * 0.06,
+        [l0, l1] = legs,
         [a0, a1] = arms;
-      l0.rotation.set(-0.5, 0.18, -0.12 + wob);
-      l1.rotation.set(-0.5, -0.18, 0.12 + wob);
-      a0.rotation.set(0.3, 0, -1.35 - wob);
-      a1.rotation.set(-0.2, 0, 1.35 + wob);
-      body.rotation.set(0.14, 0, -0.16 + wob * 0.5);
+      if (grind.style === 1) {
+        // una pierna: la derecha se levanta atrás y los brazos buscan equilibrio
+        l0.rotation.set(-0.35, 0.15, -0.1 + wob);
+        l1.rotation.set(1.5, 0, 0.3);
+        a0.rotation.set(0.2, 0, -1.5 - wob);
+        a1.rotation.set(0.1, 0, 1.3 + wob);
+        body.rotation.set(0.1, 0, -0.08);
+      } else if (grind.style === 2) {
+        // de lado: rodillas cerradas y cuerpo girado sobre la barra
+        l0.rotation.set(-0.7, 0.5, -0.2 + wob);
+        l1.rotation.set(-0.35, -0.35, 0.2 + wob);
+        a0.rotation.set(0.2, 0, -1.7 - wob);
+        a1.rotation.set(-0.1, 0, 0.75 + wob);
+        body.rotation.set(0.2, 0, -0.3 + wob * 0.5);
+      } else {
+        l0.rotation.set(-0.5, 0.18, -0.12 + wob);
+        l1.rotation.set(-0.5, -0.18, 0.12 + wob);
+        a0.rotation.set(0.3, 0, -1.35 - wob);
+        a1.rotation.set(-0.2, 0, 1.35 + wob);
+        body.rotation.set(0.14, 0, -0.16 + wob * 0.5);
+      }
     }
   } else
     charUpdate({
@@ -921,6 +953,7 @@ function tick() {
       dt,
       hyper: turbo ? 1 : 0,
       grind: grind ? 1 : 0,
+      grindStyle: grind ? grind.style : 0,
     });
   parts.forEach((o, i) => {
     const m = mparts[i];
@@ -1235,6 +1268,7 @@ function startPhotoView(view) {
   grind = null;
   ramp = null;
   tilt = 0;
+  gyaw = 0;
   fallen = 0;
   feet = [null, null];
   ptr = null;
@@ -1258,6 +1292,7 @@ export function teleportToRestaurant() {
   grind = null;
   ramp = null;
   tilt = 0;
+  gyaw = 0;
   fallen = 0;
   feet = [null, null];
   ptr = null;
@@ -1445,6 +1480,7 @@ export function stopGame() {
   grind = null;
   ramp = null;
   tilt = 0;
+  gyaw = 0;
   hideClouds();
   turbo = false;
   turboFx = 0;
