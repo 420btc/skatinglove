@@ -17,9 +17,9 @@ type Flake = {
 
 // tres planos de profundidad: lejos (lento y difuso), medio y cerca (rápido y grande)
 const LAYERS = [
-  { key: 'far', count: 26, seed: 911, depth: [0, 0.34], parallax: 0.35 },
-  { key: 'mid', count: 22, seed: 577, depth: [0.36, 0.68], parallax: 1 },
-  { key: 'near', count: 16, seed: 233, depth: [0.7, 1], parallax: 1.9 },
+  { key: 'far', count: 42, seed: 911, depth: [0, 0.34], parallax: 0.35 },
+  { key: 'mid', count: 34, seed: 577, depth: [0.36, 0.68], parallax: 1 },
+  { key: 'near', count: 26, seed: 233, depth: [0.7, 1], parallax: 1.9 },
 ] as const
 
 function seeded(seed: number) {
@@ -40,10 +40,11 @@ function buildFlakes(count: number, seed: number, min: number, max: number): Fla
     const depth = min + rnd() * (max - min)
     return {
       left: rnd() * 100,
-      size: 1.2 + depth * 5.6 + (rnd() < 0.12 ? 2.4 : 0),
+      size: 1.6 + depth * 7.4 + (rnd() < 0.12 ? 3.2 : 0),
       opacity: Math.min(0.94, 0.22 + depth * 0.52 + rnd() * 0.16),
       blur: (1 - depth) * 1.35,
-      duration: 19 - depth * 10 + rnd() * 3.5,
+      // caída un 10% más lenta (duración / 0.9)
+      duration: (19 - depth * 10 + rnd() * 3.5) / 0.9,
       swayDuration: 3.2 + rnd() * 3.6,
       sway: 6 + depth * 24 + rnd() * 10,
       spin: (rnd() < 0.5 ? -1 : 1) * (50 + rnd() * 210),

@@ -22,19 +22,10 @@ function StartScreen({
 }) {
   return (
     <main className={`start-screen${leaving ? ' start-leaving' : ''}`}>
-      <img className="start-bg" src="/images/alejandra-luna.jpg" alt="" />
+      <img className="start-bg" src="/proyecto.jpeg" alt="El invierno te espera" />
       <div className="start-veil" />
       <Snowfall />
       <div className="start-content">
-        <p className="start-eyebrow">Una noche para Alejandra</p>
-        <h1 className="start-title">
-          El invierno
-          <br />
-          <em>te espera</em>
-        </h1>
-        <p className="start-sub">
-          El hielo esta noche es tuyo. Sigue la estela de luz hasta la mesa para dos.
-        </p>
         <div className={`start-action${blade ? ' is-blade' : ''}`}>
           <button type="button" className="start-btn" onClick={onStart}>
             Empezar a...
