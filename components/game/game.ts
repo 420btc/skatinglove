@@ -45,8 +45,12 @@ let running = false,
   guideT = 0,
   stage = 0;
 const arriveFrom = new T.Vector3(),
+  arriveLook = new T.Vector3(),
   cineCam = new T.Vector3(),
-  cineLook = new T.Vector3();
+  cineLook = new T.Vector3(),
+  cineA = new T.Vector3(),
+  cineB = new T.Vector3(),
+  cineC = new T.Vector3();
 
 const TRICKS = [
   { key: 'KeyQ', label: 'Spagat' },
@@ -581,13 +585,14 @@ function tick() {
     arriving = true;
     arriveT = 0;
     arriveFrom.copy(cam.position);
+    arriveLook.copy(look);
     setTrickMenu(false);
-    say('Has llegado', 6);
+    say('Has llegado', 9);
     for (const id of ['chars']) {
       const el = document.getElementById(id);
       if (el) el.style.opacity = '0';
     }
-    window.setTimeout(() => window.dispatchEvent(new CustomEvent('rio:arrive')), 1300);
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent('rio:arrive')), 7900);
   }
 
   const score = document.getElementById('score');
@@ -600,11 +605,44 @@ function tick() {
 
   if (arriving) {
     arriveT += dt;
-    const k = Math.min(1, arriveT / 3.6),
-      e = k * k * (3 - 2 * k);
-    cineCam.set(DOOR.x + 4.6, 4.4, DOOR.z + 16);
-    cineLook.set(DOOR.x, 2.6, DOOR.z - 2);
-    cam.position.lerpVectors(arriveFrom, cineCam, e);
+    const HERO_T = 2.9,
+      HOLD_T = 0.5,
+      CINE_T = 7.8,
+      baseFov = cam.aspect < 1 ? 44 : 30,
+      sweep = (k) => k * k * (3 - 2 * k);
+    // plano general frente a la fachada
+    cineCam.set(DOOR.x + 2.2, 4, DOOR.z + 15);
+    cineA.set(DOOR.x, 2.6, DOOR.z - 1);
+    // dentro del pasillo, ya mirando la foto del fondo; la distancia final
+    // se calcula para que el cuadro entero quepa en pantalla
+    const photoZ = DOOR.z - 8.17,
+      endFov = baseFov + 8,
+      halfV = (endFov * Math.PI) / 360,
+      halfH = Math.atan(Math.tan(halfV) * cam.aspect),
+      endDist = Math.max(1.9 / Math.tan(halfV), 2.7 / Math.tan(halfH));
+    cineB.set(DOOR.x, 2.35, photoZ + endDist);
+    cineC.set(DOOR.x, 2.02, photoZ);
+    if (arriveT < HERO_T) {
+      const e = sweep(arriveT / HERO_T);
+      cam.position.lerpVectors(arriveFrom, cineCam, e);
+      cineLook.lerpVectors(arriveLook, cineA, e);
+      cam.fov = baseFov;
+      cam.updateProjectionMatrix();
+    } else if (arriveT < HERO_T + HOLD_T) {
+      cam.position.copy(cineCam);
+      cineLook.copy(cineA);
+    } else {
+      const k = Math.min(1, (arriveT - HERO_T - HOLD_T) / (CINE_T - HERO_T - HOLD_T));
+      const e = sweep(k);
+      // la cámara cruza la puerta y se adentra en el pasillo
+      cam.position.lerpVectors(cineCam, cineB, e);
+      // vuela por encima del porche y baja al cruzar la puerta
+      cam.position.y += Math.sin(k * Math.PI) * 0.55;
+      cineLook.lerpVectors(cineA, cineC, e);
+      // se abre el objetivo al entrar para abarcar la foto entera
+      cam.fov = baseFov + 8 * e;
+      cam.updateProjectionMatrix();
+    }
     cam.lookAt(cineLook);
   } else {
     look.lerp(hit.set(x + vx * 0.25, 0, z + vz * 0.25 - 1), 1 - Math.exp(-3 * dt));

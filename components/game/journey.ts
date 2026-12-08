@@ -176,23 +176,102 @@ for (const x of [-6.4, 6.4]) {
   box(2.7, 0.1, 0.08, x, 4.15, 0.47, trim);
 }
 
-// puerta abierta: el interior del restaurante es la foto de ella cocinando
-const interiorMat = new T.MeshBasicMaterial({ color: 0x2a2420 });
+// ——— puerta principal: abre a un pasillo que entra en la casa ———
+const HALL_W = 5.6,
+  HALL_H = 3.8,
+  HALL_D = 7.6;
+const HALL_END = 0.4 - HALL_D;
+const hallWall = mat(0x6b4436),
+  hallFloor = mat(0x4a3129),
+  hallCeil = mat(0x33221c),
+  doorM = mat(0x4b2f28);
+
+// marco de la puerta
+box(0.34, 4, 0.9, HALL_W / 2 + 0.17, 2, 0.35, trim);
+box(0.34, 4, 0.9, -HALL_W / 2 - 0.17, 2, 0.35, trim);
+box(HALL_W + 0.68, 0.34, 0.9, 0, HALL_H + 0.17, 0.35, trim);
+box(HALL_W + 0.3, 0.14, 1.1, 0, 0.07, 0.55, woodL);
+
+// suelo, paredes y techo del pasillo
+box(HALL_W, 0.14, HALL_D, 0, 0.07, 0.4 - HALL_D / 2, hallFloor);
+box(0.4, HALL_H, HALL_D, HALL_W / 2 + 0.2, HALL_H / 2, 0.4 - HALL_D / 2, hallWall);
+box(0.4, HALL_H, HALL_D, -HALL_W / 2 - 0.2, HALL_H / 2, 0.4 - HALL_D / 2, hallWall);
+box(HALL_W, 0.28, HALL_D, 0, HALL_H + 0.14, 0.4 - HALL_D / 2, hallCeil);
+// pared del fondo del pasillo
+box(HALL_W + 1.2, HALL_H, 0.5, 0, HALL_H / 2, HALL_END - 0.25, hallWall);
+
+// alfombra de entrada que guía la mirada hasta el fondo
+const runner = new T.Mesh(new T.PlaneGeometry(2.4, HALL_D - 0.8), carpetM);
+runner.rotation.x = -Math.PI / 2;
+runner.position.set(0, 0.15, 0.4 - HALL_D / 2 + 0.2);
+runner.receiveShadow = true;
+G.add(runner);
+
+// hojas de la puerta abiertas hacia dentro
+for (const s of [-1, 1]) {
+  const hinge = new T.Group();
+  hinge.position.set(s * (HALL_W / 2 - 0.06), 0, 0.3);
+  hinge.rotation.y = -s * 1.36;
+  const leaf = new T.Mesh(new T.BoxGeometry(2.5, 3.3, 0.12), doorM);
+  leaf.position.set(-s * 1.25, 1.68, 0);
+  leaf.castShadow = leaf.receiveShadow = true;
+  hinge.add(leaf);
+  const knob = new T.Mesh(new T.SphereGeometry(0.09, 10, 8), warm);
+  knob.position.set(-s * 2.3, 1.6, 0.12);
+  hinge.add(knob);
+  G.add(hinge);
+}
+
+// la foto de entrada, entera y al fondo del pasillo (sin recortes)
+const PHOTO_ASPECT = 1536 / 1006;
+const PHOTO_W = 4.5,
+  PHOTO_H = PHOTO_W / PHOTO_ASPECT;
+const interiorMat = new T.MeshBasicMaterial({ color: 0x1a120e });
+const interior = new T.Mesh(new T.PlaneGeometry(PHOTO_W, PHOTO_H), interiorMat);
+interior.position.set(0, 0.55 + PHOTO_H / 2, HALL_END + 0.03);
+G.add(interior);
 new T.TextureLoader().load('/images/interior-restaurante.jpg', (tex) => {
   tex.anisotropy = 4;
   interiorMat.map = tex;
   interiorMat.color.set(0xffffff);
   interiorMat.needsUpdate = true;
 });
-const interior = new T.Mesh(new T.PlaneGeometry(5.8, 3.8), interiorMat);
-interior.position.set(0, 1.9, -0.3);
-G.add(interior);
+// marco de madera de la foto
+const frameZ = HALL_END + 0.09,
+  frameY = 0.55 + PHOTO_H / 2;
+box(PHOTO_W + 0.34, 0.17, 0.14, 0, frameY + PHOTO_H / 2 + 0.08, frameZ, woodL);
+box(PHOTO_W + 0.34, 0.17, 0.14, 0, frameY - PHOTO_H / 2 - 0.08, frameZ, woodL);
+box(0.17, PHOTO_H + 0.34, 0.14, PHOTO_W / 2 + 0.08, frameY, frameZ, woodL);
+box(0.17, PHOTO_H + 0.34, 0.14, -PHOTO_W / 2 - 0.08, frameY, frameZ, woodL);
+
+// apliques cálidos dentro del pasillo
+for (const z of [-2.6, -5.6]) {
+  for (const s of [-1, 1]) {
+    const sconce = new T.Mesh(new T.BoxGeometry(0.1, 0.34, 0.5), warm);
+    sconce.position.set(s * (HALL_W / 2 - 0.06), 2.5, z);
+    G.add(sconce);
+    const halo = new T.Sprite(
+      new T.SpriteMaterial({
+        map: warmGlowTex,
+        color: 0xffb066,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    halo.scale.setScalar(2.4);
+    halo.position.set(s * (HALL_W / 2 - 0.22), 2.5, z);
+    G.add(halo);
+  }
+}
+
 const doorHalo = new T.Sprite(
   new T.SpriteMaterial({
     map: warmGlowTex,
     color: 0xffb066,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.16,
     depthWrite: false,
     blending: T.AdditiveBlending,
   }),
@@ -320,6 +399,9 @@ G.add(doorLight);
 const porchLight = new T.PointLight(0xffc98a, 0.9, 30, 1.5);
 porchLight.position.set(0, 4.6, 8.4);
 G.add(porchLight);
-const innerLight = new T.PointLight(0xffa860, 1.1, 26, 1.5);
-innerLight.position.set(0, 3, -4);
+const innerLight = new T.PointLight(0xffa860, 1.2, 18, 1.5);
+innerLight.position.set(0, 3.1, -4.4);
 G.add(innerLight);
+const photoLight = new T.PointLight(0xffb982, 0.75, 11, 1.4);
+photoLight.position.set(0, 2.4, HALL_END + 1.6);
+G.add(photoLight);
