@@ -369,9 +369,11 @@ let grind = null,
 // cola de frases del toast: ninguna se corta; cada una termina su tiempo
 let sayUntil = 0,
   sayKey = null,
+  sayNow = null,
   sayQueue: { m: string; s: number; big: boolean; key?: string }[] = [];
 function showSay(m, s, big, key = null) {
   const t = document.getElementById('toast');
+  sayNow = { m, s, big, key };
   sayUntil = performance.now() + s * 1000;
   sayKey = key;
   if (!t) return;
@@ -384,6 +386,11 @@ function showSay(m, s, big, key = null) {
 function say(m, s = 1.6, big = false, key = null) {
   // durante la cinemática de llegada no se muestra ningún mensaje encima
   if (arriving) return;
+  // en las cinemáticas de los carteles las frases esperan a que terminen
+  if (photoCine) {
+    sayQueue.push({ m, s, big, key });
+    return;
+  }
   const now = performance.now();
   // una misma frase viva (los combos del aire) se refresca en su sitio
   if (key && key === sayKey && now < sayUntil) {
@@ -416,7 +423,25 @@ function hideSay() {
   }
   sayUntil = 0;
   sayKey = null;
+  sayNow = null;
   sayQueue.length = 0;
+}
+// oculta el toast al entrar en una cinemática de cartel, sin perder las frases:
+// la que estaba a medias vuelve a la cola para salir después
+function pauseSay() {
+  const t = document.getElementById('toast'),
+    now = performance.now();
+  if (sayNow && now < sayUntil) {
+    const remain = Math.max(0.6, (sayUntil - now) / 1000);
+    sayQueue.unshift({ ...sayNow, s: remain });
+  }
+  if (t) {
+    t.style.animation = 'none';
+    t.textContent = '';
+  }
+  sayUntil = 0;
+  sayKey = null;
+  sayNow = null;
 }
 function add(n, p) {
   air.list.push([n, p]);
@@ -1591,8 +1616,8 @@ function tick() {
   updateLetters(t);
   updateHearts(t);
   updatePhotoButtons(t);
-  // la cola de frases sale en orden: cada mensaje termina su tiempo
-  if (sayQueue.length && performance.now() >= sayUntil) {
+  // la cola de frases sale en orden, nunca durante una cinemática de cartel
+  if (!photoCine && sayQueue.length && performance.now() >= sayUntil) {
     const p = sayQueue.shift();
     showSay(p.m, p.s, p.big, p.key);
   }
@@ -1807,6 +1832,8 @@ function startPhotoView(view) {
   feet = [null, null];
   ptr = null;
   setTrickMenu(false);
+  // las frases del juego no deben verse durante la vista del cartel
+  pauseSay();
   photoCine = {
     t: 0,
     fromPos: cam.position.clone(),

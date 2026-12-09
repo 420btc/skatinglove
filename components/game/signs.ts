@@ -352,18 +352,18 @@ for (const s of LAYOUT) {
   buildSign(s.photo, x, s.z, baseY, angle, s.islet, s.tree !== false);
 }
 
-// ——— cartel de madera del km 33 con una dedicatoria en vez de foto ———
+// ——— cartel de madera con la dedicatoria (en un hueco entre carteles de foto) ———
 const DEDICATION =
   'Gracias por haber estado ahí en los momentos duros y complicados, en los bonitos y en los no tan bonitos.\n' +
   'Quiero un río infinito de momentos y de experiencias contigo.\n' +
   'No lo olvides.';
-const dZ = -33,
+const dZ = -198,
   dSide = 1,
   dX = cx(dZ) + dSide * (hw(dZ) + 0.6),
   dAngle = Math.atan2(cx(dZ) - dX, 20);
 buildSign(null, dX, dZ, 0.72, dAngle, false, true, DEDICATION);
 
-// ——— segundo cartel del km 33, en la otra orilla: "Te quiero x33" ———
+// ——— cartel del km 33, en la otra orilla: "Te quiero x33" ———
 const lZ = -33,
   lSide = -1,
   lX = cx(lZ) + lSide * (hw(lZ) + 0.6),
