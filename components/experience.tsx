@@ -35,6 +35,14 @@ function StartScreen({
           {blade && <BladeIntro onDone={onBladeDone} />}
         </div>
       </div>
+      <a
+        className="start-credit"
+        href="https://carlosfr.es"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        made by carlosfr.es
+      </a>
     </main>
   )
 }
