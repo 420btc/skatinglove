@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { scene } from './core';
 import { buildModern } from './skater';
+import { markRemote } from './effects';
 
 type NetState = {
   x: number;
@@ -21,15 +22,13 @@ type Sample = NetState & { t: number };
 type Avatar = {
   id: string;
   name: string;
-  color: string;
   online: boolean;
   root: T.Group;
   model: ReturnType<typeof buildModern>;
-  ring: T.Mesh;
-  ring2: T.Mesh;
   sprite: T.Sprite;
   bubble: T.Sprite | null;
   bubbleUntil: number;
+  trail: { left: [number, number] | null; right: [number, number] | null };
   samples: Sample[];
   lastSeen: number;
   phase: number;
@@ -69,24 +68,30 @@ function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, w: numbe
   g.closePath();
 }
 
-function makeLabel(name: string, color: string) {
+function makeLabel(name: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const g = canvas.getContext('2d');
   if (g) {
     g.clearRect(0, 0, 512, 128);
-    roundedRect(g, 10, 26, 492, 76, 38);
-    g.fillStyle = 'rgba(12, 8, 30, 0.78)';
+    const label = name.slice(0, 18);
+    g.font = '500 33px "Segoe UI", system-ui, sans-serif';
+    // píldora discreta: casi transparente, sin borde de color
+    const width = Math.min(420, Math.max(120, g.measureText(label).width + 58));
+    const x = (512 - width) / 2;
+    roundedRect(g, x, 36, width, 56, 28);
+    g.fillStyle = 'rgba(8, 6, 20, 0.28)';
     g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = color;
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     g.stroke();
-    g.font = '600 42px "Segoe UI", system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillStyle = '#f5edff';
-    g.fillText(name.slice(0, 18), 256, 65);
+    g.fillStyle = 'rgba(245, 243, 255, 0.9)';
+    g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    g.shadowBlur = 5;
+    g.fillText(label, 256, 65);
   }
   const texture = new T.CanvasTexture(canvas);
   texture.anisotropy = 2;
@@ -97,8 +102,8 @@ function makeLabel(name: string, color: string) {
     depthTest: false,
   });
   const sprite = new T.Sprite(material);
-  sprite.scale.set(2.8, 0.7, 1);
-  sprite.position.y = 2.55;
+  sprite.scale.set(2.45, 0.6125, 1);
+  sprite.position.y = 2.5;
   sprite.renderOrder = 20;
   return sprite;
 }
@@ -180,14 +185,6 @@ function makeBubble(text: string) {
   return sprite;
 }
 
-function safeColor(value: string) {
-  try {
-    return new T.Color(value || FALLBACK_COLOR);
-  } catch {
-    return new T.Color(FALLBACK_COLOR);
-  }
-}
-
 function createAvatar(player: { id: string; name: string; color: string }) {
   const slot = slotIndex(player.id);
   const badge = slot >= 0 ? String(slot + 1) : String(player.name || '').charAt(0).toUpperCase() || 'A';
@@ -207,43 +204,21 @@ function createAvatar(player: { id: string; name: string; color: string }) {
   root.rotation.order = 'YXZ';
   root.add(model.group);
 
-  const color = safeColor(player.color);
-  const ringMat = new T.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.65,
-    depthWrite: false,
-  });
-  const ring = new T.Mesh(new T.TorusGeometry(0.8, 0.032, 8, 48), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  ring.renderOrder = 3;
-
-  const ring2 = new T.Mesh(
-    new T.TorusGeometry(1.02, 0.016, 6, 48),
-    new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, depthWrite: false }),
-  );
-  ring2.rotation.x = -Math.PI / 2;
-  ring2.position.y = 0.025;
-  ring2.renderOrder = 2;
-
-  const sprite = makeLabel(player.name, player.color || FALLBACK_COLOR);
-  root.add(ring, ring2, sprite);
+  const sprite = makeLabel(player.name);
+  root.add(sprite);
   root.visible = false;
   scene.add(root);
 
   return {
     id: player.id,
     name: player.name,
-    color: player.color,
     online: true,
     root,
     model,
-    ring,
-    ring2,
     sprite,
     bubble: null,
     bubbleUntil: 0,
+    trail: { left: null, right: null },
     samples: [],
     lastSeen: 0,
     phase: Math.random() * Math.PI * 2,
@@ -252,10 +227,6 @@ function createAvatar(player: { id: string; name: string; color: string }) {
 
 function disposeAvatar(av: Avatar) {
   scene.remove(av.root);
-  av.ring.geometry.dispose();
-  av.ring2.geometry.dispose();
-  av.ring.material.dispose();
-  av.ring2.material.dispose();
   disposeSprite(av.sprite);
   if (av.bubble) disposeSprite(av.bubble);
   // la sudadera y el gorro son materiales propios de este avatar
@@ -269,18 +240,6 @@ function disposeAvatar(av: Avatar) {
   av.root.traverse((o: any) => {
     if (o.isMesh && o.geometry && o.geometry.type === 'CylinderGeometry') o.geometry.dispose();
   });
-}
-
-function recolor(av: Avatar, color: string) {
-  av.color = color;
-  const c = safeColor(color);
-  av.ring.material.color.copy(c);
-  av.ring2.material.color.copy(c);
-  disposeSprite(av.sprite);
-  const sprite = makeLabel(av.name, color);
-  av.root.remove(av.sprite);
-  av.sprite = sprite;
-  av.root.add(sprite);
 }
 
 // mensaje de chat flotando sobre la patinadora remota
@@ -311,8 +270,14 @@ export function applyMpPlayers(players, ownId) {
       avatars.set(p.id, av);
     }
     av.online = p.online !== false;
-    av.name = p.name || av.name;
-    if (p.color && p.color !== av.color) recolor(av, p.color);
+    if (p.name && p.name !== av.name) {
+      av.name = p.name;
+      const sprite = makeLabel(av.name);
+      av.root.remove(av.sprite);
+      disposeSprite(av.sprite);
+      av.sprite = sprite;
+      av.root.add(sprite);
+    }
   }
   for (const [id, av] of [...avatars]) {
     if (!keep.has(id)) {
@@ -396,10 +361,14 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const stale = now - av.lastSeen;
     if (stale > 15000) {
       av.root.visible = false;
+      av.trail.left = null;
+      av.trail.right = null;
       continue;
     }
     if (!av.online && stale > 5000) {
       av.root.visible = false;
+      av.trail.left = null;
+      av.trail.right = null;
       continue;
     }
     const sample = sampleAt(av, target);
@@ -424,6 +393,39 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const swing = Math.sin(av.phase) * (0.1 + strength * 0.5);
     const grinding = a.g === 1 || b.g === 1;
     const airborne = a.a === 1 || b.a === 1;
+    // huellas sobre el hielo: dos líneas paralelas, solo en el suelo y en marcha.
+    // Se generan con la posición interpolada, así que coinciden con el avatar.
+    const spinning = a.r === 1 || a.r === 2 || b.r === 1 || b.r === 2;
+    const grounded = !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning);
+    if (!grounded) {
+      av.trail.left = null;
+      av.trail.right = null;
+    } else {
+      const fx = Math.sin(h),
+        fz = Math.cos(h),
+        half = 0.16,
+        step = 0.16;
+      const rx = x + fz * half,
+        rz = z - fx * half;
+      const lx = x - fz * half,
+        lz = z + fx * half;
+      const right = av.trail.right;
+      if (right) {
+        const d = Math.hypot(rx - right[0], rz - right[1]);
+        if (d >= step) {
+          if (d < 4) markRemote(right, [rx, rz]);
+          av.trail.right = [rx, rz];
+        }
+      } else av.trail.right = [rx, rz];
+      const left = av.trail.left;
+      if (left) {
+        const d = Math.hypot(lx - left[0], lz - left[1]);
+        if (d >= step) {
+          if (d < 4) markRemote(left, [lx, lz]);
+          av.trail.left = [lx, lz];
+        }
+      } else av.trail.left = [lx, lz];
+    }
     // pirueta de suelo remota: 1 = camel, 2 = sentada
     const spinKind = a.r === 1 || a.r === 2 ? a.r : b.r === 1 || b.r === 2 ? b.r : 0;
     const { legs, arms, knees, feet } = av.model;
@@ -480,13 +482,6 @@ export function updateRemoteSkaters(dt: number, time: number) {
         arms[i].rotation.set(-swing * s * 0.55, 0, s * (0.5 + Math.sin(time * 1.8 + i) * 0.04));
       }
     }
-
-    // las anillas se quedan sobre el hielo aunque el jugador salte
-    const ringY = -y + 0.03;
-    av.ring.position.y = ringY;
-    av.ring2.position.y = ringY - 0.005;
-    av.ring.material.opacity = 0.55 + 0.18 * Math.sin(time * 4 + av.phase * 0.2);
-    av.ring2.rotation.z = time * 0.25;
   }
 }
 

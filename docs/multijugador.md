@@ -35,6 +35,9 @@ Anfitrión (listen server)                 Invitados
 - **Extras**: ping/pong cada 1,1 s con latencia visible, reconexión automática con la plaza
   reservada 60 s, chat con burbujas sobre los avatares y expulsión de jugadores por el
   anfitrión.
+- **Estelas remotas**: cada cliente dibuja las huellas de los demás patinadores a partir de
+  los estados recibidos, con un anillo de cintas propio y sin generar mensajes de red
+  adicionales. Solo se marcan en el suelo, en marcha o girando, cada 0,16 m.
 
 ## 2. Uso
 

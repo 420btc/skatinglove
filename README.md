@@ -80,7 +80,7 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 El modo infinito puede jugarse acompañado. Desde **Menú → Multijugador** se crea una sala protegida por contraseña o se entra con el mismo nombre de sala y la misma contraseña:
 
 - **Salas privadas P2P**: nombre de sala + contraseña obligatoria (4–32 caracteres) y hasta 4 patinadores (anfitrión + 3). La sala vive en el navegador del anfitrión.
-- **Patinaje compartido**: cada jugador ve al resto con su avatar animado, nombre y anilla de color. Los demás llevan sudadera y gorro propios para distinguirse: el 2.º jugador en verde, el 3.º en morado y el 4.º en naranja, con su número en la espalda. Al entrar apareces junto al anfitrión para patinar en el mismo tramo del río.
+- **Patinaje compartido**: cada jugador ve al resto con su avatar animado, sus huellas en el hielo y su nombre. Los demás llevan sudadera y gorro propios para distinguirse: el 2.º jugador en verde, el 3.º en morado y el 4.º en naranja, con su número en la espalda. Al entrar apareces junto al anfitrión para patinar en el mismo tramo del río.
 - **Tiempo real**: posición, saltos, altura y grinds se sincronizan a ~30 Hz con reenvío inmediato en el host e interpolación suave (80 ms). La interfaz muestra latencia, jugadores en línea y estado de la conexión.
 - **Reconexión**: si se corta la red, el cliente reintenta solo y recupera su plaza durante 60 s; el anfitrión puede expulsar jugadores.
 - **Sin backend**: WebRTC directo con PeerJS 1.5.4 (CDN) solo como broker de señalización. Chat con burbujas sobre los avatares incluido.

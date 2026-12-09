@@ -248,6 +248,9 @@ gx.fillStyle = gr;
 gx.fillRect(0, 0, 32, 32);
 
 const MAX = 16000;
+// las huellas de otros jugadores usan su propio anillo, más pequeño, para no
+// tocar el fundido de entrada/salida del trazo propio
+const REMOTE_MAX = 12000;
 const RIB_VERT = `
   attribute vec4 aCol;
   attribute float aBorn;
@@ -285,13 +288,13 @@ const RIB_FRAG_MAP = `
     gl_FragColor = vec4(uColor * tex.rgb, tex.a * uOpacity * vCol.a * vFade);
   }
 `;
-function ribbon(half, color, opacity, map, order) {
-  const a = new T.BufferAttribute(new Float32Array(MAX * 18), 3),
-    uv = new Float32Array(MAX * 12),
-    col = new T.BufferAttribute(new Float32Array(MAX * 24).fill(1), 4),
-    born = new T.BufferAttribute(new Float32Array(MAX * 6).fill(-1e9), 1),
+function ribbon(half, color, opacity, map, order, capacity = MAX) {
+  const a = new T.BufferAttribute(new Float32Array(capacity * 18), 3),
+    uv = new Float32Array(capacity * 12),
+    col = new T.BufferAttribute(new Float32Array(capacity * 24).fill(1), 4),
+    born = new T.BufferAttribute(new Float32Array(capacity * 6).fill(-1e9), 1),
     q = new T.BufferGeometry();
-  for (let i = 0; i < MAX; i++) uv.set([0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0], i * 12);
+  for (let i = 0; i < capacity; i++) uv.set([0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0], i * 12);
   q.setAttribute('position', a);
   q.setAttribute('uv', new T.BufferAttribute(uv, 2));
   q.setAttribute('aCol', col);
@@ -320,6 +323,10 @@ function ribbon(half, color, opacity, map, order) {
 const halo = ribbon(0.17, 0x9fc4ff, 0.42, new T.CanvasTexture(gc), 2),
   line = ribbon(0.018, 0xfbf8ff, 0.95, null, 3);
 const RIBBONS = [halo, line];
+// estelas de los demás patinadores: halo más tenue y anillo propio
+const remoteHalo = ribbon(0.15, 0x9fc4ff, 0.3, new T.CanvasTexture(gc), 2, REMOTE_MAX),
+  remoteLine = ribbon(0.018, 0xfbf8ff, 0.82, null, 3, REMOTE_MAX);
+const REMOTE_RIBBONS = [remoteHalo, remoteLine];
 
 // desvanecido suave del alfa en las puntas del trazo de cada pisada
 const FADE = 24;
@@ -387,6 +394,9 @@ let ti = 0,
   fxNow = 0,
   bornLo = Infinity,
   bornHi = -Infinity;
+let rti = 0,
+  rBornLo = Infinity,
+  rBornHi = -Infinity;
 
 function mark(a, b) {
   const dx = b[0] - a[0],
@@ -462,6 +472,59 @@ function endStroke() {
   strokeLen = 0;
 }
 
+// ——— huellas de otro patinador: anillo propio, sin interferir con el trazo local ———
+function markRemote(a, b) {
+  const dx = b[0] - a[0],
+    dz = b[1] - a[1],
+    len = Math.hypot(dx, dz) || 1,
+    nx = -dz / len,
+    nz = dx / len;
+  const seg = rti;
+  for (const [r, y] of [
+    [remoteHalo, 0.01],
+    [remoteLine, 0.018],
+  ]) {
+    const X = nx * r.half,
+      Z = nz * r.half;
+    r.a.array.set(
+      [
+        a[0] + X,
+        y,
+        a[1] + Z,
+        a[0] - X,
+        y,
+        a[1] - Z,
+        b[0] + X,
+        y,
+        b[1] + Z,
+        b[0] + X,
+        y,
+        b[1] + Z,
+        a[0] - X,
+        y,
+        a[1] - Z,
+        b[0] - X,
+        y,
+        b[1] - Z,
+      ],
+      seg * 18,
+    );
+    alphaSeg(r, seg, 1, 1);
+    r.col.updateRange = { offset: seg * 24, count: 24 };
+    r.col.needsUpdate = true;
+    r.born.array.fill(fxNow, seg * 6, seg * 6 + 6);
+  }
+  if (seg < rBornLo) rBornLo = seg;
+  if (seg > rBornHi) rBornHi = seg;
+  rti = (rti + 1) % REMOTE_MAX;
+  // solo una parte de los copos del trazo propio, para no saturar el pool
+  if (R() < 0.35) {
+    const f = R(),
+      o = (R() - 0.5) * 0.3;
+    flakes.add(a[0] + dx * f + nx * o, a[1] + dz * f + nz * o);
+  }
+}
+
 // avanza el reloj de las estelas y sube solo los tramos recién marcados
 let shineWanted = false,
   shineStart = -1;
@@ -486,6 +549,7 @@ function updateMarks(t) {
     );
   }
   for (const r of RIBBONS) r.mat.uniforms.uTime.value = t;
+  for (const r of REMOTE_RIBBONS) r.mat.uniforms.uTime.value = t;
   if (bornLo <= bornHi) {
     const segs = bornHi - bornLo + 1;
     for (const r of RIBBONS) {
@@ -505,6 +569,24 @@ function updateMarks(t) {
   }
   bornLo = Infinity;
   bornHi = -Infinity;
+  if (rBornLo <= rBornHi) {
+    const segs = rBornHi - rBornLo + 1;
+    for (const r of REMOTE_RIBBONS) {
+      r.a.updateRange = { offset: rBornLo * 18, count: segs * 18 };
+      r.a.needsUpdate = true;
+      r.born.updateRange = { offset: rBornLo * 6, count: segs * 6 };
+      r.born.needsUpdate = true;
+    }
+  } else if (rBornHi >= 0) {
+    for (const r of REMOTE_RIBBONS) {
+      r.a.updateRange = { offset: 0, count: -1 };
+      r.a.needsUpdate = true;
+      r.born.updateRange = { offset: 0, count: -1 };
+      r.born.needsUpdate = true;
+    }
+  }
+  rBornLo = Infinity;
+  rBornHi = -Infinity;
 }
 
 export {
@@ -515,6 +597,7 @@ export {
   flakes,
   glints,
   mark,
+  markRemote,
   endStroke,
   ti,
   updateSpray,
