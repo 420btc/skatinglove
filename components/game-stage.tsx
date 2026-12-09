@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CircleStop, Construction, Pause, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
+import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
 
@@ -34,6 +35,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
 
   useEffect(() => {
     let alive = true
+    if (endless) startEndlessSoundtrack()
     import('./game/game').then((m) => {
       if (!alive) return
       gameRef.current = m

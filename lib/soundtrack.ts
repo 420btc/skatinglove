@@ -1,8 +1,19 @@
 // Banda sonora principal: arranca al pulsar "Empezar a…" en el menú principal,
 // suena al 75% y se apaga con fundido al entrar al restaurante o al terminar.
+// Mundo finito: Copos de Nieve → coposnieve2 → coposnieve3 → coposdenieve4 (bucle).
+// Mundo infinito: coposnieve2 → coposnieve3 → coposdenieve4 (bucle).
 // El menú del juego permite pausar, reanudar, reiniciar y ajustar el volumen.
 
-const SRC = '/Copos%20de%20Nieve.mp3';
+type TrackName = 'main' | 'second' | 'third' | 'fourth';
+
+const SRC: Record<TrackName, string> = {
+  main: '/Copos%20de%20Nieve.mp3',
+  second: '/coposnieve2.mp3',
+  third: '/coposnieve3.mp3',
+  fourth: '/coposdenieve4.mp3',
+};
+const FINITE_TRACKS: TrackName[] = ['main', 'second', 'third', 'fourth'];
+const ENDLESS_TRACKS: TrackName[] = ['second', 'third', 'fourth'];
 const DEFAULT_VOLUME = 0.75;
 const END_FADE = 8; // segundos de fundido largo antes del final del tema
 const STORAGE_KEY = 'rio:music';
@@ -12,6 +23,11 @@ let master = DEFAULT_VOLUME;
 let fadeStart = 0;
 let fadeFrom = 0;
 let fadeDur = 0;
+let gestureArmed = false;
+let playlist: TrackName[] = FINITE_TRACKS;
+let track: TrackName = 'main';
+let chainBlocked = false;
+let warmers: Partial<Record<TrackName, HTMLAudioElement>> = {};
 
 // el volumen elegido se recuerda solo en este dispositivo
 try {
@@ -22,6 +38,11 @@ try {
 
 function tick() {
   if (!audio) return;
+  // al acabar un tema entra el siguiente de la lista (el último queda en bucle)
+  if (!chainBlocked && audio.ended) {
+    advanceTrack();
+    return;
+  }
   // fundido manual (entrada al restaurante)
   if (fadeDur > 0) {
     const k = 1 - (performance.now() - fadeStart) / fadeDur;
@@ -43,23 +64,82 @@ function tick() {
   }
 }
 
-export function startSoundtrack() {
+// pasa al siguiente tema de la lista; si es el último, se queda sonando en bucle
+function advanceTrack() {
+  if (!audio) return;
+  const i = playlist.indexOf(track);
+  const next = playlist[i + 1];
+  if (!next) return;
+  track = next;
+  audio.src = SRC[next];
+  audio.loop = i + 1 === playlist.length - 1;
+  audio.volume = master;
+  audio.play().catch(() => {});
+  warmNext();
+}
+
+// deja descargándose el siguiente tema mientras suena el actual
+function warmNext() {
+  const i = playlist.indexOf(track);
+  const next = playlist[i + 1];
+  if (!next || warmers[next]) return;
+  const warm = new Audio(SRC[next]);
+  warm.preload = 'auto';
+  warm.load();
+  warmers[next] = warm;
+}
+
+// la lista arranca por su primer tema y encadena los demás al terminar
+function startPlaylist(list: TrackName[], withGestureFallback: boolean) {
+  chainBlocked = false;
+  playlist = list;
+  warmers = {};
+  const first = list[0];
   if (!audio) {
-    audio = new Audio(SRC);
-    audio.loop = false;
+    audio = new Audio(SRC[first]);
     audio.preload = 'auto';
     audio.volume = master;
     window.setInterval(tick, 100);
+  } else {
+    audio.src = SRC[first];
   }
+  track = first;
+  audio.loop = list.length === 1;
   fadeDur = 0;
-  if (audio.paused) {
-    audio.currentTime = 0;
+  audio.volume = master;
+  audio.play().catch(withGestureFallback ? armGesture : () => {});
+  warmNext();
+}
+
+export function startSoundtrack() {
+  startPlaylist(FINITE_TRACKS, false);
+}
+
+// mundo infinito: coposnieve2 primero y coposnieve3 después; sin gesto de
+// botón, si el autoplay se bloquea espera al primer toque
+export function startEndlessSoundtrack() {
+  startPlaylist(ENDLESS_TRACKS, true);
+}
+
+// si el navegador bloquea el autoplay, la música arranca con el primer toque
+function armGesture() {
+  if (!audio || gestureArmed) return;
+  gestureArmed = true;
+  const resume = () => {
+    window.removeEventListener('click', resume);
+    window.removeEventListener('keydown', resume);
+    gestureArmed = false;
+    if (!audio || !audio.paused) return;
     audio.volume = master;
-    audio.play().catch(() => {});
-  }
+    audio.play().catch(() => armGesture());
+  };
+  window.addEventListener('click', resume);
+  window.addEventListener('keydown', resume);
 }
 
 export function fadeOutSoundtrack(duration = 2.5) {
+  // al llegar al restaurante no debe entrar la segunda canción
+  chainBlocked = true;
   if (!audio || audio.paused) return;
   fadeFrom = audio.volume;
   fadeStart = performance.now();
