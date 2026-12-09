@@ -224,6 +224,10 @@ function setupAlejandra(g: any) {
     wasFallen: false,
     lock: '',
     lockT: 0,
+    // pies: se giran hacia dentro cada frame para que las cuchillas queden
+    // paralelas, como la huella recta que deja el juego
+    footL: root.getObjectByName('foot.L') || null,
+    footR: root.getObjectByName('foot.R') || null,
   };
   body.add(root);
   apply();
@@ -311,6 +315,34 @@ const POSE_CLIP: Record<string, string> = {
   KeyR: 'pose_star',
   KeyF: 'pose_biellmann',
 };
+
+// corrige la apertura de los pies del modelo (venía con las puntas hacia fuera)
+// girándolas hacia dentro sobre la vertical, para que las cuchillas queden
+// paralelas como la huella que dibuja el juego
+const FOOT_IN = 0.2; // ~11° hacia dentro por pie
+const _footUp = new T.Vector3(),
+  _footPQ = new T.Quaternion(),
+  _footAQ = new T.Quaternion(),
+  _footWorldUp = new T.Vector3(),
+  _footRot = new T.Quaternion();
+function alignRigFeet(r: any) {
+  if (!r.footL && !r.footR) return;
+  r.root.updateWorldMatrix(true, true);
+  const anchor = r.root.parent;
+  if (anchor) _footWorldUp.set(0, 1, 0).applyQuaternion(anchor.getWorldQuaternion(_footAQ));
+  else _footWorldUp.set(0, 1, 0);
+  const feet = [
+    [r.footL, -1],
+    [r.footR, 1],
+  ];
+  for (const [bone, sign] of feet) {
+    if (!bone || !bone.parent) continue;
+    bone.parent.getWorldQuaternion(_footPQ).invert();
+    _footUp.copy(_footWorldUp).applyQuaternion(_footPQ).normalize();
+    _footRot.setFromAxisAngle(_footUp, (sign as number) * FOOT_IN);
+    bone.quaternion.premultiply(_footRot);
+  }
+}
 
 function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {
   const r = alejandra;
@@ -419,6 +451,7 @@ function updateRig(o: SkateCtx) {
 
   playRigClip(clip, fade, once, ts);
   r.mixer.update(dt);
+  alignRigFeet(r);
 }
 
 // postura de patinaje: deslizamiento, impulso alterno de ambas piernas,
