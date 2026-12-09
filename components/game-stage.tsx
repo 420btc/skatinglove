@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, CircleStop, Pause, Sparkles, Users, X } from 'lucide-react'
+import { ArrowUp, CircleStop, Construction, Pause, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import MultiplayerPanel from '@/components/multiplayer-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
@@ -27,6 +27,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const [saveStatus, setSaveStatus] = useState('')
   const touchUI = useTouchUI()
   const [tricksOpen, setTricksOpen] = useState(false)
+  const [parkOpen, setParkOpen] = useState(false)
   const [mobileHint, setMobileHint] = useState(false)
   const [mpOpen, setMpOpen] = useState(false)
   const mpState = useMultiplayer()
@@ -55,7 +56,10 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       const next = typeof open === 'boolean' ? open : !menuOpenRef.current
       menuOpenRef.current = next
       setMenuOpen(next)
-      if (next) setTricksOpen(false)
+      if (next) {
+        setTricksOpen(false)
+        setParkOpen(false)
+      }
       gameRef.current?.setEndlessPaused(next)
       if (next) {
         setMeters(gameRef.current?.getEndlessMeters() ?? 0)
@@ -70,6 +74,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     if (!endless) return
     toggleMenu(false)
     setTricksOpen(false)
+    setParkOpen(false)
     document.getElementById('charList')?.classList.remove('open')
     document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
     setMpOpen(true)
@@ -155,6 +160,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   function runMobileAction(action: string) {
     gameRef.current?.triggerMobileAction(action)
     setTricksOpen(false)
+    setParkOpen(false)
   }
 
   return (
@@ -231,10 +237,20 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         <div className="trick-row">Mortal</div>
         <div className="trick-row">Camel</div>
         <div className="trick-row">Sentada</div>
-        <div className="trick-row">Barra de grind</div>
-        <div className="trick-row">Quarter</div>
         <div className="trick-hint">Mueve el ratón · Clic izq.</div>
       </div>
+      {endless && (
+        <div id="park-menu" aria-hidden="true">
+          <div className="trick-row on">Barra de grind</div>
+          <div className="trick-row">Quarter</div>
+          <div className="trick-hint">Mueve el ratón · Clic izq.</div>
+        </div>
+      )}
+      {endless && (
+        <div id="park-tut" aria-hidden="true">
+          Clic central · Skatepark
+        </div>
+      )}
       <div id="chars">
         <button id="charBtn" type="button" aria-expanded="false">
           Menu
@@ -473,12 +489,29 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               <button
                 type="button"
                 className="ma-btn"
-                onClick={() => setTricksOpen(true)}
+                onClick={() => {
+                  setParkOpen(false)
+                  setTricksOpen(true)
+                }}
                 aria-label="Abrir trucos"
               >
                 <Sparkles aria-hidden="true" />
                 <span>Trucos</span>
               </button>
+              {endless && (
+                <button
+                  type="button"
+                  className="ma-btn"
+                  onClick={() => {
+                    setTricksOpen(false)
+                    setParkOpen(true)
+                  }}
+                  aria-label="Abrir skatepark"
+                >
+                  <Construction aria-hidden="true" />
+                  <span>Park</span>
+                </button>
+              )}
               {endless && (
                 <button
                   type="button"
@@ -522,7 +555,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               </button>
             </div>
           </div>
-          {mobileHint && !tricksOpen && (
+          {mobileHint && !tricksOpen && !parkOpen && (
             <div className="mobile-hint" role="status">
               Arrastra el dedo para patinar
             </div>
@@ -549,18 +582,34 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                       {item.label}
                     </button>
                   ))}
-                  {endless && (
-                    <>
-                      <button type="button" onClick={() => runMobileAction('spawn:rail')}>
-                        Barra de grind
-                      </button>
-                      <button type="button" onClick={() => runMobileAction('spawn:quarter')}>
-                        Quarter
-                      </button>
-                    </>
-                  )}
                 </div>
                 <button type="button" className="mts-close" onClick={() => setTricksOpen(false)}>
+                  <X aria-hidden="true" /> Cerrar
+                </button>
+              </div>
+            </div>
+          )}
+          {endless && parkOpen && (
+            <div
+              id="mobile-park"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Skatepark"
+              onClick={() => setParkOpen(false)}
+            >
+              <div className="mts-panel" onClick={(event) => event.stopPropagation()}>
+                <p className="mts-eyebrow">Mundo infinito</p>
+                <h2 className="mts-title">Skatepark</h2>
+                <p className="mts-sub">Coloca una pieza delante de ti.</p>
+                <div className="mts-grid">
+                  <button type="button" onClick={() => runMobileAction('spawn:rail')}>
+                    Barra de grind
+                  </button>
+                  <button type="button" onClick={() => runMobileAction('spawn:quarter')}>
+                    Quarter
+                  </button>
+                </div>
+                <button type="button" className="mts-close" onClick={() => setParkOpen(false)}>
                   <X aria-hidden="true" /> Cerrar
                 </button>
               </div>

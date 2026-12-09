@@ -153,33 +153,30 @@ const TRICKS = [
   { key: 'ArrowUp', label: 'Mortal' },
   { key: 'KeyC', label: 'Camel' },
   { key: 'KeyX', label: 'Sentada' },
-  { spawn: 'rail', label: 'Barra de grind', endless: true },
-  { spawn: 'quarter', label: 'Quarter', endless: true },
 ];
-// cuántas filas del menú se pueden elegir según el modo
-const menuMax = () => (endlessMode ? TRICKS.length - 1 : TRICKS.length - 3);
+// piezas del skatepark: rueda propia del mundo infinito, separada de los trucos
+const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
+  { spawn: 'rail', label: 'Barra de grind' },
+  { spawn: 'quarter', label: 'Quarter' },
+];
 let menuOpen = false,
   menuIndex = 0,
-  wheelSize = 0,
+  parkOpen = false,
+  parkIndex = 0,
   wheelCenterX = 0,
   wheelCenterY = 0,
   menuFollowStamp = 0;
 const menuPoint = new T.Vector3();
 
-function trickRowEls() {
-  return document.querySelectorAll<HTMLElement>('#trick-menu .trick-row');
+function wheelRows(menuId: string) {
+  return document.querySelectorAll<HTMLElement>(`#${menuId} .trick-row`);
 }
-function markTrickRows() {
-  trickRowEls().forEach((r, i) => {
-    const t = TRICKS[i],
-      show = !t?.endless || endlessMode;
-    r.style.display = show ? '' : 'none';
-    r.classList.toggle('on', show && i === menuIndex);
-  });
+function markWheelRows(menuId: string, active: number) {
+  wheelRows(menuId).forEach((r, i) => r.classList.toggle('on', i === active));
 }
 // reparte las filas visibles en un círculo alrededor de la patinadora
-function layoutTrickWheel() {
-  const rows = [...trickRowEls()].filter((r) => r.style.display !== 'none');
+function layoutWheel(menuId: string) {
+  const rows = [...wheelRows(menuId)].filter((r) => r.style.display !== 'none');
   const n = rows.length || 1;
   rows.forEach((row, i) => {
     const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
@@ -190,43 +187,73 @@ function layoutTrickWheel() {
 function setTrickMenu(open: boolean) {
   if (stopped || arriving) open = false;
   const menu = document.getElementById('trick-menu');
-  if (!menu) return;
+  if (!menu) {
+    menuOpen = false;
+    return;
+  }
+  if (open) setParkMenu(false);
   menuOpen = open;
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
   if (open) {
-    menuIndex = Math.min(menuIndex, menuMax());
-    markTrickRows();
-    layoutTrickWheel();
-    updateTrickMenuPosition();
+    menuIndex = Math.min(menuIndex, TRICKS.length - 1);
+    markWheelRows('trick-menu', menuIndex);
+    layoutWheel('trick-menu');
+    positionWheel('trick-menu');
     menuFollowStamp = performance.now();
   }
 }
-function updateTrickMenuSelection(clientX: number, clientY: number) {
-  if (!menuOpen) return;
+function setParkMenu(open: boolean) {
+  if (!endlessMode || stopped || arriving) open = false;
+  const menu = document.getElementById('park-menu');
+  if (!menu) {
+    parkOpen = false;
+    return;
+  }
+  if (open) setTrickMenu(false);
+  parkOpen = open;
+  menu.classList.toggle('open', open);
+  menu.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    markWheelRows('park-menu', parkIndex);
+    layoutWheel('park-menu');
+    positionWheel('park-menu');
+    menuFollowStamp = performance.now();
+  }
+}
+// devuelve la fila apuntada con el ratón (-1 en la zona muerta central)
+function wheelSlot(clientX: number, clientY: number, n: number) {
   const dx = clientX - wheelCenterX,
     dy = clientY - wheelCenterY;
   // zona muerta en el centro: la patinadora se ve a través del hueco
-  if (Math.hypot(dx, dy) < 34) return;
-  const n = menuMax() + 1;
-  let slot = Math.round(((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI * 2)) * n);
-  slot = ((slot % n) + n) % n;
-  if (slot !== menuIndex) {
-    menuIndex = slot;
-    markTrickRows();
-  }
+  if (Math.hypot(dx, dy) < 34) return -1;
+  const slot = Math.round(((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI * 2)) * n);
+  return ((slot % n) + n) % n;
 }
-function updateTrickMenuPosition() {
+function updateTrickMenuSelection(clientX: number, clientY: number) {
   if (!menuOpen) return;
-  const menu = document.getElementById('trick-menu');
+  const slot = wheelSlot(clientX, clientY, TRICKS.length);
+  if (slot < 0 || slot === menuIndex) return;
+  menuIndex = slot;
+  markWheelRows('trick-menu', menuIndex);
+}
+function updateParkMenuSelection(clientX: number, clientY: number) {
+  if (!parkOpen) return;
+  const slot = wheelSlot(clientX, clientY, PARK_ITEMS.length);
+  if (slot < 0 || slot === parkIndex) return;
+  parkIndex = slot;
+  markWheelRows('park-menu', parkIndex);
+}
+function positionWheel(menuId: string) {
+  const menu = document.getElementById(menuId);
   if (!menu) return;
   const size = Math.round(
     Math.min(420, Math.max(270, Math.min(innerWidth, innerHeight) * 0.62)),
   );
-  if (size !== wheelSize) {
-    wheelSize = size;
-    menu.style.width = `${size}px`;
-    menu.style.height = `${size}px`;
+  const px = `${size}px`;
+  if (menu.style.width !== px) {
+    menu.style.width = px;
+    menu.style.height = px;
   }
   cam.updateMatrixWorld();
   menuPoint.set(x, 1.2 + Math.min(1.2, y), z).project(cam);
@@ -242,9 +269,13 @@ function updateTrickMenuPosition() {
 }
 function performTrickFromMenu() {
   const t = TRICKS[menuIndex];
-  if (t?.spawn) spawnParkAhead(t.spawn);
-  else if (t?.key) trick(t.key);
+  if (t?.key) trick(t.key);
   setTrickMenu(false);
+}
+function performParkFromMenu() {
+  const item = PARK_ITEMS[parkIndex];
+  if (item) spawnParkAhead(item.spawn);
+  setParkMenu(false);
 }
 // coloca una pieza del skatepark delante de la patinadora
 function spawnParkAhead(kind: 'rail' | 'quarter') {
@@ -309,6 +340,12 @@ let air = null,
   kneeBend = [0.12, 0.12];
 // espiral: truco de suelo sobre una sola pierna (-1 = inactivo)
 let spiral = -1;
+// repetir la espiral suma segundos a la duración en curso, sin reiniciar la pose
+const SPIRAL_DUR = 4.5,
+  SPIRAL_FADE = 0.4,
+  SPIRAL_EXTRA = 3;
+let spiralDur = SPIRAL_DUR,
+  spiralW = 0;
 // piruetas de suelo: camel (pierna libre atrás) y sentada (posición baja)
 // las velocidades se calculan para que la pirueta termine en vueltas completas
 // (5 giros) y la dirección de avance no cambie al salir del truco
@@ -428,6 +465,7 @@ function spawnBesideHost(spawn) {
   feet = [null, null];
   ptr = null;
   setTrickMenu(false);
+  setParkMenu(false);
   placeEndlessCamera();
   syncEndlessBiome();
   primeEndlessChunks();
@@ -586,8 +624,15 @@ function trick(k) {
   // espiral arabesque: solo en el suelo, deslizando sobre una pierna
   if (k === 'KeyG') {
     if (y === 0 && !fallen && !grind && !ramp) {
-      endGroundSpin(true);
-      spiral = 0;
+      if (spiral >= 0) {
+        // ya en espiral: se añaden segundos sin cortar ni reiniciar la animación
+        spiralDur += SPIRAL_EXTRA;
+      } else {
+        endGroundSpin(true);
+        spiral = 0;
+        spiralDur = SPIRAL_DUR;
+        spiralW = 0;
+      }
     }
     return;
   }
@@ -760,6 +805,7 @@ addEventListener('blur', () => {
   ptr = null;
   gestureEnd();
   if (menuOpen) setTrickMenu(false);
+  if (parkOpen) setParkMenu(false);
 });
 const cv = ren.domElement,
   setP = (e) =>
@@ -786,6 +832,10 @@ cv.onpointerdown = (e) => {
     if (e.button === 0) performTrickFromMenu();
     return;
   }
+  if (parkOpen) {
+    if (e.button === 0) performParkFromMenu();
+    return;
+  }
   if (e.button !== 0) return;
   // clic izquierdo sobre el botón VER de un cartel → cinemática de la foto
   if (!arriving && !introActive && !photoCine) {
@@ -810,16 +860,26 @@ cv.onpointerdown = (e) => {
   sound();
 };
 cv.addEventListener('mousedown', (e) => {
-  if (e.button !== 2) return;
+  if (e.button !== 2 && e.button !== 1) return;
   e.preventDefault();
   if (stopped || arriving || introActive || photoCine) return;
   sound();
+  // botón central: rueda rápida del skatepark (solo mundo infinito)
+  if (e.button === 1) {
+    if (parkOpen) setParkMenu(false);
+    else setParkMenu(true);
+    return;
+  }
   if (menuOpen) setTrickMenu(false);
   else setTrickMenu(true);
 });
 cv.onpointermove = (e) => {
   if (menuOpen) {
     updateTrickMenuSelection(e.clientX, e.clientY);
+    return;
+  }
+  if (parkOpen) {
+    updateParkMenuSelection(e.clientX, e.clientY);
     return;
   }
   // sobre el raíl, mover el ratón cambia el tipo de grind
@@ -844,6 +904,7 @@ cv.onpointerup = (e) => {
 };
 cv.onpointercancel = () => {
   if (menuOpen) setTrickMenu(false);
+  if (parkOpen) setParkMenu(false);
   ptr = null;
   gestureEnd();
 };
@@ -1203,33 +1264,34 @@ function tick() {
     // ——— espiral arabesque: equilibrio sobre una pierna, la otra estirada atrás
     if (spiral >= 0) {
       spiral += dt;
-      const DUR = 4.5,
-        FADE = 0.4;
-      if (spiral >= DUR) spiral = -1;
-      else {
-        const w = Math.min(1, Math.min(spiral / FADE, (DUR - spiral) / FADE)),
-          e = w * w * (3 - 2 * w);
-        if (e > 0.001 && y === 0 && !fallen && !grind && !ramp) {
-          const [l0, l1] = legs,
-            [a0, a1] = arms;
-          // apoyo: pierna izquierda casi recta bajo el cuerpo
-          l0.rotation.x += (0.04 - l0.rotation.x) * e;
-          l0.rotation.y += (0 - l0.rotation.y) * e;
-          l0.rotation.z += (0.04 - l0.rotation.z) * e;
-          // libre: pierna derecha estirada hacia atrás por encima de la cadera
-          l1.rotation.x += (1.55 - l1.rotation.x) * e;
-          l1.rotation.y += (0.08 - l1.rotation.y) * e;
-          l1.rotation.z += (0.06 - l1.rotation.z) * e;
-          // brazos abiertos y tronco adelantado para el equilibrio
-          a0.rotation.x += (0.18 - a0.rotation.x) * e;
-          a0.rotation.z += (-1.35 - a0.rotation.z) * e;
-          a1.rotation.x += (-0.05 - a1.rotation.x) * e;
-          a1.rotation.z += (1.45 - a1.rotation.z) * e;
-          body.rotation.x += (0.32 - body.rotation.x) * e;
-          kT[0] = kT[0] * (1 - e) + 0.14 * e;
-          kT[1] = kT[1] * (1 - e) + 0.1 * e;
-        }
-      }
+      if (spiral >= spiralDur) spiral = -1;
+    }
+    // el peso se suaviza: al sumar segundos la pose continúa sin ningún corte
+    const spiralTarget =
+      spiral >= 0
+        ? Math.min(1, Math.min(spiral / SPIRAL_FADE, (spiralDur - spiral) / SPIRAL_FADE))
+        : 0;
+    spiralW += (spiralTarget - spiralW) * Math.min(1, dt * 16);
+    const spiralE = spiralW * spiralW * (3 - 2 * spiralW);
+    if (spiralE > 0.001 && y === 0 && !fallen && !grind && !ramp) {
+      const [l0, l1] = legs,
+        [a0, a1] = arms;
+      // apoyo: pierna izquierda casi recta bajo el cuerpo
+      l0.rotation.x += (0.04 - l0.rotation.x) * spiralE;
+      l0.rotation.y += (0 - l0.rotation.y) * spiralE;
+      l0.rotation.z += (0.04 - l0.rotation.z) * spiralE;
+      // libre: pierna derecha estirada hacia atrás por encima de la cadera
+      l1.rotation.x += (1.55 - l1.rotation.x) * spiralE;
+      l1.rotation.y += (0.08 - l1.rotation.y) * spiralE;
+      l1.rotation.z += (0.06 - l1.rotation.z) * spiralE;
+      // brazos abiertos y tronco adelantado para el equilibrio
+      a0.rotation.x += (0.18 - a0.rotation.x) * spiralE;
+      a0.rotation.z += (-1.35 - a0.rotation.z) * spiralE;
+      a1.rotation.x += (-0.05 - a1.rotation.x) * spiralE;
+      a1.rotation.z += (1.45 - a1.rotation.z) * spiralE;
+      body.rotation.x += (0.32 - body.rotation.x) * spiralE;
+      kT[0] = kT[0] * (1 - spiralE) + 0.14 * spiralE;
+      kT[1] = kT[1] * (1 - spiralE) + 0.1 * spiralE;
     }
     // ——— piruetas de suelo: camel y sentada ———
     if (groundSpin) {
@@ -1632,10 +1694,10 @@ function tick() {
   }
   if (!endlessMode) sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
-  // la rueda de trucos sigue a la patinadora sin bloquear la vista
-  if (menuOpen && performance.now() - menuFollowStamp > 45) {
+  // la rueda abierta (trucos o skatepark) sigue a la patinadora sin bloquear la vista
+  if ((menuOpen || parkOpen) && performance.now() - menuFollowStamp > 45) {
     menuFollowStamp = performance.now();
-    updateTrickMenuPosition();
+    positionWheel(menuOpen ? 'trick-menu' : 'park-menu');
   }
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto
@@ -1789,6 +1851,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
       teleportToRestaurant();
     };
   setTrickMenu(false);
+  setParkMenu(false);
   clock.getDelta();
   if (endlessMode) {
     // sin portada ni cinemática: el río continúa directamente
@@ -1868,7 +1931,7 @@ export function restartEndlessRun() {
 
 // ——— acciones de los controles táctiles (salto, trucos y piezas) ———
 export function triggerMobileAction(action) {
-  if (stopped || arriving || introActive || photoCine || menuOpen) return;
+  if (stopped || arriving || introActive || photoCine || menuOpen || parkOpen) return;
   if (action === 'jump') {
     if (grind) grindJump();
     else jump();
@@ -1909,6 +1972,7 @@ export function stopGame() {
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);
+  setParkMenu(false);
   // salir de la sala multijugador y retirar los avatares remotos
   mp.leave();
   clearRemoteSkaters();

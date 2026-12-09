@@ -295,7 +295,8 @@
     opacity: 0;
   }
 }
-.game-root #trick-menu {
+.game-root #trick-menu,
+.game-root #park-menu {
   position: fixed;
   left: 0;
   top: 0;
@@ -307,18 +308,25 @@
   transform: scale(0.92);
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
-.game-root #trick-menu.open {
+.game-root #trick-menu.open,
+.game-root #park-menu.open {
   opacity: 1;
   transform: scale(1);
 }
 /* aro decorativo: el centro queda libre para ver a la patinadora */
-.game-root #trick-menu::before {
+.game-root #trick-menu::before,
+.game-root #park-menu::before {
   content: '';
   position: absolute;
   inset: 6%;
   border-radius: 50%;
   border: 1px dashed rgba(159, 227, 255, 0.18);
   box-shadow: inset 0 0 70px rgba(10, 6, 30, 0.18);
+}
+/* la rueda del skatepark lleva un aro rosado para distinguirla de los trucos */
+.game-root #park-menu::before {
+  border-color: rgba(255, 196, 236, 0.3);
+  box-shadow: inset 0 0 70px rgba(60, 10, 40, 0.16);
 }
 .game-root .trick-row {
   position: absolute;
@@ -372,7 +380,8 @@
   box-shadow: 0 0 8px #9fe3ff;
   vertical-align: middle;
 }
-.game-root #trick-menu .trick-hint {
+.game-root #trick-menu .trick-hint,
+.game-root #park-menu .trick-hint {
   position: absolute;
   left: 50%;
   bottom: -24px;
@@ -388,6 +397,39 @@
   white-space: nowrap;
   text-align: center;
   opacity: 0.65;
+}
+/* pista breve del mundo infinito: el skatepark vive en el botón central */
+.game-root #park-tut {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(22, 16, 48, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font: 600 9px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c3b2df;
+  pointer-events: none;
+  animation: park-tut-life 12s ease forwards;
+}
+@keyframes park-tut-life {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  78% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 /* ——— botones ——— */
@@ -1397,7 +1439,9 @@
 }
 /* el tutorial del clic derecho y el antiguo menú contextual no aplican en táctil */
 .game-root.game-mobile #tut-mouse,
-.game-root.game-mobile #trick-menu {
+.game-root.game-mobile #trick-menu,
+.game-root.game-mobile #park-menu,
+.game-root.game-mobile #park-tut {
   display: none;
 }
 
@@ -1669,8 +1713,9 @@
   }
 }
 
-/* ——— hoja de trucos táctil ——— */
-#mobile-tricks {
+/* ——— hojas táctiles de trucos y skatepark ——— */
+#mobile-tricks,
+#mobile-park {
   position: fixed;
   inset: 0;
   z-index: 45;
@@ -1684,7 +1729,8 @@
   -webkit-backdrop-filter: blur(10px);
   font-family: 'Segoe UI', system-ui, sans-serif;
 }
-#mobile-tricks .mts-panel {
+#mobile-tricks .mts-panel,
+#mobile-park .mts-panel {
   width: 100%;
   max-width: 480px;
   padding: 20px 16px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -1694,24 +1740,28 @@
   box-shadow: 0 28px 80px rgba(4, 2, 14, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   animation: sheet-up 0.26s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
-#mobile-tricks .mts-eyebrow {
+#mobile-tricks .mts-eyebrow,
+#mobile-park .mts-eyebrow {
   margin: 0;
   font: 600 10px 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.28em;
   text-transform: uppercase;
   color: #c9b6e8;
 }
-#mobile-tricks .mts-title {
+#mobile-tricks .mts-title,
+#mobile-park .mts-title {
   margin: 6px 0 0;
   font: italic 600 28px/1.1 'Cormorant Garamond', Georgia, serif;
   color: #fdf5ff;
 }
-#mobile-tricks .mts-sub {
+#mobile-tricks .mts-sub,
+#mobile-park .mts-sub {
   margin: 6px 0 14px;
   font: 400 13px/1.4 'Segoe UI', system-ui, sans-serif;
   color: #cbbfe4;
 }
-#mobile-tricks .mts-grid {
+#mobile-tricks .mts-grid,
+#mobile-park .mts-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
@@ -1719,10 +1769,12 @@
   overflow-y: auto;
   scrollbar-width: none;
 }
-#mobile-tricks .mts-grid::-webkit-scrollbar {
+#mobile-tricks .mts-grid::-webkit-scrollbar,
+#mobile-park .mts-grid::-webkit-scrollbar {
   display: none;
 }
-#mobile-tricks .mts-grid button {
+#mobile-tricks .mts-grid button,
+#mobile-park .mts-grid button {
   min-height: 54px;
   padding: 10px 12px;
   border-radius: 16px;
@@ -1734,11 +1786,13 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-#mobile-tricks .mts-grid button:active {
+#mobile-tricks .mts-grid button:active,
+#mobile-park .mts-grid button:active {
   background: rgba(159, 227, 255, 0.24);
   transform: scale(0.98);
 }
-#mobile-tricks .mts-close {
+#mobile-tricks .mts-close,
+#mobile-park .mts-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1752,7 +1806,8 @@
   color: #e9e0ff;
   font: 600 14px 'Segoe UI', system-ui, sans-serif;
 }
-#mobile-tricks .mts-close svg {
+#mobile-tricks .mts-close svg,
+#mobile-park .mts-close svg {
   width: 17px;
   height: 17px;
 }
