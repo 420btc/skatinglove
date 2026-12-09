@@ -164,7 +164,16 @@ function rngFor(seed) {
   };
 }
 
-export function buildEndlessPark(parent, z0, chunk) {
+// ——— distancia de un punto a un segmento (para no pisar islotes) ———
+function segDist(px, pz, ax, az, bx, bz) {
+  const ex = bx - ax,
+    ez = bz - az,
+    len2 = ex * ex + ez * ez || 1,
+    t = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / len2));
+  return Math.hypot(px - (ax + ex * t), pz - (az + ez * t));
+}
+
+export function buildEndlessPark(parent, z0, chunk, blockers = []) {
   const rand = rngFor(Math.abs(z0) * 811 + 23);
   // la dirección de avance del jugador es hacia -z
   const railDir = (z) => {
@@ -176,10 +185,14 @@ export function buildEndlessPark(parent, z0, chunk) {
       len = Math.hypot(dx, 2);
     return Math.atan2(2 / len, -dx / len);
   };
+  const near = Array.isArray(blockers) ? blockers : [];
+  // ningún tramo de pieza puede pasar cerca de un islote
+  const clearSeg = (ax, az, bx, bz, pad) =>
+    near.every((b) => segDist(b.x, b.z, ax, az, bx, bz) > b.r + pad);
   const placed = [];
-  const freeZ = (minGap = 9) => {
+  const freeZ = (minGap = 9, lo = 10, hi = 30) => {
     for (let k = 0; k < 6; k++) {
-      const z = z0 + 8 + rand() * 26;
+      const z = z0 + lo + rand() * (hi - lo);
       if (placed.every((p) => Math.abs(p - z) >= minGap)) {
         placed.push(z);
         return z;
@@ -192,25 +205,49 @@ export function buildEndlessPark(parent, z0, chunk) {
   if (Math.abs(z0 + 1120) < 1) return;
   // al principio solo una barra, centrada y lejos del punto de salida
   if (Math.abs(z0 + 1160) < 1) {
-    createRail(parent, cx(-1140), -1140, railDir(-1140), 12, chunk);
+    for (const z of [-1140, -1148, -1132]) {
+      const ry = railDir(z),
+        dx = Math.sin(ry),
+        dz = Math.cos(ry);
+      if (clearSeg(cx(z) - dx * 6, z - dz * 6, cx(z) + dx * 6, z + dz * 6, 0.9)) {
+        createRail(parent, cx(z), z, ry, 12, chunk);
+        break;
+      }
+    }
     return;
   }
 
   // el resto de piezas van siempre pegadas a los lados del río
   if (rand() < 0.62) {
-    const z = freeZ(9);
-    if (z != null) {
+    for (let tries = 0; tries < 4; tries++) {
+      const z = freeZ(9, 10, 30);
+      if (z == null) break;
       const side = rand() < 0.5 ? -1 : 1,
-        off = side * hw(z) * (0.5 + rand() * 0.18);
-      createRail(parent, cx(z) + off, z, railDir(z) + (rand() - 0.5) * 0.35, 9 + rand() * 6, chunk);
+        off = side * hw(z) * (0.5 + rand() * 0.18),
+        px = cx(z) + off,
+        ry = railDir(z) + (rand() - 0.5) * 0.35,
+        len = 9 + rand() * 6,
+        dx = Math.sin(ry),
+        dz = Math.cos(ry);
+      if (!clearSeg(px - dx * len * 0.5, z - dz * len * 0.5, px + dx * len * 0.5, z + dz * len * 0.5, 0.9))
+        continue;
+      createRail(parent, px, z, ry, len, chunk);
+      break;
     }
   }
   if (rand() < 0.5) {
-    const z = freeZ(11);
-    if (z != null) {
+    for (let tries = 0; tries < 4; tries++) {
+      const z = freeZ(11, 6, 33);
+      if (z == null) break;
       const side = rand() < 0.5 ? -1 : 1,
-        off = side * hw(z) * (0.48 + rand() * 0.18);
-      createQuarter(parent, cx(z) + off, z, rampDir(z) + (rand() - 0.5) * 0.3, chunk);
+        off = side * hw(z) * (0.48 + rand() * 0.18),
+        px = cx(z) + off,
+        ry = rampDir(z) + (rand() - 0.5) * 0.3,
+        fx = Math.cos(ry),
+        fz = -Math.sin(ry);
+      if (!clearSeg(px, z, px + fx * 2.6, z + fz * 2.6, 2)) continue;
+      createQuarter(parent, px, z, ry, chunk);
+      break;
     }
   }
 }

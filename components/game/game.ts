@@ -97,6 +97,9 @@ const endlessFogColor = new T.Color(0x7d93b8),
   endlessFogTarget = new T.Color(),
   endlessSunColor = new T.Color(0xffe9cf),
   endlessSunTarget = new T.Color();
+// dirección inicial del sol idéntica al modo normal (x-26, 23, z-4) y radio del giro
+const SUN_R = 26.3,
+  SUN_AZ0 = Math.atan2(-4, -26);
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
   fpsStamp = performance.now();
@@ -206,14 +209,39 @@ function performTrickFromMenu() {
 function spawnParkAhead(kind: 'rail' | 'quarter') {
   if (!endlessMode) return;
   const fx = Math.sin(h),
-    fz = Math.cos(h),
-    px = x + fx * 10,
-    pz = z + fz * 10;
-  const lim = Math.max(0, hw(pz) - 1.5),
-    sx = cx(pz) + Math.max(-lim, Math.min(lim, px - cx(pz)));
-  if (kind === 'rail') createRail(scene, sx, pz, h, 12);
-  else createQuarter(scene, sx, pz, Math.atan2(-fz, fx));
-  say(kind === 'rail' ? 'Barra de grind colocada' : 'Quarter colocado', 1.8);
+    fz = Math.cos(h);
+  // ningún tramo de la pieza puede caer sobre un islote
+  const blocked = (ax, az, bx, bz, pad) => {
+    for (const a of islands) {
+      const ex = bx - ax,
+        ez = bz - az,
+        l2 = ex * ex + ez * ez || 1,
+        u = Math.max(0, Math.min(1, ((a.x - ax) * ex + (a.z - az) * ez) / l2));
+      if (Math.hypot(a.x - (ax + ex * u), a.z - (az + ez * u)) < a.r + pad) return true;
+    }
+    return false;
+  };
+  for (const ahead of [10, 16, 22]) {
+    const px = x + fx * ahead,
+      pz = z + fz * ahead;
+    const lim = Math.max(0, hw(pz) - 1.5),
+      sx = cx(pz) + Math.max(-lim, Math.min(lim, px - cx(pz)));
+    if (kind === 'rail') {
+      const len = 12;
+      if (blocked(sx - fx * len * 0.5, pz - fz * len * 0.5, sx + fx * len * 0.5, pz + fz * len * 0.5, 0.9))
+        continue;
+      createRail(scene, sx, pz, h, len);
+    } else {
+      const ry = Math.atan2(-fz, fx),
+        qx = Math.cos(ry),
+        qz = -Math.sin(ry);
+      if (blocked(sx, pz, sx + qx * 2.6, pz + qz * 2.6, 2)) continue;
+      createQuarter(scene, sx, pz, ry);
+    }
+    say(kind === 'rail' ? 'Barra de grind colocada' : 'Quarter colocado', 1.8);
+    return;
+  }
+  say('No hay hueco despejado, prueba más adelante', 2);
 }
 
 function sound() {
@@ -374,14 +402,14 @@ function updateEndless(dt, t) {
   endlessFogColor.lerp(endlessFogTarget.setHex(b.fogColor), k);
   setDynamicFog(endlessFogNear, endlessFogFar, endlessFogColor);
 
-  // el sol se mueve muy despacio y la exposición HDR respira con el día
-  const a = t * 0.006;
-  const day = 0.5 + 0.5 * Math.sin(a);
-  sun.position.set(x + Math.cos(a) * 38, 30 + Math.sin(a) * 18, z + Math.sin(a) * 38);
-  sun.intensity = 0.35 + day;
+  // luz de partida como en el recorrido normal (sin quemar la nieve) y el sol
+  // girando muy despacio: la dirección de la luz recorre el cielo este → oeste
+  const az = SUN_AZ0 + t * 0.0087;
+  sun.position.set(x + Math.cos(az) * SUN_R, 23, z + Math.sin(az) * SUN_R);
+  sun.intensity = 1;
   endlessSunColor.lerp(endlessSunTarget.setHex(b.sun), k);
   sun.color.copy(endlessSunColor);
-  ren.toneMappingExposure = Math.max(0.65, Math.min(1.3, (0.8 + day * 0.35) * b.exposure));
+  ren.toneMappingExposure = Math.max(0.85, Math.min(1, b.exposure * 0.92));
 
   // misiones encadenadas
   let completed = null;
@@ -1026,7 +1054,9 @@ function tick() {
     const dx = x - a.x,
       dz = z - a.z,
       d = Math.hypot(dx, dz) || 1;
-    if (d < a.r && y < 1.5) {
+    // mientras grinda o sube una rampa no se empuja contra los islotes:
+    // la pieza ya está libre de ellos y así nunca se atasca
+    if (d < a.r && y < 1.5 && !grind && !ramp) {
       const nx = dx / d,
         nz = dz / d,
         vn = Math.min(0, vx * nx + vz * nz);

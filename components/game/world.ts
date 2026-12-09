@@ -317,8 +317,8 @@ function makeChunk(i) {
   reeds.count = n;
   // cabañas y adornos sobre las orillas, después de la vegetación
   if (decor) buildStory(G, decor);
-  // barras de grind y quarters del modo infinito
-  if (endlessWorld) buildEndlessPark(G, z0, i);
+  // barras de grind y quarters del modo infinito (sin pisar los islotes)
+  if (endlessWorld) buildEndlessPark(G, z0, i, islands.filter((a) => Math.abs(a.i - i) <= 1));
   scene.add(G);
   chunks.set(i, { G, geos });
 }
