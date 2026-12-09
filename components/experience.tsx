@@ -28,14 +28,13 @@ function StartScreen({
     <main
       className={`start-screen${leaving ? ' start-leaving' : ''}${mobile ? ' mobile-start' : ''}`}
     >
-      {mobile && (
-        <img
-          className="start-bg-portrait"
-          src="/vertical.jpg"
-          alt="¿Qué hay para cenar?"
+      <picture className="start-picture">
+        <source
+          media="(orientation: portrait) and (pointer: coarse)"
+          srcSet="/vertical.jpg"
         />
-      )}
-      <img className="start-bg" src="/proyecto2.jpeg" alt="¿Qué hay para cenar?" />
+        <img className="start-bg" src="/proyecto2.jpeg" alt="¿Qué hay para cenar?" />
+      </picture>
       <div className="start-veil" />
       <Snowfall />
       <div className="start-content">

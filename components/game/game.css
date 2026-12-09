@@ -1247,20 +1247,12 @@
 .mobile-start .start-bg {
   object-fit: contain;
 }
-/* la portada vertical 9:16 sustituye a la horizontal en móvil en vertical */
-.start-screen.mobile-start .start-bg-portrait {
-  display: none;
+.start-screen .start-picture {
+  display: contents;
 }
-@media (orientation: portrait) {
-  .mobile-start .start-bg {
-    display: none;
-  }
-  .mobile-start .start-bg-portrait {
-    display: block;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+/* en móvil vertical la foto 9:16 llena la pantalla desde el primer render */
+@media (orientation: portrait) and (pointer: coarse) {
+  .start-screen .start-bg {
     object-fit: cover;
     object-position: center top;
   }
