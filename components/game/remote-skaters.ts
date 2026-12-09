@@ -28,6 +28,8 @@ type Avatar = {
   ring: T.Mesh;
   ring2: T.Mesh;
   sprite: T.Sprite;
+  bubble: T.Sprite | null;
+  bubbleUntil: number;
   samples: Sample[];
   lastSeen: number;
   phase: number;
@@ -90,6 +92,83 @@ function makeLabel(name: string, color: string) {
   return sprite;
 }
 
+function disposeSprite(sprite: T.Sprite) {
+  const material = sprite.material;
+  if (material.map) material.map.dispose();
+  material.dispose();
+}
+
+function wrapBubbleLines(g: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let line = '';
+  let cut = false;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (!line || g.measureText(test).width <= maxWidth) {
+      line = test;
+      continue;
+    }
+    lines.push(line);
+    line = word;
+    if (lines.length >= maxLines) {
+      cut = true;
+      break;
+    }
+  }
+  if (!cut && line) lines.push(line);
+  if (cut && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last.length > 1 && g.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+    lines[lines.length - 1] = `${last}…`;
+  }
+  return lines.slice(0, maxLines);
+}
+
+// burbuja de chat que flota sobre el avatar remoto
+function makeBubble(text: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 224;
+  const g = canvas.getContext('2d');
+  if (g) {
+    g.clearRect(0, 0, 512, 224);
+    g.font = '600 34px "Segoe UI", system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const lines = wrapBubbleLines(g, text, 430, 3);
+    const widest = Math.max(120, ...lines.map((line) => g.measureText(line).width));
+    const width = Math.min(492, widest + 56);
+    const height = 32 + lines.length * 42;
+    const x = (512 - width) / 2;
+    const y = 10;
+    roundedRect(g, x, y, width, height, 26);
+    g.fillStyle = 'rgba(12, 8, 30, 0.88)';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(159, 227, 255, 0.85)';
+    g.stroke();
+    g.beginPath();
+    g.moveTo(242, y + height - 2);
+    g.lineTo(256, y + height + 18);
+    g.lineTo(270, y + height - 2);
+    g.closePath();
+    g.fillStyle = 'rgba(12, 8, 30, 0.88)';
+    g.fill();
+    g.fillStyle = '#f5edff';
+    lines.forEach((line, i) => g.fillText(line, 256, y + 30 + i * 42));
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.anisotropy = 2;
+  const sprite = new T.Sprite(
+    new T.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, depthTest: false }),
+  );
+  sprite.scale.set(3.9, 1.7, 1);
+  sprite.position.y = 3.6;
+  sprite.renderOrder = 22;
+  return sprite;
+}
+
 function safeColor(value: string) {
   try {
     return new T.Color(value || FALLBACK_COLOR);
@@ -146,6 +225,8 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     ring,
     ring2,
     sprite,
+    bubble: null,
+    bubbleUntil: 0,
     samples: [],
     lastSeen: 0,
     phase: Math.random() * Math.PI * 2,
@@ -158,9 +239,8 @@ function disposeAvatar(av: Avatar) {
   av.ring2.geometry.dispose();
   av.ring.material.dispose();
   av.ring2.material.dispose();
-  const sm = av.sprite.material;
-  if (sm.map) sm.map.dispose();
-  sm.dispose();
+  disposeSprite(av.sprite);
+  if (av.bubble) disposeSprite(av.bubble);
   // el modelo comparte esferas y cajas con la patinadora principal:
   // solo se liberan los cilindros, que sí son exclusivos de este avatar
   av.root.traverse((o: any) => {
@@ -173,13 +253,27 @@ function recolor(av: Avatar, color: string) {
   const c = safeColor(color);
   av.ring.material.color.copy(c);
   av.ring2.material.color.copy(c);
-  const canvasMat = av.sprite.material;
-  canvasMat.map?.dispose();
-  canvasMat.dispose();
+  disposeSprite(av.sprite);
   const sprite = makeLabel(av.name, color);
   av.root.remove(av.sprite);
   av.sprite = sprite;
   av.root.add(sprite);
+}
+
+// mensaje de chat flotando sobre la patinadora remota
+export function showRemoteBubble(id: string, text: string) {
+  const av = avatars.get(id);
+  const clean = String(text || '').slice(0, 140);
+  if (!av || !clean) return;
+  if (av.bubble) {
+    av.root.remove(av.bubble);
+    disposeSprite(av.bubble);
+    av.bubble = null;
+  }
+  av.bubble = makeBubble(clean);
+  av.bubbleUntil =
+    (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 4200;
+  av.root.add(av.bubble);
 }
 
 export function applyMpPlayers(players, ownId) {
@@ -270,6 +364,11 @@ export function updateRemoteSkaters(dt: number, time: number) {
   const target = now - 110;
 
   for (const av of avatars.values()) {
+    if (av.bubble && now > av.bubbleUntil) {
+      av.root.remove(av.bubble);
+      disposeSprite(av.bubble);
+      av.bubble = null;
+    }
     if (!av.samples.length) continue;
     const stale = now - av.lastSeen;
     if (stale > 15000) {

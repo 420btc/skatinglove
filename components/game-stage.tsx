@@ -570,7 +570,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           aria-label="Abrir la sala multijugador"
         >
           <span className={`mp-live-dot${mpState.status === 'reconnecting' ? ' waiting' : ''}`} />
-          <span className="mp-badge-code">{mpState.room?.code ?? 'SALA'}</span>
+          <span className="mp-badge-code">{mpState.room?.name ?? 'SALA'}</span>
           <span className="mp-badge-count">
             <Users aria-hidden="true" />
             {mpState.players.filter((p) => p.online).length}

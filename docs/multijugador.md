@@ -1,242 +1,104 @@
-# Multijugador del mundo infinito
+# Multijugador P2P del mundo infinito
 
-Sistema de salas con contraseña para patinar acompañado en **Río sin final** (`/seguir`).
-Incluye un servidor WebSocket propio, sin dependencias externas, y la integración completa en
-el cliente (avatares remotos, sincronización y reconexión).
+Sistema de salas para patinar acompañado en **Río sin final** (`/seguir`) usando **WebRTC
+directo entre navegadores**. No hay servidor de juego, ni base de datos, ni backend: **PeerJS
+1.5.4** (cargado por CDN desde el cliente) solo actúa como broker de señalización para
+emparejar los navegadores.
 
 ## 1. Arquitectura
 
 ```
-Navegador (PC o móvil) ──WebSocket──► server/multiplayer-server.mjs
-        │                                   │
-        │  estado a ~16 Hz                  │  salas en memoria, contraseñas scrypt
-        ▼                                   ▼
-components/game/multiplayer.ts        estados a ~20 Hz por sala
-components/game/remote-skaters.ts     (máx. 12 jugadores por sala)
+Anfitrión (listen server)                 Invitados
+  ├─ PeerJS ID determinista  ◄─señalización─►  PeerJS público
+  ├─ valida hello/welcome        WebRTC         solo envían su estado
+  ├─ difunde estados ~15 Hz   ◄──────────────►  interpolan posiciones
+  └─ sala, plazas, chat, kick
 ```
 
-- **Servidor dedicado**: HTTP + WebSocket nativo (RFC 6455) escrito en JavaScript, sin `ws` ni
-  otras librerías. Implementa handshake, tramas, fragmentación, ping/pong y cierre.
-- **Salas**: código de 6 caracteres, contraseña obligatoria (4–32), anfitrión con migración
-  automática, límite de plazas y cierre al quedar vacías.
-- **Sincronización**: el cliente envía posición, altura, rumbo, velocidad y flags de salto/grind.
-  El servidor valida y difunde el estado del resto de jugadores.
-- **Reconexión**: token de sesión + ventana de gracia (30 s por defecto). Si se cae la red, el
-  cliente reintenta con backoff exponencial y recupera su sitio en la sala.
-- **Avatares**: patinadora lowpoly animada, anilla de color y etiqueta con el nombre;
-  interpolación con 110 ms de buffer para que el movimiento sea fluido.
+- **Host autoritativo de sala**: mantiene la lista de jugadores, las plazas (máximo 4:
+  anfitrión + 3), la contraseña y la difusión de estados. El mundo sigue siendo procedural y
+  determinista, así que cada navegador simula a su propia patinadora; el host centraliza la
+  validación y el reparto.
+- **Sin servidor propio**: PeerJS solo hace de señalización. Los datos viajan directos por el
+  canal de datos WebRTC (`reliable: true`).
+- **Sala determinista**: el nombre normalizado + la contraseña se hashean con **FNV-1a** en un
+  peer ID tipo `m3d-xxxxxx` (`peerIdFor`). La contraseña nunca viaja dentro del ID; se valida en
+  el handshake.
+- **Handshake**: el invitado abre el canal y envía `hello` (nombre, sala, contraseña y `sid`).
+  El host valida, asigna una plaza 2–4 y responde `welcome` con la sala, la lista de jugadores
+  y una instantánea del estado actual. Si la partida ya está en marcha también envía `spawn`
+  para aparecer junto al anfitrión.
+- **Sincronización**: el host difunde `states` a ~15 Hz (cada 66 ms) con todos los jugadores.
+  Los invitados solo envían `state` con su posición; el cliente interpola los avatares remotos
+  con un búfer de 110 ms.
+- **Extras**: ping/pong cada 1,1 s con latencia visible, reconexión automática con la plaza
+  reservada 60 s, chat con burbujas sobre los avatares y expulsión de jugadores por el
+  anfitrión.
 
-## 2. Requisitos
+## 2. Uso
 
-- Node.js 18 o superior (probado con Node 24).
-- No hay que instalar nada: el servidor solo usa módulos nativos (`http`, `crypto`).
-- El servidor y los navegadores deben poder alcanzarse por red (LAN o Internet).
+1. Anfitrión: menú de partida → **Multijugador** → nombre de sala + contraseña (4–32) →
+   **Crear sala P2P**.
+2. Invitados: **Multijugador** → el mismo nombre de sala y la misma contraseña → **Entrar**.
+3. Comparte el nombre y la contraseña por donde quieras; no hace falta abrir puertos ni
+   arrancar otro proceso.
 
-## 3. Arranque del servidor
+El panel muestra el ID P2P de la sala (`m3d-xxxxxx`), las plazas, la latencia y el chat. El
+anfitrión puede expulsar a un invitado con el botón de la lista.
 
-El servidor de salas **se inicia solo** con el juego mediante `instrumentation.ts`. Al arrancar la app:
+## 3. Requisitos y límites
 
-```bash
-pnpm dev
-```
+- Navegadores modernos con **WebRTC** (Chrome, Edge, Firefox, Safari recientes).
+- El broker público de PeerJS y el CDN deben estar accesibles desde ambos navegadores.
+- Se usan servidores **STUN** públicos; sin TURN, algunas redes simétricas muy restrictivas
+  pueden no conseguir conexión directa.
+- Si el anfitrión sale o cierra la pestaña, la sala se cierra: no hay migración de anfitrión
+  (el estado vive en su navegador).
+- La plaza de un invitado que se cae se guarda 60 s; si vuelve con la misma pestaña recupera su
+  sitio sin reaparecer al lado del anfitrión.
 
-se levantan a la vez la web (puerto 3000) y las salas (puerto 8787):
+## 4. Protocolo (resumen)
 
-```
-[mp] servidor de salas listo en ws://0.0.0.0:8787 (iniciado con el juego)
-```
+Mensajes de objetos por el canal de datos. El host limita a ~60 mensajes/s por invitado.
 
-Lo mismo ocurre con `pnpm start` en producción. **No hay que abrir otra terminal ni arrancar nada antes.**
-
-Para desactivar el arranque automático (por ejemplo si usas un servidor de salas externo):
-
-```bash
-MP_AUTOSTART=0 pnpm dev
-```
-
-En plataformas serverless (Vercel, Lambda) el arranque automático se omite porque no es posible escuchar un puerto; en ese caso configura `NEXT_PUBLIC_MULTIPLAYER_URL` apuntando a un servidor de salas propio.
-
-### Arranque manual (opcional)
-
-Si prefieres ejecutar las salas por separado, en otra máquina o con otra configuración:
-
-```bash
-node server/multiplayer-server.mjs
-# o
-pnpm multiplayer
-```
-
-Si ya están iniciadas con el juego, el comando avisa de que el puerto está ocupado; no hay que hacer nada.
-
-Comprobación rápida:
-
-```bash
-curl http://localhost:8787/health
-# {"ok":true,"protocol":1,"rooms":0,"connections":0,"players":0,"online":0,"uptimeMs":...}
-```
-
-## 4. Configuración del servidor
-
-Todas las opciones se leen de variables de entorno (o del objeto que recibe
-`createMultiplayerServer()` si se embebe en otro proceso).
-
-| Variable | Por defecto | Descripción |
-| --- | --- | --- |
-| `MP_PORT` / `PORT` | `8787` | Puerto de escucha. |
-| `MP_HOST` | `0.0.0.0` | Interfaz de red. `0.0.0.0` permite LAN. |
-| `MP_MAX_ROOMS` | `200` | Salas simultáneas. |
-| `MP_MAX_CONNECTIONS` | `300` | Conexiones WebSocket simultáneas. |
-| `MP_MAX_PLAYERS` | `8` | Plazas por defecto al crear una sala (2–12). |
-| `MP_GRACE_MS` | `30000` | Ventana de reconexión antes de liberar la ranura. |
-| `MP_EMPTY_TTL_MS` | `60000` | Vida de una sala vacía tras una desconexión (0 = no borrar). |
-| `MP_ROOM_TTL_MS` | `43200000` | Vida máxima de una sala vacía (12 h). |
-| `MP_ALLOWED_ORIGINS` | `*` | Lista separada por comas de orígenes permitidos. |
-| `MP_QUIET` | `0` | `1` silencia los logs de actividad. |
-| `MP_AUTOSTART` | `1` | `0` desactiva el arranque automático de las salas con Next.js. |
-
-Ejemplo para producción:
-
-```bash
-MP_PORT=8787 MP_ALLOWED_ORIGINS=https://mi-juego.com node server/multiplayer-server.mjs
-```
-
-También se puede importar el servidor desde otro proceso Node:
-
-```js
-import { createMultiplayerServer } from './server/multiplayer-server.mjs';
-
-const mp = createMultiplayerServer({ port: 8787, graceMs: 45000 });
-const port = await mp.listen();
-// ...
-await mp.close();
-```
-
-## 5. Configuración del cliente
-
-El cliente calcula por defecto `ws://<mismo-host-del-juego>:8787`:
-
-- PC en local: `ws://localhost:8787`.
-- Móvil en la misma red: si abres el juego en `http://192.168.1.40:3000/seguir`, se conectará a
-  `ws://192.168.1.40:8787` automáticamente.
-
-Se puede cambiar de tres formas:
-
-1. **Panel de multijugador** del propio juego → apartado «Servidor». La dirección se guarda en
-   `localStorage` para la próxima vez.
-2. Variable de entorno en el build de Next.js:
-
-   ```bash
-   NEXT_PUBLIC_MULTIPLAYER_URL=ws://192.168.1.40:8787 pnpm build
-   ```
-
-3. Editando el campo «Servidor» antes de crear o unirse a una sala.
-
-> Si el juego se sirve por HTTPS, el navegador exige `wss://`. Usa un proxy inverso con TLS
-> (sección 7).
-
-## 6. Jugar entre PC y móvil en la misma red
-
-1. Arranca el servidor: `node server/multiplayer-server.mjs`.
-2. Averigua la IP local del PC (`ipconfig` en Windows, `ip a` en Linux/macOS).
-3. Arranca el juego escuchando en la red, por ejemplo `pnpm dev -- -H 0.0.0.0`.
-4. En el PC abre `http://localhost:3000/seguir`; en el móvil, `http://IP-DEL-PC:3000/seguir`.
-5. En el PC: Menú → Multijugador → crea la sala con una contraseña.
-6. En el móvil: Menú → Multijugador → escribe el código y la contraseña.
-7. Permite el puerto `8787/TCP` en el firewall de Windows si el móvil no conecta.
-
-Al entrar, el nuevo jugador aparece unos metros detrás del anfitrión para patinar juntos.
-
-## 7. Publicación con HTTPS (wss)
-
-El servidor no gestiona TLS: colócalo detrás de un proxy inverso. Ejemplo con Caddy:
-
-```
-juego.mi-dominio.com {
-  reverse_proxy /ws* localhost:8787
-}
-```
-
-Nginx equivalente:
-
-```nginx
-location /ws {
-  proxy_pass http://127.0.0.1:8787;
-  proxy_http_version 1.1;
-  proxy_set_header Upgrade $http_upgrade;
-  proxy_set_header Connection "upgrade";
-  proxy_read_timeout 75s;
-}
-```
-
-En ese caso configura el cliente con `NEXT_PUBLIC_MULTIPLAYER_URL=wss://juego.mi-dominio.com/ws`
-o escríbelo en el panel.
-
-Para desplegar la web en **Vercel** con el servidor de salas en un host aparte, sigue la guía
-paso a paso: [despliegue-vercel.md](despliegue-vercel.md).
-
-## 8. Protocolo (resumen)
-
-Todos los mensajes son JSON de texto. El servidor limita cada mensaje a 8 KB.
-
-### Cliente → servidor
+### Invitado → anfitrión
 
 | `t` | Campos | Descripción |
 | --- | --- | --- |
-| `create` | `name`, `roomName`, `password`, `maxPlayers` | Crea la sala y une al jugador como anfitrión. |
-| `join` | `code`, `password`, `name`, `token?` | Entra o se reconecta (si envía `token`). |
-| `leave` | — | Sale de la sala. |
-| `state` | `s: {x, y, z, h, sp, a, g}` | Estado de patinaje propio. |
-| `ping` | `ts` | Latido de la aplicación. |
+| `hello` | `name`, `room`, `password`, `sid` | Handshake inicial o reconexión. |
+| `state` | `s: {x, y, z, h, sp, a, g, r}` | Estado propio a ~15 Hz. |
+| `chat` | `text` | Mensaje de sala (máx. 140, 1/s). |
+| `ping` / `pong` | `ts` | Latido y medición de latencia. |
+| `bye` | — | Salida voluntaria. |
 
-### Servidor → cliente
+### Anfitrión → invitado
 
 | `t` | Contenido |
 | --- | --- |
-| `joined` | `selfId`, `token`, `room`, `players`, `spawn`, `snapshot`, `rejoined`. |
-| `room` | `room` y `players` actualizados (entradas, salidas, anfitrión, conexión). |
-| `states` | `list: [[id, estado], ...]` del resto de jugadores. |
-| `error` | `code` y `message` (contraseña, sala llena, etc.). |
-| `left` | Confirmación de salida. |
-| `pong` | Respuesta al latido con la marca de tiempo. |
+| `welcome` | `selfId`, `room`, `players`, `snapshot`, `spawn`, `resumed`. |
+| `room` | Lista de jugadores y sala actualizada (entradas, salidas, kick). |
+| `states` | `list: [[id, estado], ...]` de todos los demás. |
+| `chat` | Mensaje de otro jugador. |
+| `kicked` / `closed` | Expulsión o cierre de la sala. |
+| `error` | `code` (`room_full`, `bad_password`, `not_found`…). |
+| `ping` / `pong` | Latencia. |
 
-### Códigos de error relevantes
+## 5. Archivos implicados
 
-`bad_password`, `not_found`, `room_full`, `server_full`, `invalid_password`, `already_in_room`,
-`rate_limited`, `bad_message`, `not_in_room`.
+- `components/game/multiplayer.ts`: PeerJS, sala determinista, handshake, host, reconexión,
+  ping, chat y kick.
+- `components/game/remote-skaters.ts`: avatares interpolados y burbujas de chat.
+- `components/multiplayer-panel.tsx`: interfaz de salas.
+- `components/game/game.ts`: envío de estado, spawn junto al anfitrión y puente de chat.
+- `components/game/game.css`: estilos del panel, badge y chat.
 
-## 9. Seguridad y estabilidad
-
-- Contraseñas con **scrypt + salt** y comparación en tiempo constante; nunca se guardan en claro
-  ni se envían a otros jugadores. El cliente conserva la contraseña solo en `sessionStorage`
-  (se borra al salir de la sala o cerrar la pestaña) para poder reconectar.
-- Validación estricta de todos los campos: nombres sin caracteres de control ni `<>`, estados
-  numéricos acotados (`x/z ±1e7`, `y 0–60`, `sp 0–80`), códigos normalizados.
-- Límites: 12 creaciones/minuto por IP, 60 intentos de entrada/minuto, 60 mensajes/s por conexión
-  (ráfaga 180), 8 KB por mensaje, 300 conexiones.
-- Latido WebSocket cada 25 s; los sockets mudos se destruyen.
-- Al desconectarse el anfitrión, el rol pasa al siguiente jugador en línea.
-- Las salas vacías se cierran; las salas sin actividad se purgan.
-- Estado en memoria: si reinicias el servidor, las salas desaparecen y los clientes muestran
-  «La sala no existe o ha caducado».
-
-## 10. Diagnóstico
+## 6. Diagnóstico
 
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
-| El log no muestra `[mp] servidor de salas listo…` | `MP_AUTOSTART=0`, puerto ocupado o entorno serverless | Quita la variable, libera el puerto 8787 o arranca `pnpm multiplayer`. |
-| «No se puede conectar…» | Servidor apagado o URL incorrecta | Arranca el servidor y revisa la dirección en el panel. |
-| Funciona en PC pero no en móvil | Firewall o `localhost` en el móvil | Usa la IP del PC y abre el puerto 8787. |
-| «Contraseña incorrecta» | Mayúsculas/errores al teclear | Vuelve a escribir la contraseña exacta (4–32). |
-| «La sala no existe o ha caducado» | Reinicio del servidor o sala purgada | Crea una sala nueva. |
-| Se queda en «Reconectando» | Red inestable | El cliente reintenta solo; revisa `/health`. |
-| En HTTPS no conecta | Mezcla de `https` y `ws` | Publica el servidor con `wss` (sección 7). |
-
-## 11. Archivos implicados
-
-- `server/multiplayer-server.mjs`: servidor dedicado.
-- `server/test-multiplayer.mjs`: pruebas de integración (`pnpm test:multiplayer`).
-- `components/game/multiplayer.ts`: conexión, reconexión y estado de la sala.
-- `components/game/remote-skaters.ts`: avatares remotos e interpolación.
-- `components/multiplayer-panel.tsx`: interfaz de salas.
-- `components/game/game.ts`: envío de estado, spawn junto al anfitrión y ciclo de vida.
-- `components/game/game.css`: estilos del panel y del indicador de sala.
+| «No se pudo cargar PeerJS desde el CDN» | CDN bloqueado | Permite `unpkg.com` / `cdn.jsdelivr.net` o revisa la red. |
+| «No se encontró la sala» | Nombre o contraseña distintos | Copia exactamente el nombre y la contraseña. |
+| «La sala está completa» | 4 plazas ocupadas o reservadas | Espera a que expire una reserva (60 s). |
+| «No se pudo conectar con el servicio de emparejamiento» | Broker PeerJS caído o red restrictiva | Reintenta; si persiste, prueba otra red. |
+| Conecta en la misma red pero no entre redes | NAT simétrica sin TURN | Usa una red menos restrictiva o añade un TURN propio. |
+| Se queda en «Reconectando» | Corte de red o anfitrión cerrando | Espera unos segundos; la plaza se reserva 60 s. |

@@ -2183,6 +2183,13 @@
   color: #9fe3ff;
   letter-spacing: 0;
 }
+.game-root .mp-badge-code {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+}
 .game-root .mp-badge-count svg {
   width: 14px;
   height: 14px;
@@ -2566,6 +2573,92 @@
   margin-top: 14px;
   overflow-wrap: anywhere;
 }
+.game-root .mp-room-title {
+  letter-spacing: 0;
+  font-size: 24px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.game-root .mp-kick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 120, 160, 0.32);
+  background: rgba(255, 90, 140, 0.12);
+  color: #ffc4d6;
+  cursor: pointer;
+}
+.game-root .mp-kick svg {
+  width: 15px;
+  height: 15px;
+}
+.game-root .mp-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 130px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 8, 26, 0.35);
+}
+.game-root .mp-chat::-webkit-scrollbar {
+  display: none;
+}
+.game-root .mp-chat .mp-hint {
+  margin: 2px 0;
+}
+.game-root .mp-chat-line {
+  margin: 0;
+  font: 500 12px/1.45 'Segoe UI', system-ui, sans-serif;
+  color: rgba(236, 230, 255, 0.92);
+  overflow-wrap: anywhere;
+}
+.game-root .mp-chat-line strong {
+  font-weight: 700;
+  color: #9fe3ff;
+}
+.game-root .mp-chat-line.self strong {
+  color: #8dffc0;
+}
+.game-root .mp-chat-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.game-root .mp-chat-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+.game-root .mp-chat-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 13px;
+  border: 1px solid rgba(159, 227, 255, 0.4);
+  background: linear-gradient(160deg, rgba(70, 120, 200, 0.5), rgba(50, 70, 150, 0.35));
+  color: #eaf9ff;
+  cursor: pointer;
+}
+.game-root .mp-chat-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.game-root .mp-chat-send svg {
+  width: 17px;
+  height: 17px;
+}
 
 /* ——— multijugador en móvil ——— */
 @media (max-width: 560px) {
@@ -2589,6 +2682,10 @@
   .game-root .mp-code {
     font-size: 25px;
     letter-spacing: 0.2em;
+  }
+  .game-root .mp-room-title {
+    font-size: 21px;
+    letter-spacing: 0;
   }
   .game-root .mp-row {
     flex-wrap: wrap;

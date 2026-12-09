@@ -69,6 +69,7 @@ import {
   applyMpStates,
   updateRemoteSkaters,
   clearRemoteSkaters,
+  showRemoteBubble,
 } from './remote-skaters';
 
 const keys: Record<string, number> = {};
@@ -141,6 +142,11 @@ mp.onSpawn((spawn) => {
 mp.onSelfJoined(() => {
   if (!endlessMode) return;
   mp.publishState(localNetState(), true);
+});
+// los mensajes de la sala aparecen como burbujas sobre el avatar que los envía
+mp.onChat((msg) => {
+  if (!endlessMode || !msg || msg.self) return;
+  showRemoteBubble(msg.id, msg.text);
 });
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
