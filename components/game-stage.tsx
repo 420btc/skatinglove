@@ -205,6 +205,15 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         <div id="fps" aria-hidden="true">
           — FPS
         </div>
+        {endless && (
+          <button id="sky-clock" type="button" aria-label="Cambiar la hora y la luz">
+            <span id="sky-clock-dot" aria-hidden="true" />
+            <span className="sky-clock-copy">
+              <span id="sky-clock-label">Hora</span>
+              <span id="sky-clock-time">08:29</span>
+            </span>
+          </button>
+        )}
       </div>
       <div id="toast" aria-live="polite" />
       <div id="tut-mouse" aria-hidden="true">
@@ -304,6 +313,11 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               }}
             >
               Mundo infinito
+            </button>
+          )}
+          {endless && (
+            <button id="light-open" type="button">
+              Luz y hora
             </button>
           )}
           <div id="atmo-editor">
@@ -435,6 +449,114 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         </div>
       </div>
       {endless && (
+      <div id="light-panel" aria-hidden="true">
+        <div className="light-card" role="dialog" aria-modal="true" aria-label="Luz y hora">
+          <div className="light-head">
+            <div>
+              <p className="light-eyebrow">Atmósfera</p>
+              <h2 className="light-title">Luz y hora</h2>
+            </div>
+            <button id="light-close" type="button" aria-label="Cerrar el panel de luz">
+              ×
+            </button>
+          </div>
+          <div className="light-quick">
+            <button id="light-dawn" type="button">
+              Amanecer
+            </button>
+            <button id="light-noon" type="button">
+              Mediodía
+            </button>
+            <button id="light-dusk" type="button">
+              Atardecer
+            </button>
+            <button id="light-night" type="button">
+              Noche
+            </button>
+          </div>
+          <div className="light-section">
+            <div className="ice-title">Hora</div>
+            <label className="light-field">
+              <span className="light-label">
+                Hora del día <b id="light-hour-value">08:29</b>
+              </span>
+              <input id="light-hour" type="range" min="0" max="24" step="0.25" defaultValue="8.5" />
+            </label>
+            <label className="ice-row">
+              Paso del día y noche
+              <input id="light-cycle" type="checkbox" />
+            </label>
+            <label className="light-field">
+              <span className="light-label">
+                Velocidad <b id="light-speed-value">1.0×</b>
+              </span>
+              <input id="light-speed" type="range" min="0.5" max="6" step="0.5" defaultValue="1" />
+            </label>
+          </div>
+          <div className="light-section">
+            <div className="ice-title">Sol y sombras</div>
+            <label className="light-field">
+              <span className="light-label">
+                Altura <b id="light-elev-value">41°</b>
+              </span>
+              <input id="light-elev" type="range" min="-68" max="68" step="1" defaultValue="41" />
+            </label>
+            <label className="light-field">
+              <span className="light-label">
+                Ángulo <b id="light-az-value">189°</b>
+              </span>
+              <input id="light-az" type="range" min="0" max="360" step="1" defaultValue="189" />
+            </label>
+            <label className="light-field">
+              <span className="light-label">
+                Intensidad <b id="light-sun-value">1.15</b>
+              </span>
+              <input id="light-sun" type="range" min="0" max="3" step="0.05" defaultValue="1.15" />
+            </label>
+            <label className="ice-row">
+              Color del sol
+              <input id="light-color" type="color" defaultValue="#ffe9cf" />
+            </label>
+          </div>
+          <div className="light-section">
+            <div className="ice-title">Ambiente y hielo</div>
+            <label className="light-field">
+              <span className="light-label">
+                Ambiente <b id="light-ambient-value">0.55</b>
+              </span>
+              <input id="light-ambient" type="range" min="0" max="2" step="0.05" defaultValue="0.55" />
+            </label>
+            <label className="ice-row">
+              Color del cielo
+              <input id="light-sky" type="color" defaultValue="#2f4463" />
+            </label>
+            <label className="light-field">
+              <span className="light-label">
+                Emisión del hielo <b id="light-glow-value">55%</b>
+              </span>
+              <input id="light-glow" type="range" min="0" max="1" step="0.01" defaultValue="0.55" />
+            </label>
+          </div>
+          <div className="light-actions">
+            <button id="light-save" type="button">
+              Guardar
+            </button>
+            <button id="light-copy" type="button">
+              Copiar luz
+            </button>
+          </div>
+          <button id="light-reset" type="button" className="light-reset">
+            Restaurar luz original
+          </button>
+          <span id="light-status" />
+          <p className="light-note">
+            Restaurar vuelve a la luz de día original y desactiva el ciclo. Se guarda solo en este
+            dispositivo.
+          </p>
+        </div>
+      </div>
+      )}
+      {endless && (
         <button id="endless-menu-btn" type="button" onClick={() => toggleMenu(true)}>
           Menú
         </button>
@@ -463,6 +585,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             <div className="endless-actions">
               <button type="button" onClick={() => toggleMenu(false)}>
                 Continuar
+              </button>
+              <button type="button" id="light-open-endless" onClick={() => toggleMenu(false)}>
+                Luz y hora
               </button>
               <button type="button" onClick={openMultiplayer}>
                 Multijugador · salas

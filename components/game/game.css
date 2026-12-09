@@ -631,7 +631,7 @@
 }
 
 /* ——— sliders modernos (mismo estilo en todo el menú) ——— */
-.game-root #chars input[type='range'] {
+.game-root :is(#chars, #light-panel) input[type='range'] {
   --fill: 50%;
   -webkit-appearance: none;
   appearance: none;
@@ -641,7 +641,7 @@
   background: transparent;
   cursor: pointer;
 }
-.game-root #chars input[type='range']::-webkit-slider-runnable-track {
+.game-root :is(#chars, #light-panel) input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
   background: linear-gradient(
@@ -653,7 +653,7 @@
   );
   box-shadow: inset 0 1px 2px rgba(6, 2, 20, 0.4);
 }
-.game-root #chars input[type='range']::-webkit-slider-thumb {
+.game-root :is(#chars, #light-panel) input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 16px;
@@ -665,24 +665,24 @@
   box-shadow: 0 2px 9px rgba(8, 4, 24, 0.5), 0 0 0 4px rgba(127, 200, 255, 0.16);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.game-root #chars input[type='range']:hover::-webkit-slider-thumb {
+.game-root :is(#chars, #light-panel) input[type='range']:hover::-webkit-slider-thumb {
   box-shadow: 0 2px 12px rgba(8, 4, 24, 0.55), 0 0 0 6px rgba(127, 200, 255, 0.22);
 }
-.game-root #chars input[type='range']:active::-webkit-slider-thumb {
+.game-root :is(#chars, #light-panel) input[type='range']:active::-webkit-slider-thumb {
   transform: scale(1.12);
 }
-.game-root #chars input[type='range']::-moz-range-track {
+.game-root :is(#chars, #light-panel) input[type='range']::-moz-range-track {
   height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 2px rgba(6, 2, 20, 0.4);
 }
-.game-root #chars input[type='range']::-moz-range-progress {
+.game-root :is(#chars, #light-panel) input[type='range']::-moz-range-progress {
   height: 6px;
   border-radius: 999px;
   background: linear-gradient(90deg, #7fc8ff, #b49bff);
 }
-.game-root #chars input[type='range']::-moz-range-thumb {
+.game-root :is(#chars, #light-panel) input[type='range']::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -690,10 +690,10 @@
   border: 2px solid rgba(159, 208, 255, 0.95);
   box-shadow: 0 2px 9px rgba(8, 4, 24, 0.5);
 }
-.game-root #chars input[type='range']:focus-visible {
+.game-root :is(#chars, #light-panel) input[type='range']:focus-visible {
   outline: none;
 }
-.game-root #chars input[type='range']:focus-visible::-webkit-slider-thumb {
+.game-root :is(#chars, #light-panel) input[type='range']:focus-visible::-webkit-slider-thumb {
   box-shadow: 0 0 0 6px rgba(127, 200, 255, 0.32);
 }
 .game-root #ice-save {
@@ -756,6 +756,216 @@
 }
 .game-root .ice-row input[type='checkbox']:checked::after {
   transform: translateX(16px);
+}
+
+/* ——— reloj de luz (dentro del HUD) ——— */
+.game-root #sky-clock {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 9px;
+  padding: 7px 11px;
+  min-height: 42px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg, rgba(48, 38, 92, 0.62), rgba(24, 18, 52, 0.42));
+  box-shadow: 0 8px 22px rgba(8, 4, 24, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #f6edff;
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.game-root #sky-clock:hover {
+  border-color: rgba(159, 208, 255, 0.6);
+  background: linear-gradient(160deg, rgba(62, 50, 118, 0.75), rgba(28, 21, 60, 0.52));
+}
+.game-root #sky-clock-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: #ffd98a;
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.9);
+  transition: background 0.4s ease, box-shadow 0.4s ease;
+}
+.game-root #sky-clock.dusk #sky-clock-dot {
+  background: #ff9d6b;
+  box-shadow: 0 0 10px rgba(255, 157, 107, 0.9);
+}
+.game-root #sky-clock.night #sky-clock-dot {
+  background: #8fb9ef;
+  box-shadow: 0 0 12px rgba(143, 185, 239, 0.95);
+}
+.game-root .sky-clock-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+.game-root #sky-clock-label {
+  font: 600 8px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.58;
+}
+.game-root #sky-clock-time {
+  font: 600 18px 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+/* ——— panel de luz y hora ——— */
+.game-root #light-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(8, 6, 20, 0.52);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+.game-root #light-panel.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.game-root .light-card {
+  width: min(94vw, 390px);
+  max-height: 88vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 20px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg, rgba(40, 32, 80, 0.97), rgba(20, 14, 44, 0.96));
+  box-shadow: 0 26px 80px rgba(6, 4, 20, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #f5edff;
+}
+.game-root .light-card::-webkit-scrollbar {
+  display: none;
+}
+.game-root .light-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.game-root .light-eyebrow {
+  margin: 0;
+  font: 600 9px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #c9b6e8;
+}
+.game-root .light-title {
+  margin: 4px 0 0;
+  font: 600 27px/1.05 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: 0.01em;
+}
+.game-root #light-close {
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font: 400 21px/1 'Segoe UI', system-ui, sans-serif;
+  color: #e9e0ff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+.game-root .light-quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 14px;
+}
+.game-root .light-quick button {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 13px;
+  font: 600 12px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  opacity: 1;
+  color: #f6edff;
+}
+.game-root .light-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+}
+.game-root .light-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.game-root .light-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font: normal 13px 'Segoe UI', system-ui, sans-serif;
+  color: #e9e0ff;
+}
+.game-root .light-label b {
+  font-weight: 600;
+  color: #9fe3ff;
+  font-variant-numeric: tabular-nums;
+}
+.game-root #light-panel .light-field input[type='range'] {
+  width: 100%;
+}
+.game-root .light-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.game-root .light-actions button {
+  flex: 1;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font: 600 13px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  opacity: 1;
+}
+.game-root .light-reset {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font: 600 12px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  color: #cbbbe8;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 1;
+}
+.game-root .light-reset:hover {
+  color: #f5edff;
+  border-color: rgba(159, 208, 255, 0.5);
+  background: rgba(255, 255, 255, 0.07);
+}
+.game-root #light-status {
+  display: block;
+  min-height: 14px;
+  margin-top: 6px;
+  font: normal 12px 'Segoe UI', system-ui, sans-serif;
+  color: #9fe3ff;
+  text-align: right;
+}
+.game-root .light-note {
+  margin: 8px 0 0;
+  font: normal 11px/1.45 'Segoe UI', system-ui, sans-serif;
+  color: rgba(235, 225, 255, 0.5);
 }
 
 /* ——— portada del menú del restaurante ——— */
@@ -1623,16 +1833,16 @@
 .game-root.game-mobile .ice-row input[type='checkbox']:checked::after {
   transform: translateX(20px);
 }
-.game-root.game-mobile #chars input[type='range'] {
+.game-root.game-mobile :is(#chars, #light-panel) input[type='range'] {
   width: min(46vw, 190px);
   height: 44px;
 }
-.game-root.game-mobile #chars input[type='range']::-webkit-slider-thumb {
+.game-root.game-mobile :is(#chars, #light-panel) input[type='range']::-webkit-slider-thumb {
   width: 24px;
   height: 24px;
   margin-top: -9px;
 }
-.game-root.game-mobile #chars input[type='range']::-moz-range-thumb {
+.game-root.game-mobile :is(#chars, #light-panel) input[type='range']::-moz-range-thumb {
   width: 22px;
   height: 22px;
 }
@@ -2398,4 +2608,53 @@
   .game-root .mp-title {
     font-size: 24px;
   }
+}
+
+/* ——— reloj y panel de luz en móvil ——— */
+.game-root.game-mobile #sky-clock {
+  flex-basis: 100%;
+  justify-content: center;
+  margin-top: 2px;
+  min-height: 40px;
+  padding: 4px 10px;
+}
+.game-root.game-mobile #sky-clock-label {
+  display: none;
+}
+.game-root.game-mobile .sky-clock-copy {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.game-root.game-mobile #sky-clock-time {
+  font-size: 16px;
+}
+.game-root.game-mobile #light-panel {
+  align-items: flex-end;
+  padding: 0;
+}
+.game-root.game-mobile .light-card {
+  width: 100%;
+  max-height: 84vh;
+  border-radius: 24px 24px 0 0;
+  padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+.game-root.game-mobile .light-quick {
+  grid-template-columns: 1fr 1fr;
+}
+.game-root.game-mobile #light-panel .light-field input[type='range'] {
+  width: 100%;
+}
+.game-root.game-mobile #light-close {
+  width: 44px;
+  height: 44px;
+}
+.game-root.game-mobile .light-quick button {
+  min-height: 44px;
+}
+.game-root.game-mobile .light-actions button {
+  min-height: 46px;
+}
+.game-root.game-mobile .light-reset {
+  min-height: 46px;
 }

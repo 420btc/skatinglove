@@ -56,6 +56,31 @@ function applyFog() {
 }
 applyFog();
 
+// ——— niebla temporal de la cinemática de entrada ———
+// desde tanta altura se veía el final de los chunks en el horizonte; esta
+// bruma del color del fondo funde el borde y se retira al terminar el descenso
+const introFog = new T.Fog(new T.Color(0x2f4463), 85, 175);
+export function pushIntroFog() {
+  if (scene.background && scene.background.isColor) introFog.color.copy(scene.background);
+  scene.fog = introFog;
+}
+export function popIntroFog() {
+  applyFog();
+}
+// el módulo de luz necesita saber si la bruma de la intro sigue activa para
+// no pisarla con el tinte nocturno
+export function isIntroFogActive() {
+  return scene.fog === introFog;
+}
+export function syncIntroFogColor() {
+  if (scene.fog === introFog && scene.background && scene.background.isColor)
+    introFog.color.copy(scene.background);
+}
+// color base de la niebla configurada por el jugador (sin el tinte de la noche)
+export function getFogBaseColor() {
+  return new T.Color(cfg.fogColor);
+}
+
 // el modo infinito mueve la niebla de forma dinámica sin pasar por el editor
 export function setDynamicFog(near, far, color) {
   fog.near = near;

@@ -1,0 +1,5 @@
+Fauna models · /public/models/animals
+
+deer.glb, stag.glb, polar-bear.glb
+  Quaternius — Animals Pack (CC0, public domain)
+  https://quaternius.com

@@ -22,7 +22,8 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-scene.add(new T.HemisphereLight(0xb9c4ff, 0x5f6f90, 0.55));
+const hemi = new T.HemisphereLight(0xb9c4ff, 0x5f6f90, 0.55);
+scene.add(hemi);
 const sun = new T.DirectionalLight(0xffe9cf, 1.15);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(innerWidth > 900 ? 4096 : 2048);
@@ -65,4 +66,4 @@ function mesh(geo, m, p, x, y, z, sx = 1, sy = sx, sz = sx) {
   return o;
 }
 
-export { R, rnd, L, ren, scene, cam, sun, mat, mesh, cx, hw, canvas, defaultCx, defaultHw, setRiverShape };
+export { R, rnd, L, ren, scene, cam, sun, hemi, mat, mesh, cx, hw, canvas, defaultCx, defaultHw, setRiverShape };

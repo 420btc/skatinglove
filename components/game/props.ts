@@ -1,6 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { cx, hw, L, mat } from './core';
+import { addObstacle } from './obstacles';
 
 // ——— decorado low-poly del mundo de historia ———
 // cabañas de madera, troncos, faroles, muñecos de nieve, abetos y luces de navidad
@@ -383,16 +384,18 @@ export function islandCabin(parent, x, y, z, ry = 0) {
   cabin(parent, x, z, 1, NO_YARD, ry, y);
 }
 
-export function buildStory(parent, plan: StoryPlan) {
+export function buildStory(parent, plan: StoryPlan, chunk = -1) {
   for (const c of plan.cabins) {
     const rand = rngFor(Math.abs(c.z * 733 + c.s * 91) | 0);
     const x = cx(c.z) + c.s * (hw(c.z) + rr(rand, 6.2, 8.2));
     cabin(parent, x, c.z, c.s, rand);
+    addObstacle(chunk, x, c.z, 2.6);
   }
   for (const l of plan.lamps) {
     const rand = rngFor(Math.abs(l.z * 311 + 29) | 0);
     const x = cx(l.z) + l.s * (hw(l.z) + rr(rand, 3, 4));
     lampPost(parent, x, l.z, rr(rand, 0, TAU));
+    addObstacle(chunk, x, l.z, 0.35);
   }
   for (const l of plan.logs) {
     const rand = rngFor(Math.abs(l.z * 419 + 71) | 0);
@@ -402,16 +405,19 @@ export function buildStory(parent, plan: StoryPlan) {
     g.rotation.y = rr(rand, 0, TAU);
     parent.add(g);
     logPile(g, 0, 0);
+    addObstacle(chunk, x, l.z, 0.9);
   }
   for (const m of plan.snowmen) {
     const rand = rngFor(Math.abs(m.z * 503 + 17) | 0);
     const x = cx(m.z) + m.s * (hw(m.z) + rr(rand, 2.8, 4.4));
     snowman(parent, x, m.z, rr(rand, 0, TAU), 0.7);
+    addObstacle(chunk, x, m.z, 0.55);
   }
   for (const t of plan.trees) {
     const rand = rngFor(Math.abs(t.z * 349 + 43) | 0);
     const x = cx(t.z) + t.s * (hw(t.z) + rr(rand, 3.4, 5.2));
     xmasTree(parent, x, t.z, rr(rand, 0.7, 1), 0.7);
+    addObstacle(chunk, x, t.z, 0.8);
   }
   if (plan.arch != null) lightArch(parent, plan.arch);
 }

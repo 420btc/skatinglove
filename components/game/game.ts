@@ -4,9 +4,25 @@ import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
-import { initSteps, skateSteps, skateGlide, stopGlide, landImpact, startWind, stopWind } from './audio';
-import { bindIceUi } from './ice';
-import { bindAtmosphereUi, renderFrame, setDynamicFog } from './atmosphere';
+import {
+  initSteps,
+  skateSteps,
+  skateGlide,
+  stopGlide,
+  landImpact,
+  startWind,
+  stopWind,
+  grindSound,
+  rampSound,
+  grindHit,
+  rampHit,
+  stopGrind,
+  stopRamp,
+} from './audio';
+import { bindIceUi, iceMat } from './ice';
+import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
+import { loadFauna, updateFauna, resetFauna } from './fauna';
+import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
 import {
@@ -100,6 +116,8 @@ let endlessMode = false,
   missionStamp = 0,
   endlessFogNear = 65,
   endlessFogFar = 130;
+// ritmo de precarga de tramos: evita crear varios chunks en el mismo frame
+let chunkTimer = 0;
 const endlessFogColor = new T.Color(0x7d93b8),
   endlessFogTarget = new T.Color(),
   endlessSunColor = new T.Color(0xffe9cf),
@@ -302,13 +320,13 @@ function spawnParkAhead(kind: 'rail' | 'quarter') {
       const len = 12;
       if (blocked(sx - fx * len * 0.5, pz - fz * len * 0.5, sx + fx * len * 0.5, pz + fz * len * 0.5, 0.9))
         continue;
-      createRail(scene, sx, pz, h, len);
+      createRail(scene, sx, pz, h, len, Math.floor(pz / L));
     } else {
       const ry = Math.atan2(-fz, fx),
         qx = Math.cos(ry),
         qz = -Math.sin(ry);
       if (blocked(sx, pz, sx + qx * 2.6, pz + qz * 2.6, 2)) continue;
-      createQuarter(scene, sx, pz, ry);
+      createQuarter(scene, sx, pz, ry, Math.floor(pz / L));
     }
     say(kind === 'rail' ? 'Barra de grind colocada' : 'Quarter colocado', 1.8);
     return;
@@ -469,8 +487,9 @@ function placeEndlessCamera() {
 }
 function primeEndlessChunks() {
   const cur = Math.floor(z / L);
-  for (let i = cur - 3; i <= cur + 2; i++) if (!chunks.has(i)) makeChunk(i);
-  for (const i of [...chunks.keys()]) if (i < cur - 4 || i > cur + 4) dropChunk(i);
+  // los cercanos se crean ya; los dos tramos extra los va pidiendo el bucle
+  for (const i of [cur, cur - 1, cur - 2, cur + 1]) if (!chunks.has(i)) makeChunk(i);
+  for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
 }
 // ——— estado que viaja a los demás jugadores de la sala ———
 function localNetState() {
@@ -664,6 +683,7 @@ function launchFromRamp() {
   vy = (2.6 + sp * 0.32) * (0.45 + 0.55 * u);
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
   add('Quarter', Math.round(100 + 80 * u));
+  rampHit(1);
   ramp = null;
   sound();
 }
@@ -677,6 +697,7 @@ function grindJump() {
   y = r.y + 0.01;
   vy = 6.4 + sp * 0.12;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+  grindHit(0.8);
   grind = null;
   spiral = -1;
   groundSpin = null;
@@ -1117,6 +1138,7 @@ function tick() {
       const reach = g && (y === 0 || (air && y > g.rail.y - 0.5 && y < g.rail.y + 0.7 && vy <= 1.5));
       if (reach) {
         grind = { rail: g.rail, t: g.t, dir: g.dir, speed: Math.max(3.4, sp), sparkT: 0, style: 0, mouseY: null };
+        grindHit(1);
         x = g.rail.ax + (g.rail.bx - g.rail.ax) * g.t;
         z = g.rail.az + (g.rail.bz - g.rail.az) * g.t;
         y = g.rail.y;
@@ -1152,6 +1174,7 @@ function tick() {
       air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
       vy = 1.2;
       y += 0.01;
+      grindHit(0.55);
       grind = null;
     } else {
       grind.sparkT -= dt;
@@ -1168,6 +1191,7 @@ function tick() {
       const q = findLaunch(x, z, vx / sp, vz / sp);
       if (q) {
         ramp = { q, u: 0, speed: Math.max(3.4, sp) };
+        rampHit(0.85);
         spiral = -1;
         groundSpin = null;
         y = 0;
@@ -1199,6 +1223,7 @@ function tick() {
     h += dhR * Math.min(1, 14 * dt);
     if (side < -2.5) {
       // se ha salido muy atrás de la base (no debería ocurrir al entrar)
+      rampHit(0.4);
       ramp = null;
       y = 0;
     } else if (side >= R - 0.02) {
@@ -1208,6 +1233,7 @@ function tick() {
       vy = 2.6 + sp * 0.32;
       air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
       add('Quarter', 180);
+      rampHit(1);
       ramp = null;
     } else {
       // la altura sigue la curva del quarter: los patines tocan la rampa
@@ -1262,6 +1288,9 @@ function tick() {
     sp,
     onSpiral ? 1.6 : 1,
   );
+  // chirrido de la barandilla y traqueteo de madera al subir el quarter
+  grindSound(!!grind && !fallen, grind ? grind.speed : 0, grind ? grind.style : 0);
+  rampSound(!!ramp && !fallen, ramp ? ramp.speed : 0, ramp ? ramp.u || 0 : 0);
   const sw = go ? Math.sin(stride) : 0;
   // estela de nieve continua mientras va en turbo
   if (turbo && y === 0 && !fallen && sp > 6) {
@@ -1550,8 +1579,22 @@ function tick() {
     } else if (sp > 3.5) burst(x, z, -vx * 0.15, -vz * 0.15, 2, 0.9);
   }
   const cur = Math.floor(z / L);
-  for (let i = cur - 3; i <= cur + 2; i++) if (!chunks.has(i)) makeChunk(i);
-  for (const i of [...chunks.keys()]) if (i < cur - 3 || i > cur + 3) dropChunk(i);
+  // los tramos donde va la patinadora y el de delante, de inmediato
+  for (const i of [cur, cur - 1, cur - 2, cur + 1]) if (!chunks.has(i)) makeChunk(i);
+  // precarga dos tramos más por delante: como mucho uno cada 80 ms para que
+  // no haya picos de trabajo ni se note la generación
+  chunkTimer -= dt;
+  if (chunkTimer <= 0) {
+    for (const i of [cur - 3, cur - 4, cur - 5, cur + 2]) {
+      if (!chunks.has(i)) {
+        makeChunk(i);
+        chunkTimer = 0.08;
+        break;
+      }
+    }
+  }
+  // el descarte respeta la precarga: no se borra lo que acaba de crearse
+  for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
   for (const a of islands) {
     const dx = x - a.x,
       dz = z - a.z,
@@ -1788,6 +1831,8 @@ function tick() {
         stopWind(0.5);
         hideClouds();
         ren.domElement.style.filter = '';
+        popIntroFog();
+        cam.far = 200;
         cam.fov = baseFov;
         cam.updateProjectionMatrix();
         if (fade) {
@@ -1807,6 +1852,10 @@ function tick() {
     menuFollowStamp = performance.now();
     positionWheel(menuOpen ? 'trick-menu' : 'park-menu');
   }
+  // fauna viva del río: ciervos y oso polar
+  updateFauna(dt, x, z);
+  // hora, sol, luna y emisión nocturna del hielo
+  updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto
   renderFrame(
@@ -1881,6 +1930,10 @@ function startIntroCinematic() {
   cam.position.copy(introCloudStart);
   cam.lookAt(x, 0.9, z);
   cam.fov = 46;
+  // bruma temporal y fondo lejano: el horizonte se funde con el cielo y no se
+  // llega a ver el borde de los chunks durante el descenso
+  pushIntroFog();
+  cam.far = 320;
   cam.updateProjectionMatrix();
   showClouds(introCloudStart, introCamStart);
   // viento suave entre las nubes que se apaga durante el descenso
@@ -1914,6 +1967,8 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (running) return;
   endlessMode = !!opts.endless;
   stopped = false;
+  // la fauna se carga en segundo plano; aparece en cuanto los GLB están listos
+  loadFauna();
   if (endlessMode) {
     // arrancamos más allá del restaurante y seguimos sin meta
     distOffset = -ENDLESS_START;
@@ -1946,6 +2001,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
   bindIceUi();
+  initLight(iceMat, endlessMode);
   bindAtmosphereUi();
   bindSoundtrackUi();
   bindRangeFills();
@@ -1989,6 +2045,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (besoEl) besoEl.classList.remove('complete');
   fpsCount = 0;
   fpsStamp = performance.now();
+  resetFauna(x, z);
   requestAnimationFrame(tick);
   if (endlessMode) return;
   if (introRequested) startIntroCinematic();
@@ -2009,7 +2066,11 @@ export function startGame(opts: { endless?: boolean } = {}) {
 export function setEndlessPaused(value) {
   if (!endlessMode) return;
   endlessPaused = !!value;
-  if (endlessPaused) stopGlide();
+  if (endlessPaused) {
+    stopGlide();
+    stopGrind();
+    stopRamp();
+  }
   if (!endlessPaused) clock.getDelta();
 }
 export function getEndlessMeters() {
@@ -2086,6 +2147,8 @@ export function stopGame() {
   setTrickMenu(false);
   setParkMenu(false);
   stopGlide();
+  stopGrind();
+  stopRamp();
   // salir de la sala multijugador y retirar los avatares remotos
   mp.leave();
   clearRemoteSkaters();

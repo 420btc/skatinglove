@@ -3,6 +3,7 @@
 // Se construye con primitivas, al mismo estilo que el resto del decorado.
 import * as T from 'three';
 import { mat, cx, hw } from './core';
+import { addObstacle } from './obstacles';
 
 const railMetal = mat(0x6fe3ff, { flatShading: true }),
   railDark = mat(0x2f4b73, { flatShading: true }),
@@ -68,6 +69,11 @@ export function createRail(parent, x, z, ry, len = 12, chunk = -1) {
     dz,
     chunk,
   });
+  // la barra también bloquea el paso a los animales
+  for (let k = 0; k < 5; k++) {
+    const t = k / 4 - 0.5;
+    addObstacle(chunk, x + dx * len * t, z + dz * len * t, 0.4);
+  }
   return g;
 }
 
@@ -114,6 +120,7 @@ export function createQuarter(parent, x, z, ry, chunk = -1, R = 2.6, W = 3.6) {
   pad.castShadow = false;
 
   quarters.push({ x, z, fx: Math.cos(ry), fz: -Math.sin(ry), r: R * 1.2, R, W, chunk });
+  addObstacle(chunk, x, z, R * 0.85);
   return g;
 }
 

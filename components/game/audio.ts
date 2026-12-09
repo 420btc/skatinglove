@@ -135,6 +135,10 @@ export function initSteps(ctx: AudioContext) {
       for (let i = 1; i < onsets.length; i++) sum += onsets[i] - onsets[i - 1];
       spacing = onsets.length > 1 ? sum / (onsets.length - 1) : 1;
       buildGlideSound();
+      // los efectos del skatepark se preparan ahora para que el primer grind
+      // no genere el ruido en mitad de un frame
+      ensureGrind();
+      ensureRamp();
       ready = true;
     })
     .catch(() => (ready = false));
@@ -348,4 +352,296 @@ export function stopWind(fade = 0.4) {
   g.cancelScheduledValues(t);
   g.setValueAtTime(g.value, t);
   g.linearRampToValueAtTime(0, t + Math.max(0.02, fade));
+}
+
+// ——— grind sobre la barandilla metálica ———
+// Chirrido agudo + roce de metal filtrado + cuerpo grave, todo sintetizado:
+// se afina con la velocidad y cambia algo según el estilo de grind.
+let grindSrc: AudioBufferSourceNode | null = null,
+  grindGain: GainNode | null = null,
+  grindScreech: OscillatorNode | null = null,
+  grindFilter: BiquadFilterNode | null = null,
+  grindBody: OscillatorNode | null = null,
+  grindTarget = 0,
+  grindToneNow = 0;
+
+function ensureGrind() {
+  if (!ac || grindSrc) return;
+  const sr = ac.sampleRate,
+    n = Math.floor(sr * 2),
+    buf = ac.createBuffer(1, n, sr),
+    d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  grindSrc = ac.createBufferSource();
+  grindSrc.buffer = buf;
+  grindSrc.loop = true;
+  const hp = ac.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 900;
+  const bp = ac.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 3100;
+  bp.Q.value = 1.5;
+  const noiseGain = ac.createGain();
+  noiseGain.gain.value = 0.4;
+  grindSrc.connect(hp).connect(bp).connect(noiseGain);
+
+  // chirrido del acero: sierra muy resonante con vibrato
+  grindScreech = ac.createOscillator();
+  grindScreech.type = 'sawtooth';
+  grindScreech.frequency.value = 1850;
+  grindFilter = ac.createBiquadFilter();
+  grindFilter.type = 'bandpass';
+  grindFilter.frequency.value = 1850;
+  grindFilter.Q.value = 7;
+  const sg = ac.createGain();
+  sg.gain.value = 0.13;
+  grindScreech.connect(grindFilter).connect(sg);
+
+  const vib = ac.createOscillator();
+  vib.frequency.value = 8.3;
+  const vibG = ac.createGain();
+  vibG.gain.value = 55;
+  vib.connect(vibG).connect(grindScreech.frequency);
+
+  const trem = ac.createOscillator();
+  trem.frequency.value = 10.7;
+  const tremG = ac.createGain();
+  tremG.gain.value = 0.045;
+  trem.connect(tremG).connect(sg.gain);
+
+  grindBody = ac.createOscillator();
+  grindBody.type = 'triangle';
+  grindBody.frequency.value = 145;
+  const bg = ac.createGain();
+  bg.gain.value = 0.065;
+  grindBody.connect(bg);
+
+  grindGain = ac.createGain();
+  grindGain.gain.value = 0;
+  noiseGain.connect(grindGain);
+  sg.connect(grindGain);
+  bg.connect(grindGain);
+  grindGain.connect(ac.destination);
+
+  grindSrc.start();
+  grindScreech.start();
+  grindBody.start();
+  vib.start();
+  trem.start();
+}
+
+// se llama cada frame mientras se grinda
+export function grindSound(active: boolean, speed = 0, style = 0) {
+  if (!ac) return;
+  ensureGrind();
+  if (!grindGain || !grindScreech) return;
+  const t = ac.currentTime,
+    target = active
+      ? Math.min(0.11, 0.03 + speed * 0.0078) * (style === 2 ? 0.9 : style === 1 ? 0.84 : 1)
+      : 0;
+  if (Math.abs(target - grindTarget) > 0.003) {
+    grindTarget = target;
+    const g = grindGain.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(target, t + (target > 0 ? 0.12 : 0.32));
+  }
+  if (active) {
+    const tone =
+      1620 + Math.min(820, speed * 95) + (style === 1 ? 120 : style === 2 ? -50 : 0);
+    if (Math.abs(tone - grindToneNow) > 12) {
+      grindToneNow = tone;
+      const f = grindScreech.frequency;
+      f.cancelScheduledValues(t);
+      f.setValueAtTime(f.value, t);
+      f.linearRampToValueAtTime(tone, t + 0.22);
+      if (grindFilter) {
+        const bf = grindFilter.frequency;
+        bf.cancelScheduledValues(t);
+        bf.setValueAtTime(bf.value, t);
+        bf.linearRampToValueAtTime(tone, t + 0.22);
+      }
+    }
+  }
+}
+
+// golpe metálico corto al engancharse o soltarse de la barra
+export function grindHit(strength = 1) {
+  if (!ac) return;
+  const s = Math.max(0.25, Math.min(1, strength)),
+    t = ac.currentTime + 0.004;
+  const osc = ac.createOscillator(),
+    g = ac.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(1350, t);
+  osc.frequency.exponentialRampToValueAtTime(380, t + 0.07);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.045 * s, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  osc.connect(g).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.15);
+  ensureImpactNoise();
+  if (!impactNoise) return;
+  const src = ac.createBufferSource(),
+    bp = ac.createBiquadFilter(),
+    ng = ac.createGain();
+  src.buffer = impactNoise;
+  bp.type = 'bandpass';
+  bp.frequency.value = 4300;
+  bp.Q.value = 1.5;
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.03 * s, t + 0.004);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+  src.connect(bp).connect(ng).connect(ac.destination);
+  src.start(t);
+  src.stop(t + 0.11);
+}
+
+export function stopGrind() {
+  if (!ac || !grindGain) return;
+  grindTarget = 0;
+  const t = ac.currentTime,
+    g = grindGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(0, t + 0.1);
+}
+
+// ——— subida por la rampa de madera ———
+// Ruido marrón filtrado (tabla hueca) + cuerpo grave + crujidos sueltos,
+// con el filtro abriéndose a medida que se sube la curva.
+let rampSrc: AudioBufferSourceNode | null = null,
+  rampGain: GainNode | null = null,
+  rampFilter: BiquadFilterNode | null = null,
+  rampBody: OscillatorNode | null = null,
+  rampTarget = 0,
+  rampNextCreak = 0;
+
+function ensureRamp() {
+  if (!ac || rampSrc) return;
+  const sr = ac.sampleRate,
+    n = Math.floor(sr * 2.5),
+    buf = ac.createBuffer(1, n, sr),
+    d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < n; i++) {
+    last = (last + 0.035 * (Math.random() * 2 - 1)) / 1.03;
+    d[i] = last * 3.2;
+  }
+  rampSrc = ac.createBufferSource();
+  rampSrc.buffer = buf;
+  rampSrc.loop = true;
+  rampFilter = ac.createBiquadFilter();
+  rampFilter.type = 'lowpass';
+  rampFilter.frequency.value = 620;
+  rampFilter.Q.value = 1.15;
+  rampGain = ac.createGain();
+  rampGain.gain.value = 0;
+  rampSrc.connect(rampFilter).connect(rampGain).connect(ac.destination);
+  rampSrc.start();
+
+  rampBody = ac.createOscillator();
+  rampBody.type = 'sine';
+  rampBody.frequency.value = 92;
+  const bg = ac.createGain();
+  bg.gain.value = 0.055;
+  rampBody.connect(bg).connect(rampGain);
+  rampBody.start();
+}
+
+function creak() {
+  if (!ac) return;
+  const t = ac.currentTime + 0.005,
+    f = 240 + Math.random() * 260,
+    osc = ac.createOscillator(),
+    bp = ac.createBiquadFilter(),
+    g = ac.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(f, t);
+  osc.frequency.linearRampToValueAtTime(f * 0.72, t + 0.09);
+  bp.type = 'bandpass';
+  bp.frequency.value = f * 1.6;
+  bp.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.016 + Math.random() * 0.018, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  osc.connect(bp).connect(g).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.14);
+}
+
+// se llama cada frame mientras se sube el quarter
+export function rampSound(active: boolean, speed = 0, u = 0) {
+  if (!ac) return;
+  ensureRamp();
+  if (!rampGain || !rampFilter || !rampBody) return;
+  const t = ac.currentTime,
+    target = active
+      ? Math.min(0.11, 0.03 + speed * 0.011) * (0.55 + 0.45 * Math.min(1, u))
+      : 0;
+  if (Math.abs(target - rampTarget) > 0.004) {
+    rampTarget = target;
+    const g = rampGain.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(target, t + (target > 0 ? 0.1 : 0.3));
+  }
+  if (active) {
+    const f = 400 + Math.min(760, speed * 120) + Math.min(1, u) * 260;
+    rampFilter.frequency.cancelScheduledValues(t);
+    rampFilter.frequency.setValueAtTime(rampFilter.frequency.value, t);
+    rampFilter.frequency.linearRampToValueAtTime(f, t + 0.2);
+    rampBody.frequency.cancelScheduledValues(t);
+    rampBody.frequency.setValueAtTime(rampBody.frequency.value, t);
+    rampBody.frequency.linearRampToValueAtTime(80 + u * 45, t + 0.2);
+    if (t > rampNextCreak) {
+      rampNextCreak = t + 0.16 + Math.random() * 0.45;
+      creak();
+    }
+  }
+}
+
+// golpe de tabla al entrar en la rampa o al saltar desde el labio
+export function rampHit(strength = 1) {
+  if (!ac) return;
+  const s = Math.max(0.25, Math.min(1, strength)),
+    t = ac.currentTime + 0.004;
+  const osc = ac.createOscillator(),
+    g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(105, t);
+  osc.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.085 * s, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+  osc.connect(g).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.22);
+  ensureImpactNoise();
+  if (!impactNoise) return;
+  const src = ac.createBufferSource(),
+    lp = ac.createBiquadFilter(),
+    ng = ac.createGain();
+  src.buffer = impactNoise;
+  lp.type = 'lowpass';
+  lp.frequency.value = 520;
+  lp.Q.value = 0.8;
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.045 * s, t + 0.008);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  src.connect(lp).connect(ng).connect(ac.destination);
+  src.start(t);
+  src.stop(t + 0.2);
+}
+
+export function stopRamp() {
+  if (!ac || !rampGain) return;
+  rampTarget = 0;
+  const t = ac.currentTime,
+    g = rampGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(0, t + 0.1);
 }

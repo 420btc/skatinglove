@@ -7,6 +7,7 @@ import { pineModels, bushModels, rockModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
 import { planStory, planEndless, buildStory, islandCabin } from './props';
 import { buildEndlessPark, dropPark } from './skatepark';
+import { addObstacle, clearObstacles } from './obstacles';
 
 // islotes fijos con cabaña y pinos en el cauce (metros 250, 600 y 800)
 const STORY_ISLANDS = [
@@ -171,6 +172,7 @@ function shoreRocks(p, z, s) {
   }
 }
 function makeChunk(i) {
+  clearObstacles(i);
   const G = new T.Group(),
     z0 = i * L,
     mid = z0 + L / 2;
@@ -301,13 +303,17 @@ function makeChunk(i) {
     // deja libre el hueco de las cabañas y de los postes del arco de luces
     if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
     if (decor && decor.arch != null && Math.abs(decor.arch - z) < 2) continue;
-    pine(G, cx(z) + s * (hw(z) + rnd(2.5, 18)), z);
+    const px = cx(z) + s * (hw(z) + rnd(2.5, 18));
+    pine(G, px, z);
+    addObstacle(i, px, z, 0.8);
   }
   const bushCount = biome ? Math.max(1, Math.round(7 * biome.bush)) : 7;
   for (let k = 0; k < bushCount; k++) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
-    bush(G, cx(z) + s * (hw(z) + rnd(2, 4.2)), 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
+    const px = cx(z) + s * (hw(z) + rnd(2, 4.2));
+    bush(G, px, 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
+    addObstacle(i, px, z, 0.55);
   }
   const rockCount = biome ? Math.max(2, Math.round(16 * biome.rock)) : 16;
   for (let k = 0; k < rockCount; k++) {
@@ -316,7 +322,9 @@ function makeChunk(i) {
     // deja libre el hueco de las cabañas, como los pinos
     if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
     // tierra firme y con margen: ninguna roca llega al filo del río
-    rockPiece(G, cx(z) + s * (hw(z) + rnd(3.5, 14)), z, rnd(0.35, 1.15));
+    const px = cx(z) + s * (hw(z) + rnd(3.5, 14));
+    rockPiece(G, px, z, rnd(0.35, 1.15));
+    addObstacle(i, px, z, 0.9);
   }
   // rocas de siempre junto a la orilla: a 1–2 m del filo, con toda la base en tierra
   const shoreRockCount = biome ? Math.max(3, Math.round(10 * biome.rock)) : 10;
@@ -326,14 +334,19 @@ function makeChunk(i) {
     if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
     const h = rnd(0.3, 0.9),
       r = h * 0.55;
-    iceRock(G, cx(z) + s * (hw(z) + r + rnd(1, 2.2)), z, h);
+    const px = cx(z) + s * (hw(z) + r + rnd(1, 2.2));
+    iceRock(G, px, z, h);
+    addObstacle(i, px, z, r + 0.3);
   }
   // algunos conjuntos al borde: piezas nuevas y variadas, no copias de las de tierra
   for (const side of [-1, 1]) {
     const z = z0 + rnd(3, L - 3);
     if (decor && decor.cabins.some((c) => c.s === side && Math.abs(c.z - z) < 4.6)) continue;
     const chance = Math.min(0.9, 0.35 + (biome ? biome.rock * 0.25 : 0.25));
-    if (R() < chance) shoreRocks(G, z, side);
+    if (R() < chance) {
+      shoreRocks(G, z, side);
+      addObstacle(i, cx(z) + side * (hw(z) + 2), z, 1);
+    }
   }
   // cristales de hielo en los biomas de aurora y ventisca
   if (biome && biome.crystal > 0) {
@@ -345,6 +358,7 @@ function makeChunk(i) {
         px = cx(z) + s * (hw(z) + rnd(0.8, 4));
       const m = mesh(crystal, crystalM, G, px, 0.7 + 0.9 * r, z, r);
       m.castShadow = false;
+      addObstacle(i, px, z, r * 0.6);
     }
   }
   for (const s of [-1, 1]) {
@@ -403,7 +417,7 @@ function makeChunk(i) {
   }
   reeds.count = n;
   // cabañas y adornos sobre las orillas, después de la vegetación
-  if (decor) buildStory(G, decor);
+  if (decor) buildStory(G, decor, i);
   // barras de grind y quarters del modo infinito (sin pisar los islotes)
   if (endlessWorld) buildEndlessPark(G, z0, i, islands.filter((a) => Math.abs(a.i - i) <= 1));
   scene.add(G);
@@ -412,6 +426,7 @@ function makeChunk(i) {
 function dropChunk(i) {
   const c = chunks.get(i);
   dropPark(i);
+  clearObstacles(i);
   scene.remove(c.G);
   c.geos.forEach((q) => q.dispose());
   c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());

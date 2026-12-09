@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
 import { saveAtmosphere, getAtmosphereSettings } from './atmosphere';
+import { saveLight, getLightSettings, isLightActive } from './light';
 import iceConfig from './ice-config.json';
 
 // ——— textura de la superficie: base clara para poder teñirla con color ———
@@ -251,6 +252,7 @@ export function bindIceUi() {
         local = true;
       } catch {}
       saveAtmosphere();
+      if (isLightActive()) saveLight();
       if (status) status.textContent = local ? 'Guardado' : 'No se pudo guardar';
     });
 
@@ -270,6 +272,7 @@ export function bindIceUi() {
             quality: a.dofQuality,
           },
           ice: { ...cfg },
+          ...(isLightActive() ? { light: getLightSettings() } : {}),
         },
         null,
         2,
