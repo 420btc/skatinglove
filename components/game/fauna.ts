@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { scene, cam, cx, hw, rnd, R } from './core';
 import { hitsObstacle } from './obstacles';
+import { isIntroFogActive } from './atmosphere';
 
 // ——— fauna del río ———
 // Ciervos pastando en las orillas y un oso polar caminando entre los árboles.
@@ -178,7 +179,6 @@ function crossTo(d: any, next: any) {
 const deerList: any[] = [];
 const DEER_DEFS = [
   { key: 'deer', h: 1.72, graze: 'Eating' },
-  { key: 'deer', h: 1.6, graze: 'Idle_Headlow' },
   { key: 'stag', h: 1.95, graze: 'Eating' },
 ];
 
@@ -190,59 +190,56 @@ function deerYaw(d: any, dir: number) {
   return Math.atan2(x2 - x1, dir * 0.6);
 }
 
-function placeDeer(d: any, px: number, pz: number) {
-  // reparte los ciervos entre las dos orillas; la izquierda solo entra en el
-  // encuadre muy cerca, así que allí se colocan más próximos al jugador
-  const left = deerList.filter((o) => o !== d && o.side < 0).length;
-  const right = deerList.filter((o) => o !== d && o.side > 0).length;
-  const leftBias = left <= right ? 0.62 : 0.38;
-  let side = 1,
-    off = rnd(1.1, 2.2),
-    zc = pz - rnd(12, 44),
-    ok = false;
-  for (let i = 0; i < 28; i++) {
-    side = R() < leftBias ? -1 : 1;
-    off = rnd(1.1, 2.2);
-    zc = side < 0 ? pz - rnd(6, 16) : pz - rnd(10, 44);
-    const xc = cx(zc) + side * (hw(zc) + off);
-    if (!seen(xc, 1.25, zc)) continue;
-    // ni dentro de un árbol, roca o cabaña, ni pisando a otro ciervo
-    if (hitsObstacle(xc, zc, 0.95)) continue;
-    if (deerList.some((o) => o !== d && Math.hypot(o.g.position.x - xc, o.z - zc) < 4.5)) continue;
-    ok = true;
-    break;
-  }
-  if (!ok) {
-    // segunda pasada muy pegada al filo, donde suele haber menos vegetación
-    for (let i = 0; i < 16; i++) {
-      side = R() < 0.5 ? -1 : 1;
-      off = rnd(0.9, 1.6);
-      zc = pz - rnd(8, 30);
+// busca un punto de aparición siempre fuera del encuadre: primero detrás de
+// la cámara (el animal entra caminando por abajo) o muy lejos por delante,
+// donde la distancia y la niebla esconden el cambio. Así nunca se ve
+// materializarse a los animales y no da sensación de carga lenta.
+function hiddenSpot(
+  pz: number,
+  offMin: number,
+  offMax: number,
+  radius: number,
+  y: number,
+  gap: number,
+  others: any[],
+) {
+  const zones = R() < 0.5 ? ['behind', 'front'] : ['front', 'behind'];
+  for (const zone of zones) {
+    for (let i = 0; i < 24; i++) {
+      const side = R() < 0.5 ? -1 : 1;
+      const off = rnd(offMin, offMax);
+      const zc = zone === 'behind' ? pz + rnd(8, 22) : pz - rnd(35, 52);
       const xc = cx(zc) + side * (hw(zc) + off);
-      if (!seen(xc, 1.25, zc)) continue;
-      if (hitsObstacle(xc, zc, 0.95)) continue;
-      if (deerList.some((o) => o !== d && Math.hypot(o.g.position.x - xc, o.z - zc) < 4.5)) continue;
-      ok = true;
-      break;
+      if (seen(xc, y, zc)) continue;
+      if (hitsObstacle(xc, zc, radius)) continue;
+      if (others.some((o) => Math.hypot(o.g.position.x - xc, o.z - zc) < gap)) continue;
+      return { side, off, z: zc, behind: zone === 'behind' };
     }
   }
-  if (!ok) {
+  return null;
+}
+
+function placeDeer(d: any, px: number, pz: number) {
+  const others = deerList.filter((o) => o !== d);
+  const spot = hiddenSpot(pz, 1.05, 2.2, 0.95, 1.25, 7, others);
+  if (!spot) {
     // sin hueco libre: se oculta y se reintenta en medio segundo
     d.g.visible = false;
     return false;
   }
-  d.side = side;
-  d.off = off;
-  d.z = zc;
-  d.dir = R() < 0.5 ? -1 : 1;
-  d.g.position.set(cx(zc) + side * (hw(zc) + off), 0.7, zc);
-  d.state = R() < 0.5 ? 'graze' : 'walk';
-  d.timer = rnd(3, 8);
-  d.speed = rnd(0.32, 0.62);
+  d.side = spot.side;
+  d.off = spot.off;
+  d.z = spot.z;
+  d.dir = spot.behind ? -1 : 1;
+  d.approach = !spot.behind;
+  d.g.position.set(cx(spot.z) + spot.side * (hw(spot.z) + spot.off), 0.7, spot.z);
+  d.state = 'walk';
+  d.timer = rnd(6, 10);
+  d.speed = rnd(0.6, 0.85);
   d.flee = 0;
   d.g.rotation.y = deerYaw(d, d.dir);
   d.g.visible = true;
-  crossTo(d, d.state === 'walk' ? d.walk : d.graze);
+  crossTo(d, d.walk);
   return true;
 }
 
@@ -256,13 +253,19 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
     return;
   }
   const dist = Math.hypot(d.g.position.x - px, d.z - pz);
-  // fuera de la ventana visible: reaparece delante del jugador
-  if (d.z > pz + 9 || d.z < pz - 62 || dist > 100) {
+  // fuera de la ventana visible: reaparece fuera de cámara y entra caminando
+  if (d.z > pz + 26 || d.z < pz - 72 || dist > 105) {
     placeDeer(d, px, pz);
     return;
   }
+  // entrada desde lejos: se acerca andando hasta la zona de la orilla
+  if (d.approach) {
+    if (dist < 26) d.approach = false;
+    else d.dir = d.z < pz ? 1 : -1;
+  }
   // si la patinadora se le acerca, el ciervo se aparta unos metros
   if (dist < 6.5 && d.flee <= 0) {
+    d.approach = false;
     d.flee = 1.5;
     d.dir = d.z > pz ? 1 : -1;
     d.state = 'walk';
@@ -271,7 +274,7 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
   d.flee = Math.max(0, d.flee - dt);
   const moving = d.flee > 0 || d.state === 'walk';
   if (moving) {
-    const speed = d.flee > 0 ? 2.6 : d.speed;
+    const speed = d.flee > 0 ? 2.6 : d.approach ? 1.0 : d.speed;
     const step = d.dir * speed * dt;
     const nz = d.z + step;
     const nx = cx(nz) + d.side * (hw(nz) + d.off);
@@ -284,13 +287,14 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
         Math.atan2(Math.sin(yaw - d.g.rotation.y), Math.cos(yaw - d.g.rotation.y)) *
         Math.min(1, dt * 6);
       d.timer -= dt;
-      if (d.timer <= 0 && d.flee <= 0) {
+      if (d.timer <= 0 && d.flee <= 0 && !d.approach) {
         d.state = 'graze';
         d.timer = rnd(3.5, 8);
         crossTo(d, d.graze);
       }
     } else {
       // árbol, roca o cabaña delante: se gira y pasta un momento
+      d.approach = false;
       d.dir *= -1;
       d.flee = 0;
       d.state = 'graze';
@@ -322,40 +326,17 @@ function bearYaw(b: any, dir: number) {
 }
 
 function placeBear(px: number, pz: number) {
-  let side = 1,
-    off = 6,
-    zc = pz - rnd(20, 36),
-    x = 0,
-    ok = false;
-  for (let i = 0; i < 28; i++) {
-    side = R() < 0.5 ? -1 : 1;
-    off = rnd(4.5, 8);
-    zc = pz - rnd(16, 42);
-    x = cx(zc) + side * (hw(zc) + off);
-    if (!seen(x, 1.5, zc)) continue;
-    if (hitsObstacle(x, zc, 1.25)) continue;
-    ok = true;
-    break;
-  }
-  if (!ok) {
-    // segunda pasada algo más cerca de la orilla, con menos árboles
-    for (let i = 0; i < 16; i++) {
-      side = R() < 0.5 ? -1 : 1;
-      off = rnd(2.2, 4);
-      zc = pz - rnd(16, 30);
-      x = cx(zc) + side * (hw(zc) + off);
-      if (!seen(x, 1.5, zc)) continue;
-      if (hitsObstacle(x, zc, 1.25)) continue;
-      ok = true;
-      break;
-    }
-  }
-  if (!ok) return false;
-  bear.side = side;
-  bear.off = off;
-  bear.z = zc;
-  bear.dir = R() < 0.5 ? -1 : 1;
-  bear.g.position.set(x, 0.7, zc);
+  // mismas reglas que los ciervos: fuera de cámara, entre los árboles
+  const spot =
+    hiddenSpot(pz, 4.5, 8, 1.25, 1.5, 10, deerList) ||
+    hiddenSpot(pz, 2.2, 4, 1.25, 1.5, 10, deerList);
+  if (!spot) return false;
+  bear.side = spot.side;
+  bear.off = spot.off;
+  bear.z = spot.z;
+  bear.dir = spot.behind ? -1 : 1;
+  bear.approach = !spot.behind;
+  bear.g.position.set(cx(spot.z) + spot.side * (hw(spot.z) + spot.off), 0.7, spot.z);
   bear.g.rotation.y = bearYaw(bear, bear.dir);
   bear.g.visible = true;
   bear.active = true;
@@ -379,16 +360,21 @@ function updateBear(dt: number, px: number, pz: number) {
     return;
   }
   const dist = Math.hypot(bear.g.position.x - px, bear.z - pz);
-  if (bear.z > pz + 14 || bear.z < pz - 80 || dist > 95) {
+  if (bear.z > pz + 30 || bear.z < pz - 80 || dist > 105) {
     bear.active = false;
     bear.g.visible = false;
     bearWait = rnd(20, 36);
     return;
   }
+  if (bear.approach) {
+    if (dist < 32) bear.approach = false;
+    else bear.dir = bear.z < pz ? 1 : -1;
+  }
   bear.timer -= dt;
   if (bear.state === 'walk') {
     // las patas se mueven con el clip Walk; avanza solo si el paso está libre
-    const step = bear.dir * 0.52 * dt;
+    const spd = bear.approach ? 0.9 : 0.52;
+    const step = bear.dir * spd * dt;
     const nz = bear.z + step;
     const nx = cx(nz) + bear.side * (hw(nz) + bear.off);
     if (!hitsObstacle(nx, nz, 1.25)) {
@@ -399,13 +385,14 @@ function updateBear(dt: number, px: number, pz: number) {
       bear.g.rotation.y +=
         Math.atan2(Math.sin(yaw - bear.g.rotation.y), Math.cos(yaw - bear.g.rotation.y)) *
         Math.min(1, dt * 2.4);
-      if (bear.timer <= 0) {
+      if (bear.timer <= 0 && !bear.approach) {
         bear.state = 'idle';
         bear.timer = rnd(2.5, 6);
         crossTo(bear, bear.idle);
       }
     } else {
       // árbol, roca o cabaña: se gira y se queda quieto un momento
+      bear.approach = false;
       bear.dir *= -1;
       bear.state = 'idle';
       bear.timer = rnd(1.2, 2.4);
@@ -487,6 +474,16 @@ export function updateFauna(dt: number, px: number, pz: number) {
     build();
     built = true;
     resetFauna(px, pz);
+  }
+  // durante la cinemática de entrada la fauna espera fuera de plano: así no
+  // aparece de golpe nada más terminar de cargar los modelos
+  if (isIntroFogActive()) {
+    for (const d of deerList) if (d.g.visible) d.g.visible = false;
+    if (bear) {
+      bear.active = false;
+      bear.g.visible = false;
+    }
+    return;
   }
   aimProbe(px, pz);
   for (const d of deerList) updateDeer(d, dt, px, pz);

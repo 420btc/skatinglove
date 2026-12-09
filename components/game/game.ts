@@ -1076,8 +1076,6 @@ function tick() {
     }
   }
   if (fallen || arriving || introActive || photoCine) turn = push = 0;
-  // en la pirueta se puede seguir impulsando hacia delante, pero no girar
-  else if (groundSpin) turn = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {

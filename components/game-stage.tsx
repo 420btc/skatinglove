@@ -315,11 +315,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               Mundo infinito
             </button>
           )}
-          {endless && (
-            <button id="light-open" type="button">
-              Luz y hora
-            </button>
-          )}
+          <button id="light-open" type="button">
+            {endless ? 'Luz y hora' : 'Luz'}
+          </button>
           <div id="atmo-editor">
             <div className="ice-title">Niebla</div>
             <label className="ice-row">
@@ -448,18 +446,19 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </div>
         </div>
       </div>
-      {endless && (
       <div id="light-panel" aria-hidden="true">
         <div className="light-card" role="dialog" aria-modal="true" aria-label="Luz y hora">
           <div className="light-head">
             <div>
               <p className="light-eyebrow">Atmósfera</p>
-              <h2 className="light-title">Luz y hora</h2>
+              <h2 className="light-title">{endless ? 'Luz y hora' : 'Luz'}</h2>
             </div>
             <button id="light-close" type="button" aria-label="Cerrar el panel de luz">
               ×
             </button>
           </div>
+          {endless && (
+            <>
           <div className="light-quick">
             <button id="light-dawn" type="button">
               Amanecer
@@ -493,6 +492,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               <input id="light-speed" type="range" min="0.5" max="6" step="0.5" defaultValue="1" />
             </label>
           </div>
+          </>
+        )}
           <div className="light-section">
             <div className="ice-title">Sol y sombras</div>
             <label className="light-field">
@@ -550,12 +551,12 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </button>
           <span id="light-status" />
           <p className="light-note">
-            Restaurar vuelve a la luz de día original y desactiva el ciclo. Se guarda solo en este
-            dispositivo.
+            {endless
+              ? 'Restaurar vuelve a la luz de día original y desactiva el ciclo. Se guarda solo en este dispositivo.'
+              : 'Restaurar vuelve a la luz original. Se guarda solo en este dispositivo.'}
           </p>
         </div>
       </div>
-      )}
       {endless && (
         <button id="endless-menu-btn" type="button" onClick={() => toggleMenu(true)}>
           Menú

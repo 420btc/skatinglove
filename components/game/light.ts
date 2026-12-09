@@ -14,6 +14,7 @@ import {
 // atardecer y noche; de noche el hielo emite una luz azul suave.
 
 const STORAGE_KEY = 'rio:light:v1';
+const STORY_KEY = 'rio:light:story:v1';
 const DEG = Math.PI / 180;
 const SUN_R = 34.9;
 const H0 = 8.49; // hora que reproduce la luz original
@@ -67,6 +68,8 @@ const state = {
 let iceMat: any = null;
 let endlessMode = false;
 let active = false;
+// cada modo guarda su propia luz: la noche del infinito no toca el recorrido
+const storeKey = () => (endlessMode ? STORAGE_KEY : STORY_KEY);
 let biomeColor: T.Color | null = null;
 let biomeFog: T.Color | null = null;
 let bound = false;
@@ -94,7 +97,7 @@ const fmtHour = (hour: number) => {
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    const saved = JSON.parse(localStorage.getItem(storeKey()) || 'null');
     if (!saved) return false;
     if (Number.isFinite(saved.hour)) state.hour = ((saved.hour % 24) + 24) % 24;
     if (typeof saved.cycle === 'boolean') state.cycle = saved.cycle;
@@ -406,18 +409,30 @@ function bind() {
 }
 
 // ——— API del juego ———
-// Solo el río infinito tiene reloj y hora: el modo historia conserva su luz
-// original sin tocar sol, ambiente, fondo ni hielo.
+// La luz está disponible en los dos modos; el reloj, la hora y el ciclo
+// día/noche solo se activan en el río infinito.
 export function initLight(iceMaterial: any, endless: boolean) {
-  if (!endless) return;
   active = true;
   iceMat = iceMaterial;
-  endlessMode = true;
+  endlessMode = !!endless;
   const saved = load();
-  // en el río infinito siempre hay paso del día y la noche
-  state.cycle = true;
-  state.manual = false;
-  if (!saved) state.intensity = 1;
+  state.cycle = endlessMode;
+  if (endlessMode) {
+    state.manual = false;
+    if (!saved) state.intensity = 1;
+  } else if (!saved) {
+    state.hour = H0;
+    state.elev = 41.2;
+    state.az = AZ0;
+    state.manual = false;
+    state.intensity = 1.15;
+    state.color = '#ffe9cf';
+    state.ambient = 0.55;
+    state.sky = '#2f4463';
+    state.glow = 0.55;
+    state.colorTouched = false;
+    state.skyTouched = false;
+  }
   bind();
   syncUi();
   syncClock();
@@ -459,7 +474,7 @@ export function isLightActive() {
 export function resetLight() {
   if (!active) return;
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(storeKey());
   } catch {}
   state.hour = H0;
   state.cycle = false;
@@ -467,7 +482,7 @@ export function resetLight() {
   state.elev = 41.2;
   state.az = AZ0;
   state.manual = false;
-  state.intensity = 1;
+  state.intensity = endlessMode ? 1 : 1.15;
   state.color = '#ffe9cf';
   state.ambient = 0.55;
   state.sky = '#2f4463';
@@ -486,7 +501,7 @@ export function getLightSettings() {
 export function saveLight() {
   if (!active) return false;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(storeKey(), JSON.stringify(state));
     return true;
   } catch {
     return false;
