@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Pause, Sparkles, X } from 'lucide-react'
+import { ArrowUp, CircleStop, Pause, Sparkles, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 
 const MOBILE_TRICKS = [
@@ -11,6 +11,7 @@ const MOBILE_TRICKS = [
   { action: 'KeyF', label: 'Biellmann' },
   { action: 'ArrowUp', label: 'Mortal' },
   { action: 'KeyG', label: 'Espiral' },
+  { action: 'Spin', label: 'Giro 360' },
 ]
 
 export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
@@ -420,35 +421,58 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       {touchUI && (
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
-            <button
-              type="button"
-              className="ma-btn"
-              onClick={() => setTricksOpen(true)}
-              aria-label="Abrir trucos"
-            >
-              <Sparkles aria-hidden="true" />
-              <span>Trucos</span>
-            </button>
-            {endless && (
+            <div className="ma-row">
               <button
                 type="button"
                 className="ma-btn"
-                onClick={() => toggleMenu(true)}
-                aria-label="Abrir menú de partida"
+                onClick={() => setTricksOpen(true)}
+                aria-label="Abrir trucos"
               >
-                <Pause aria-hidden="true" />
-                <span>Pausa</span>
+                <Sparkles aria-hidden="true" />
+                <span>Trucos</span>
               </button>
-            )}
-            <button
-              type="button"
-              className="ma-btn ma-jump"
-              onClick={() => runMobileAction('jump')}
-              aria-label="Saltar"
-            >
-              <ArrowUp aria-hidden="true" />
-              <span>Salto</span>
-            </button>
+              {endless && (
+                <button
+                  type="button"
+                  className="ma-btn"
+                  onClick={() => toggleMenu(true)}
+                  aria-label="Abrir menú de partida"
+                >
+                  <Pause aria-hidden="true" />
+                  <span>Pausa</span>
+                </button>
+              )}
+            </div>
+            <div className="ma-row">
+              <button
+                type="button"
+                className="ma-btn ma-brake"
+                aria-label="Frenar"
+                onPointerDown={(event) => {
+                  event.preventDefault()
+                  try {
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                  } catch {}
+                  gameRef.current?.setMobileBrake(true)
+                }}
+                onPointerUp={() => gameRef.current?.setMobileBrake(false)}
+                onPointerCancel={() => gameRef.current?.setMobileBrake(false)}
+                onPointerLeave={() => gameRef.current?.setMobileBrake(false)}
+                onLostPointerCapture={() => gameRef.current?.setMobileBrake(false)}
+              >
+                <CircleStop aria-hidden="true" />
+                <span>Frena</span>
+              </button>
+              <button
+                type="button"
+                className="ma-btn ma-jump"
+                onClick={() => runMobileAction('jump')}
+                aria-label="Saltar"
+              >
+                <ArrowUp aria-hidden="true" />
+                <span>Salto</span>
+              </button>
+            </div>
           </div>
           {mobileHint && !tricksOpen && (
             <div className="mobile-hint" role="status">

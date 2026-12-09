@@ -1241,11 +1241,12 @@
 /* ——— portada de inicio ——— */
 .start-screen.mobile-start {
   place-items: end center;
-  padding-bottom: calc(11vh + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(11vh + 16px + env(safe-area-inset-bottom, 0px));
   touch-action: manipulation;
 }
 .mobile-start .start-bg {
   object-fit: contain;
+  object-position: center 32%;
 }
 .mobile-start .start-bg-blur {
   position: absolute;
@@ -1380,7 +1381,7 @@
   z-index: 7;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: 10px;
   transition: opacity 0.2s ease;
 }
@@ -1391,6 +1392,11 @@
 }
 .game-root.game-mobile #chars.show ~ .mobile-hint {
   display: none;
+}
+.game-root.game-mobile .ma-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .game-root.game-mobile .ma-btn {
   display: inline-flex;
@@ -1409,7 +1415,7 @@
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   color: #f5edff;
-  font: 600 9px/1 'Segoe UI', system-ui, sans-serif;
+  font: 600 10px/1 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;
@@ -1425,13 +1431,19 @@
   background: linear-gradient(150deg, #bfefff, #c9b6ff);
   border-color: rgba(255, 255, 255, 0.8);
   color: #241c46;
-  font-size: 10px;
+  font-size: 11px;
   box-shadow: 0 16px 38px rgba(120, 180, 255, 0.4), 0 8px 20px rgba(6, 4, 20, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 .game-root.game-mobile .ma-jump svg {
   width: 26px;
   height: 26px;
+}
+.game-root.game-mobile .ma-brake {
+  background: linear-gradient(160deg, rgba(86, 48, 74, 0.82), rgba(30, 18, 46, 0.62));
+  border-color: rgba(255, 205, 160, 0.5);
+  color: #ffe6c9;
+  touch-action: none;
 }
 
 /* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */
@@ -1453,11 +1465,14 @@
   height: 58px;
   min-height: 58px;
   padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   border-radius: 50%;
   background: linear-gradient(160deg, rgba(48, 38, 94, 0.78), rgba(22, 16, 48, 0.55));
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: 0 12px 30px rgba(6, 4, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  font: 600 9px/1 'Segoe UI', system-ui, sans-serif;
+  font: 600 10px/1 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;
@@ -1484,6 +1499,16 @@
 }
 .game-root.game-mobile #charList.open {
   transform: none;
+}
+.game-root.game-mobile #charList::before {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 38px;
+  height: 4px;
+  margin-bottom: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
 }
 /* en táctil el panel solo se abre con el botón, no con :hover/:focus */
 .game-root.game-mobile #chars:hover #charList:not(.open),
@@ -1750,10 +1775,11 @@
   font-size: 22px;
 }
 .menu-mobile.menu-cover {
-  padding-bottom: calc(11vh + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(11vh + 16px + env(safe-area-inset-bottom, 0px));
 }
 .menu-mobile.menu-cover .menu-cover-bg {
   object-fit: contain;
+  object-position: center 32%;
 }
 .menu-mobile.menu-cover .menu-cover-bg-blur {
   position: absolute;
@@ -1798,7 +1824,10 @@
 @media (max-height: 480px) {
   .game-root.game-mobile .mobile-actions {
     flex-direction: row;
-    align-items: center;
+    align-items: flex-end;
+    gap: 7px;
+  }
+  .game-root.game-mobile .ma-row {
     gap: 7px;
   }
   .game-root.game-mobile .ma-btn {

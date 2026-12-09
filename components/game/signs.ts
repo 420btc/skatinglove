@@ -91,13 +91,16 @@ const verGlowBase = new T.SpriteMaterial({
 // meshes del botón que el juego usa para el raycast del clic
 export const photoButtons: any[] = [];
 const verPulses: any[] = [];
+// en pantallas táctiles el botón VER (y su placa) se amplía para el dedo
+const TOUCH_BTN_SCALE =
+  typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 1.35 : 1;
 
 // latido del botón: escala y brillo, para que se note que se puede pulsar
 export function updatePhotoButtons(t: number) {
   for (let i = 0; i < verPulses.length; i++) {
     const p = verPulses[i];
     const k = Math.sin(t * 3 + i * 0.7);
-    p.group.scale.setScalar(1 + 0.06 * k);
+    p.group.scale.setScalar((1 + 0.06 * k) * TOUCH_BTN_SCALE);
     if (p.glow && p.glow.material) p.glow.material.opacity = 0.4 + 0.3 * (k * 0.5 + 0.5);
   }
 }

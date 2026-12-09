@@ -1615,10 +1615,17 @@ export function triggerMobileAction(action) {
   if (action === 'spawn:rail') spawnParkAhead('rail');
   else if (action === 'spawn:quarter') spawnParkAhead('quarter');
 }
+// freno táctil mantenido: equivale a la flecha abajo / tecla S
+export function setMobileBrake(on) {
+  keys.ArrowDown = on ? 1 : 0;
+  if (on) sound();
+}
 
 export function stopGame() {
   running = false;
   stopped = true;
+  // ninguna tecla (incluido el freno táctil) debe quedar pulsada al salir
+  for (const k in keys) keys[k] = 0;
   introActive = false;
   stopWind(0.25);
   grind = null;
