@@ -4,7 +4,7 @@ import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
-import { initSteps, skateSteps } from './audio';
+import { initSteps, skateSteps, startWind, stopWind } from './audio';
 import { bindIceUi } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog } from './atmosphere';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
@@ -1020,7 +1020,7 @@ function tick() {
     // ——— espiral arabesque: equilibrio sobre una pierna, la otra estirada atrás
     if (spiral >= 0) {
       spiral += dt;
-      const DUR = 3,
+      const DUR = 5,
         FADE = 0.4;
       if (spiral >= DUR) spiral = -1;
       else {
@@ -1357,6 +1357,7 @@ function tick() {
       if (introT >= INTRO_T) {
         introActive = false;
         introDof = 1;
+        stopWind(0.5);
         hideClouds();
         ren.domElement.style.filter = '';
         cam.fov = baseFov;
@@ -1442,6 +1443,8 @@ function startIntroCinematic() {
   cam.fov = 46;
   cam.updateProjectionMatrix();
   showClouds(introCloudStart, introCamStart);
+  // viento suave entre las nubes que se apaga durante el descenso
+  startWind(INTRO_LEAD + INTRO_CUT, INTRO_T - INTRO_LEAD - INTRO_CUT);
   ren.domElement.style.filter = 'saturate(0.06) contrast(1.05) brightness(0.9)';
   const fade = document.getElementById('cine-fade');
   if (fade) {
@@ -1600,6 +1603,7 @@ export function stopGame() {
   running = false;
   stopped = true;
   introActive = false;
+  stopWind(0.25);
   grind = null;
   ramp = null;
   tilt = 0;

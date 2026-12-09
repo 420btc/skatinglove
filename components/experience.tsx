@@ -6,6 +6,7 @@ import GameStage from '@/components/game-stage'
 import MenuExperience from '@/components/menu-experience'
 import Snowfall from '@/components/snowfall'
 import { startSoundtrack, fadeOutSoundtrack } from '@/lib/soundtrack'
+import { primeWind } from '@/components/game/audio'
 
 type Phase = 'start' | 'blade' | 'skate' | 'menu'
 
@@ -44,8 +45,10 @@ export default function Experience() {
   const [fading, setFading] = useState(false)
 
   const begin = useCallback(() => {
-    // la banda sonora arranca con el gesto del botón (autoplay permitido)
+    // la banda sonora arranca con el gesto del botón (autoplay permitido);
+    // el viento de la intro se prepara aquí para que el navegador lo permita
     startSoundtrack()
+    primeWind()
     setPhase('blade')
   }, [])
 

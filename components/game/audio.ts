@@ -11,7 +11,7 @@ let ac: AudioContext | null = null,
 
 // los pies tocan el hielo en stride = 5π/6 + kπ (ver la animación de patinaje)
 const CONTACT = (5 * Math.PI) / 6,
-  VOL = 0.33,
+  VOL = 0.23,
   PER_STEP = 0.6;
 
 function findOnsets(b: AudioBuffer) {
@@ -89,4 +89,80 @@ export function skateSteps(active: boolean, stride: number) {
   if (b === beat) return;
   beat = b;
   if (ready && active) shot();
+}
+
+// ——— viento de la cinemática de entrada ———
+// ruido marrón filtrado (suave, sin siseo) que suena leve al empezar el viaje
+// entre las nubes y se apaga del todo mientras la cámara baja al personaje
+let wctx: AudioContext | null = null,
+  wgain: GainNode | null = null;
+
+const WIND_PEAK = 0.25;
+
+export function primeWind() {
+  if (wctx) {
+    if (wctx.state === 'suspended') wctx.resume().catch(() => {});
+    return;
+  }
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    wctx = new Ctx();
+  } catch {
+    return;
+  }
+  const ctx = wctx;
+  // 4 s de ruido marrón en bucle: base cálida y sin grano
+  const len = Math.floor(ctx.sampleRate * 4),
+    buffer = ctx.createBuffer(1, len, ctx.sampleRate),
+    data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    data[i] = last * 2.6;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 200;
+  hp.Q.value = 0.5;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1300;
+  lp.Q.value = 0.6;
+  // ráfaga muy lenta: el filtro se abre y cierra sin silbidos
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.08;
+  const depth = ctx.createGain();
+  depth.gain.value = 200;
+  lfo.connect(depth).connect(lp.frequency);
+  lfo.start();
+  wgain = ctx.createGain();
+  wgain.gain.value = 0;
+  src.connect(hp).connect(lp).connect(wgain).connect(ctx.destination);
+  src.start();
+}
+
+// entra suave al 50%, se mantiene y baja a cero durante el descenso
+export function startWind(hold = 5.2, fade = 3) {
+  primeWind();
+  if (!wctx || !wgain) return;
+  if (wctx.state === 'suspended') wctx.resume().catch(() => {});
+  const t = wctx.currentTime,
+    g = wgain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(WIND_PEAK, t + 1);
+  g.setValueAtTime(WIND_PEAK, t + Math.max(1, hold));
+  g.linearRampToValueAtTime(0, t + Math.max(1, hold) + fade);
+}
+
+export function stopWind(fade = 0.4) {
+  if (!wctx || !wgain) return;
+  const t = wctx.currentTime,
+    g = wgain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(0, t + Math.max(0.02, fade));
 }
