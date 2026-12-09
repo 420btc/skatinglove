@@ -1692,7 +1692,7 @@ function tick() {
     // ——— cinemática de la foto: zoom en primera persona y vuelta ———
     photoCine.t += dt;
     const T_ZOOM = 2.2,
-      T_HOLD = 3.2,
+      T_HOLD = photoCine.hold,
       T_BACK = 1.5,
       T1 = T_ZOOM,
       T2 = T1 + T_HOLD,
@@ -1813,6 +1813,7 @@ function startPhotoView(view) {
     fromLook: look.clone(),
     camPos: view.camPos.clone(),
     target: view.target.clone(),
+    hold: view.hold ?? 3.2,
   };
 }
 

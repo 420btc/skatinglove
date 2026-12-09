@@ -117,7 +117,90 @@ function addPine(parent, x, z) {
   parent.add(cap);
 }
 
-function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true) {
+// ——— panel con texto en vez de foto (cartel de la dedicatoria) ———
+function wrapSignLines(ctx, text, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    const words = para.trim().split(/\s+/);
+    let line = '',
+      lines = [];
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (line && ctx.measureText(test).width > maxW) {
+        lines.push(line);
+        line = w;
+      } else line = test;
+    }
+    if (line) lines.push(line);
+    if (lines.length) out.push(lines);
+  }
+  return out;
+}
+function textTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 1366;
+  const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, 0, c.height);
+  bg.addColorStop(0, '#2b1e38');
+  bg.addColorStop(0.55, '#1d1428');
+  bg.addColorStop(1, '#140e1f');
+  x.fillStyle = bg;
+  x.fillRect(0, 0, c.width, c.height);
+  // vetas suaves, como madera pintada
+  for (let i = 0; i < 90; i++) {
+    const yy = Math.random() * c.height;
+    x.strokeStyle = `rgba(255,255,255,${0.012 + Math.random() * 0.02})`;
+    x.lineWidth = 1 + Math.random() * 2;
+    x.beginPath();
+    x.moveTo(0, yy);
+    x.bezierCurveTo(
+      c.width * 0.3,
+      yy + (Math.random() * 24 - 12),
+      c.width * 0.7,
+      yy + (Math.random() * 24 - 12),
+      c.width,
+      yy,
+    );
+    x.stroke();
+  }
+  // marco interior
+  x.strokeStyle = 'rgba(255,205,240,0.35)';
+  x.lineWidth = 6;
+  x.strokeRect(44, 44, c.width - 88, c.height - 88);
+  x.strokeStyle = 'rgba(255,205,240,0.14)';
+  x.lineWidth = 2;
+  x.strokeRect(62, 62, c.width - 124, c.height - 124);
+  // texto centrado, con las mismas pausas que la dedicatoria
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  // los mensajes cortos van con letra mucho más grande
+  const short = text.trim().length <= 28;
+  x.font = `italic 600 ${short ? 108 : 54}px Georgia, "Times New Roman", serif`;
+  x.shadowColor = 'rgba(8,4,16,0.85)';
+  x.shadowBlur = 10;
+  const paras = wrapSignLines(x, text, c.width - 190),
+    lh = short ? 132 : 82,
+    gap = 34;
+  let total = 0;
+  paras.forEach((lines, i) => {
+    total += lines.length * lh + (i < paras.length - 1 ? gap : 0);
+  });
+  let y = c.height / 2 - total / 2 + lh / 2;
+  x.fillStyle = '#f7ebff';
+  for (let i = 0; i < paras.length; i++) {
+    for (const line of paras[i]) {
+      x.fillText(line, c.width / 2, y);
+      y += lh;
+    }
+    if (i < paras.length - 1) y += gap;
+  }
+  const t = new T.CanvasTexture(c);
+  t.anisotropy = 8;
+  return t;
+}
+
+function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true, text = null) {
   const g = new T.Group();
   const postGeo = new T.BoxGeometry(0.16, 3.1, 0.16);
   for (const s of [-1, 1]) {
@@ -132,28 +215,31 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true) {
   board.castShadow = board.receiveShadow = true;
   g.add(board);
 
-  const photoMat = new T.MeshBasicMaterial({ color: 0x181818 });
+  const photoMat = new T.MeshBasicMaterial(
+    text ? { map: textTexture(text) } : { color: 0x181818 },
+  );
   const photo = new T.Mesh(new T.PlaneGeometry(1.65, 2.2), photoMat);
   photo.position.set(0, 1.8, 0.115);
   g.add(photo);
-  new T.TextureLoader().load(photoUrl, (tex) => {
-    tex.anisotropy = 4;
-    photoMat.map = tex;
-    photoMat.color.set(0xffffff);
-    photoMat.needsUpdate = true;
-    // respeta la proporción real de cada foto (vertical u horizontal) sin deformarla
-    const aspect = tex.image.width / tex.image.height;
-    const maxW = 1.65,
-      maxH = 2.2;
-    let w = maxW,
-      h = w / aspect;
-    if (h > maxH) {
-      h = maxH;
-      w = h * aspect;
-    }
-    photo.geometry.dispose();
-    photo.geometry = new T.PlaneGeometry(w, h);
-  });
+  if (!text)
+    new T.TextureLoader().load(photoUrl, (tex) => {
+      tex.anisotropy = 4;
+      photoMat.map = tex;
+      photoMat.color.set(0xffffff);
+      photoMat.needsUpdate = true;
+      // respeta la proporción real de cada foto (vertical u horizontal) sin deformarla
+      const aspect = tex.image.width / tex.image.height;
+      const maxW = 1.65,
+        maxH = 2.2;
+      let w = maxW,
+        h = w / aspect;
+      if (h > maxH) {
+        h = maxH;
+        w = h * aspect;
+      }
+      photo.geometry.dispose();
+      photo.geometry = new T.PlaneGeometry(w, h);
+    });
 
   for (const [w, h, px, py] of [
     [1.95, 0.07, 0, 2.96],
@@ -227,11 +313,19 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true) {
   g.position.set(x, baseY, z);
   g.rotation.y = angle;
   scene.add(g);
-  // datos de la "vista de foto" para la cinemática al pulsar VER
+  // datos de la "vista" para la cinemática al pulsar VER
   g.updateMatrixWorld(true);
   const viewTarget = g.localToWorld(new T.Vector3(0, 1.8, 0.3));
-  const viewCam = g.localToWorld(new T.Vector3(0, 1.8, 5.4));
-  btn.userData.view = { target: viewTarget, camPos: viewCam, x, z };
+  // el cartel de texto se mira más de cerca y se mantiene más tiempo
+  const viewCam = g.localToWorld(new T.Vector3(0, 1.8, text ? 3.4 : 5.4));
+  btn.userData.view = {
+    target: viewTarget,
+    camPos: viewCam,
+    x,
+    z,
+    // los textos cortos necesitan menos tiempo de lectura
+    hold: text ? Math.min(9, 3.5 + text.length * 0.03) : 3.2,
+  };
   photoButtons.push(btn);
 }
 
@@ -257,3 +351,69 @@ for (const s of LAYOUT) {
   const angle = Math.atan2(cx(s.z) - x, s.islet ? 14 : 20);
   buildSign(s.photo, x, s.z, baseY, angle, s.islet, s.tree !== false);
 }
+
+// ——— cartel de madera del km 33 con una dedicatoria en vez de foto ———
+const DEDICATION =
+  'Gracias por haber estado ahí en los momentos duros y complicados, en los bonitos y en los no tan bonitos.\n' +
+  'Quiero un río infinito de momentos y de experiencias contigo.\n' +
+  'No lo olvides.';
+const dZ = -33,
+  dSide = 1,
+  dX = cx(dZ) + dSide * (hw(dZ) + 0.6),
+  dAngle = Math.atan2(cx(dZ) - dX, 20);
+buildSign(null, dX, dZ, 0.72, dAngle, false, true, DEDICATION);
+
+// ——— segundo cartel del km 33, en la otra orilla: "Te quiero x33" ———
+const lZ = -33,
+  lSide = -1,
+  lX = cx(lZ) + lSide * (hw(lZ) + 0.6),
+  lAngle = Math.atan2(cx(lZ) - lX, 20);
+buildSign(null, lX, lZ, 0.72, lAngle, false, true, 'Te quiero x33');
+
+// ——— cartel del metro 666 ———
+const kZ = -666,
+  kSide = -1,
+  kX = cx(kZ) + kSide * (hw(kZ) + 0.6),
+  kAngle = Math.atan2(cx(kZ) - kX, 20);
+buildSign(
+  null,
+  kX,
+  kZ,
+  0.72,
+  kAngle,
+  false,
+  true,
+  'Este numero no me gusta pero creo que te daría 666 besos en menos de 6 minutos. Probamos?',
+);
+
+// ——— cartel del metro 420 ———
+const cZ = -420,
+  cSide = 1,
+  cX = cx(cZ) + cSide * (hw(cZ) + 0.6),
+  cAngle = Math.atan2(cx(cZ) - cX, 20);
+buildSign(
+  null,
+  cX,
+  cZ,
+  0.72,
+  cAngle,
+  false,
+  true,
+  'Este cartel me lo reservo yo en el metro 420. Para el Carlos fumón, que tiene que dejarlo ya de una maldita vez.',
+);
+
+// ——— cartel de la suerte del metro 777 ———
+const sZ = -777,
+  sSide = 1,
+  sX = cx(sZ) + sSide * (hw(sZ) + 0.6),
+  sAngle = Math.atan2(cx(sZ) - sX, 20);
+buildSign(
+  null,
+  sX,
+  sZ,
+  0.72,
+  sAngle,
+  false,
+  true,
+  'Este cartel es el de la suerte, si lo ves significa que podrás pedir abrazos infinitas veces durante infinito tiempo!',
+);
