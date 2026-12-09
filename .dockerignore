@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.gitignore
+docs
+public
+app
+components
+lib
+*.log

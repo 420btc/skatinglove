@@ -52,7 +52,7 @@ const cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
   box = new T.BoxGeometry(1, 1, 1);
 
 // ——— la patinadora: chica lowpoly con codos, rodillas y manos ———
-function buildModern() {
+export function buildModern() {
   const g = new T.Group();
   const knees = [],
     feet = [];

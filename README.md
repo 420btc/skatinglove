@@ -27,6 +27,7 @@ Todo está pensado como un recorrido emocional: la estela luminosa marca el cami
 - **Recuerdos**: carteles con fotos reales que se pueden "ver" con una pequeña cinemática.
 - **Final**: al llegar a la puerta del restaurante, la cámara entra en un menú privado.
 - **Mundo infinito / abierto**: un segundo recorrido sin meta (`/seguir`) con biomas, misiones, turbo, guardado y un skatepark low-poly para hacer grinds.
+- **Multijugador**: salas privadas con contraseña en el mundo infinito para patinar acompañado en tiempo real.
 
 ## Capturas del juego
 
@@ -74,7 +75,19 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 - **Grinds**: al pasar por encima de una barra (o caer cerca de ella) la patinadora se engancha, desliza con chispas de nieve, suma puntos y trucos, y puede saltar con `Espacio`. Sobre el raíl, **mover el ratón** cambia el estilo: arriba *a una pierna*, abajo *de lado* y al volver al punto inicial *normal*.
 - **Quarters**: se suben completos siguiendo la curva (los patines se mantienen pegados y el cuerpo se inclina con el ángulo real de la rampa) y se sale por el labio con un mini salto para enlazar trucos aéreos.
 
-### 4. El menú (después del río)
+### 4. Multijugador (salas con contraseña)
+
+El modo infinito puede jugarse acompañado. Desde **Menú → Multijugador** se crea una sala protegida por contraseña o se entra con un código de 6 caracteres:
+
+- **Salas privadas**: código corto y contraseña obligatoria (4–32 caracteres), plazas configurables (2–12) y anfitrión con traspaso automático.
+- **Patinaje compartido**: cada jugador ve al resto con su avatar animado, nombre y anilla de color. Al entrar apareces junto al anfitrión para patinar en el mismo tramo del río.
+- **Tiempo real**: posición, saltos, altura y grinds se sincronizan a ~16 Hz con interpolación suave. La interfaz muestra latencia, jugadores en línea y estado de la conexión.
+- **Reconexión**: si se corta la red, el cliente reintenta solo y recupera su sitio durante 30 s; las desconexiones se detectan al instante.
+- **Servidor propio**: WebSocket en JavaScript sin dependencias (`server/multiplayer-server.mjs`), con validación de todos los mensajes y límites anti-abuso.
+
+Configuración y operación: [docs/multijugador.md](docs/multijugador.md) · Informe de validación: [docs/validacion-multijugador.md](docs/validacion-multijugador.md).
+
+### 5. El menú (después del río)
 Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de tercio:
 
 - Tres "sorpresas" configurables, cada una protegida por un **código de 4 cifras**.
@@ -96,6 +109,7 @@ Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de
 | Cambiar estilo de grind | Mover el ratón arriba/abajo sobre el raíl |
 | Turbo (modo infinito) | 6 clics rápidos seguidos |
 | Pausa y partida (modo infinito) | `Esc` o botón **Menú** |
+| Salas multijugador (modo infinito) | **Menú → Multijugador** |
 | Ver una foto | Clic en el botón **VER** del cartel |
 
 El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa esquina: personaje, atmósfera, color del río, salto al restaurante, acceso al **Mundo infinito** y controles de música (pausar, reiniciar y volumen).
@@ -113,6 +127,7 @@ El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa 
 | Componentes UI | **shadcn/ui** (estilo *base-nova*), `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge` |
 | Iconografía | **Lucide React** |
 | Audio | **Web Audio API** (detección de pasos sobre `sound1.mp3`) y reproducción de la banda sonora *Copos de Nieve* |
+| Tiempo real | **WebSocket nativo** en un servidor Node.js propio (sin dependencias), mensajes JSON y reconexión con token |
 | Persistencia | **localStorage** para menús, volumen, ajustes de niebla, profundidad de campo, color del río y guardado del modo infinito |
 | Analítica | **Vercel Analytics** (solo en producción) |
 | Tipografía | **Cormorant Garamond** desde Google Fonts |
@@ -123,20 +138,32 @@ Además se usan recursos generados en tiempo real: texturas de hielo, niebla, re
 ## Estructura del proyecto
 
 ```text
+instrumentation.ts    Arranque automático del servidor de salas con el juego
+Dockerfile.multiplayer  Imagen del servidor de salas para Railway/Render/Fly/VPS
 app/                  Layout, metadatos y estilos globales
   seguir/page.tsx     Modo infinito: monta el juego sin meta
 components/
   experience.tsx      Orquesta las fases: portada → juego → menú
   blade-intro.tsx     Animación de la cuchilla luminosa
   game-stage.tsx      HUD, menú de trucos y menú de partida
+  multiplayer-panel.tsx  Panel de crear y unirse a salas
   game/               Motor 3D (mundo, hielo, personaje, audio, efectos…)
     endless.ts        Curvas del río infinito, biomas, misiones y guardado
+    multiplayer.ts    Cliente de salas, reconexión y sincronización
+    remote-skaters.ts Avatares remotos interpolados
     skatepark.ts      Barras de grind y quarters low-poly, detección y piezas
     world.ts          Generación de chunks y unión del decorado
   menu-experience.tsx Menú del restaurante y panel de administración
   ui/                 Componentes base de shadcn/ui
 lib/
   soundtrack.ts       Música, fundidos y controles de volumen
+server/
+  multiplayer-server.mjs  Servidor WebSocket de salas (sin dependencias)
+  test-multiplayer.mjs    Pruebas de integración de salas y sincronización
+docs/
+  multijugador.md         Configuración y operación del servidor
+  despliegue-vercel.md    Guía de despliegue en Vercel + servidor de salas
+  validacion-multijugador.md  Informe de compatibilidad y estabilidad
 public/
   images/             Fotos de los carteles y del menú
   models/             Recursos de audio y modelo 3D
@@ -160,9 +187,30 @@ pnpm build
 pnpm start
 ```
 
+El servidor de salas del multijugador **se inicia automáticamente** al arrancar el juego: no hay que abrir nada más. El cliente se conecta por defecto a `ws://<host del juego>:8787`. En red local, abre el juego desde el móvil con la IP del PC y escribe esa misma IP en el panel de multijugador si hace falta. Toda la configuración y el diagnóstico están en [docs/multijugador.md](docs/multijugador.md).
+
+Si prefieres ejecutar las salas por separado (o en otra máquina), usa `pnpm multiplayer`.
+
+Pruebas del servidor de salas:
+
+```bash
+pnpm test:multiplayer
+```
+
+## Despliegue
+
+La web puede desplegarse en **Vercel** sin configuración especial. El servidor de salas necesita un proceso Node persistente (Railway, Render, Fly.io o un VPS), porque mantiene conexiones WebSocket y las salas en memoria.
+
+1. Importa el repositorio en Vercel (Next.js) y despliega.
+2. Despliega `Dockerfile.multiplayer` en un host Node y anota su URL pública.
+3. En Vercel define `NEXT_PUBLIC_MULTIPLAYER_URL=wss://tu-servicio` y vuelve a desplegar.
+4. En el host de salas define `MP_ALLOWED_ORIGINS=https://tu-app.vercel.app`.
+
+Guía paso a paso, límites y verificación: [docs/despliegue-vercel.md](docs/despliegue-vercel.md).
+
 ## Privacidad
 
-La experiencia no envía datos personales a ningún servidor: los menús, códigos, volumen, ajustes visuales y la partida del modo infinito viven únicamente en tu navegador. Esa es también la razón de que todo sea tan personal.
+La experiencia guarda los menús, códigos, volumen, ajustes visuales y la partida del modo infinito únicamente en tu navegador. La única excepción es el multijugador: al crear o unirse a una sala, tu nombre y la posición de tu patinadora se envían a tu propio servidor de salas para sincronizar la partida; no se envían a terceros. Esa es también la razón de que todo sea tan personal.
 
 ---
 

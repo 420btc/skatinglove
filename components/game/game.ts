@@ -47,6 +47,13 @@ import {
 } from './hearts';
 import { photoButtons, updatePhotoButtons } from './signs';
 import { createRail, createQuarter, findGrind, findLaunch } from './skatepark';
+import { mp } from './multiplayer';
+import {
+  applyMpPlayers,
+  applyMpStates,
+  updateRemoteSkaters,
+  clearRemoteSkaters,
+} from './remote-skaters';
 
 const keys: Record<string, number> = {};
 let ptr = null,
@@ -100,6 +107,23 @@ const endlessFogColor = new T.Color(0x7d93b8),
 // dirección inicial del sol idéntica al modo normal (x-26, 23, z-4) y radio del giro
 const SUN_R = 26.3,
   SUN_AZ0 = Math.atan2(-4, -26);
+// ——— puente multijugador: solo actúa cuando el mundo infinito está activo ———
+mp.onPlayers((players, self) => {
+  if (!endlessMode) return;
+  applyMpPlayers(players, self);
+});
+mp.onStates((list) => {
+  if (!endlessMode) return;
+  applyMpStates(list);
+});
+mp.onSpawn((spawn) => {
+  if (!endlessMode) return;
+  spawnBesideHost(spawn);
+});
+mp.onSelfJoined(() => {
+  if (!endlessMode) return;
+  mp.publishState(localNetState(), true);
+});
 // medición de FPS del contador de la esquina
 let fpsCount = 0,
   fpsStamp = performance.now();
@@ -341,6 +365,47 @@ function primeEndlessChunks() {
   for (let i = cur - 3; i <= cur + 2; i++) if (!chunks.has(i)) makeChunk(i);
   for (const i of [...chunks.keys()]) if (i < cur - 4 || i > cur + 4) dropChunk(i);
 }
+// ——— estado que viaja a los demás jugadores de la sala ———
+function localNetState() {
+  return {
+    x: Math.round(x * 100) / 100,
+    y: Math.round(y * 100) / 100,
+    z: Math.round(z * 100) / 100,
+    h: Math.round(h * 1000) / 1000,
+    sp: Math.round(Math.hypot(vx, vz) * 10) / 10,
+    a: air ? 1 : 0,
+    g: grind ? 1 : 0,
+  };
+}
+// al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
+function spawnBesideHost(spawn) {
+  if (stopped || !endlessMode || !spawn) return;
+  const sx = Number(spawn.x),
+    sz = Number(spawn.z);
+  if (!Number.isFinite(sx) || !Number.isFinite(sz)) return;
+  const heading = Number.isFinite(spawn.h) ? spawn.h : Math.PI;
+  const nz = sz - Math.cos(heading) * 3;
+  const lim = Math.max(0, hw(nz) - 0.8);
+  const nx = cx(nz) + Math.max(-lim, Math.min(lim, sx - Math.sin(heading) * 3 - cx(nz)));
+  x = nx;
+  z = nz;
+  h = heading;
+  vx = vz = y = vy = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  tilt = 0;
+  gyaw = 0;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  setTrickMenu(false);
+  placeEndlessCamera();
+  syncEndlessBiome();
+  primeEndlessChunks();
+  clock.getDelta();
+  say('Patina junto a tu sala', 2.6, true);
+}
 function applyEndlessState(saved) {
   z = Number.isFinite(saved.z) ? saved.z : ENDLESS_START;
   x = Number.isFinite(saved.x) ? saved.x : endlessCenter(z);
@@ -572,7 +637,21 @@ function land() {
   for (let j = 0; j < 10; j++) glints[j % 2].add(x + rnd(-1, 1), z + rnd(-1, 1));
   air = null;
 }
+// los campos de texto del multijugador no deben mover a la patinadora
+function isTypingTarget(e: Event) {
+  const el = e.target as HTMLElement | null;
+  if (!el) return false;
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable === true
+  );
+}
 addEventListener('keydown', (e) => {
+  if (isTypingTarget(e)) return;
+  // con el panel de salas abierto el juego está en pausa: no se salta ni se hacen trucos
+  if (document.getElementById('mp-overlay')) return;
   if (stopped) return;
   keys[e.code] = 1;
   sound();
@@ -1237,7 +1316,12 @@ function tick() {
   if (heartsEl) heartsEl.textContent = `♥ ${getHeartsFound()} / ${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
-  if (endlessMode) updateEndless(dt, t);
+  if (endlessMode) {
+    // avatares remotos + envío del estado propio a la sala
+    updateRemoteSkaters(dt, t);
+    mp.publishState(localNetState());
+    updateEndless(dt, t);
+  }
 
   if (arriving) {
     arriveT += dt;
@@ -1640,6 +1724,9 @@ export function stopGame() {
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);
+  // salir de la sala multijugador y retirar los avatares remotos
+  mp.leave();
+  clearRemoteSkaters();
   const tut = document.getElementById('tut-mouse');
   if (tut) tut.classList.remove('show');
   try {

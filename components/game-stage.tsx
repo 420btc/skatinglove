@@ -1,8 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, CircleStop, Pause, Sparkles, X } from 'lucide-react'
+import { ArrowUp, CircleStop, Pause, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
+import MultiplayerPanel from '@/components/multiplayer-panel'
+import { useMultiplayer } from '@/components/game/multiplayer'
 
 const MOBILE_TRICKS = [
   { action: 'KeyQ', label: 'Spagat' },
@@ -24,6 +26,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const touchUI = useTouchUI()
   const [tricksOpen, setTricksOpen] = useState(false)
   const [mobileHint, setMobileHint] = useState(false)
+  const [mpOpen, setMpOpen] = useState(false)
+  const mpState = useMultiplayer()
 
   useEffect(() => {
     let alive = true
@@ -60,17 +64,33 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     [endless],
   )
 
+  const openMultiplayer = useCallback(() => {
+    if (!endless) return
+    toggleMenu(false)
+    setTricksOpen(false)
+    document.getElementById('charList')?.classList.remove('open')
+    document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+    setMpOpen(true)
+    gameRef.current?.setEndlessPaused(true)
+  }, [endless, toggleMenu])
+
+  const closeMultiplayer = useCallback(() => {
+    setMpOpen(false)
+    if (!menuOpenRef.current) gameRef.current?.setEndlessPaused(false)
+  }, [])
+
   useEffect(() => {
     if (!endless) return
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         e.preventDefault()
-        toggleMenu()
+        if (mpOpen) closeMultiplayer()
+        else toggleMenu()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [endless, toggleMenu])
+  }, [endless, toggleMenu, mpOpen, closeMultiplayer])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -245,6 +265,11 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           <button type="button" data-c="modern" className="on">
             Nueva
           </button>
+          {endless && (
+            <button id="mp-open" type="button" onClick={openMultiplayer}>
+              Multijugador
+            </button>
+          )}
           {!endless && (
             <button id="teleport" type="button">
               Ir al restaurante
@@ -391,6 +416,21 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           Menú
         </button>
       )}
+      {endless && (mpState.status === 'joined' || mpState.status === 'reconnecting') && (
+        <button
+          id="mp-badge"
+          type="button"
+          onClick={openMultiplayer}
+          aria-label="Abrir la sala multijugador"
+        >
+          <span className={`mp-live-dot${mpState.status === 'reconnecting' ? ' waiting' : ''}`} />
+          <span className="mp-badge-code">{mpState.room?.code ?? 'SALA'}</span>
+          <span className="mp-badge-count">
+            <Users aria-hidden="true" />
+            {mpState.players.filter((p) => p.online).length}
+          </span>
+        </button>
+      )}
       {endless && menuOpen && (
         <div id="endless-menu" role="dialog" aria-modal="true" onClick={() => toggleMenu(false)}>
           <div className="endless-panel" onClick={(event) => event.stopPropagation()}>
@@ -400,6 +440,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             <div className="endless-actions">
               <button type="button" onClick={() => toggleMenu(false)}>
                 Continuar
+              </button>
+              <button type="button" onClick={openMultiplayer}>
+                Multijugador · salas
               </button>
               <button type="button" onClick={saveNow}>
                 Guardar partida
@@ -418,6 +461,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </div>
         </div>
       )}
+      {endless && mpOpen && <MultiplayerPanel onClose={closeMultiplayer} />}
       {touchUI && (
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
