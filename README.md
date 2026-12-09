@@ -63,6 +63,7 @@ El escenario se genera por fragmentos (chunks) a medida que avanzas, así que el
 - Personaje clásico modelado con geometría procedural, animación de patinaje, frenada y trucos aéreos.
 - Avatar 3D alternativo (Quaternius *Animated Woman*, CC0) con esqueleto animado mediante código.
 - Fauna viva: ciervos pastando en las orillas y un oso polar entre los árboles. Si te acercas mucho a un ciervo, se detiene, te mira de frente y suelta corazones rojos como si estuviera enamorado. Al alejarte, se queda pensando con una nube de pensamiento y frases dulces.
+- **Golden retriever**: el modelo GLB `hanna1k.glb` (3k triángulos, hecho con Meshy) con sus animaciones `dog_idle`, `dog_walk` y `dog_run`. Espera en la puerta del restaurante y, en el mundo infinito, nos acompaña corriendo por la orilla. La altura de las patas se mide por clip para que queden exactamente sobre la nieve y el hielo.
 - HUD con distancia, corazones, letras BESO, progreso y contador de FPS.
 
 ### 3. El mundo infinito / abierto (Río sin final)
@@ -75,6 +76,7 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 - **Skatepark low-poly**: barras de grind y quarters generados en los laterales del río (al principio aparece una única barra centrada, lejos del punto de salida). También se pueden colocar delante de la patinadora desde el menú de trucos (clic derecho → **Barra de grind** / **Quarter**).
 - **Grinds**: al pasar por encima de una barra (o caer cerca de ella) la patinadora se engancha, desliza con chispas de nieve, suma puntos y trucos, y puede saltar con `Espacio`. Sobre el raíl, **mover el ratón** cambia el estilo: arriba *a una pierna*, abajo *de lado* y al volver al punto inicial *normal*.
 - **Quarters**: se suben completos siguiendo la curva (los patines se mantienen pegados y el cuerpo se inclina con el ángulo real de la rampa) y se sale por el labio con un mini salto para enlazar trucos aéreos.
+- **El golden compañero**: el mismo perro de la puerta corre por la nieve, por fuera del hielo, a la derecha y de vez en cuando cruza el río para seguirte por la izquierda. Su velocidad mueve los clips `dog_walk`/`dog_run` a la cadencia real medida (1,12 y 2,90 m/s) y, al pararse, reproduce `dog_idle`. Si te paras cerca y lo miras, se gira hacia ti y suelta corazones; de vez en cuando sus pensamientos de amor aparecen flotando delante del camino.
 
 ### 4. Multijugador (salas con contraseña)
 

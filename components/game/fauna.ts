@@ -10,7 +10,8 @@ import { isIntroFogActive } from './atmosphere';
 // Ciervos pastando en las orillas y un oso polar caminando entre los árboles.
 // Los modelos son GLB ligeros de Quaternius (CC0), clonados con SkeletonUtils:
 // comparten geometría/materiales y cada uno lleva su propio AnimationMixer.
-// Ningún animal atraviesa árboles, rocas, cabañas ni barandillas.
+// El golden retriever es el GLB hanna1k.glb del proyecto, con sus clips
+// dog_idle / dog_walk / dog_run. Ningún animal atraviesa obstáculos.
 
 type Template = {
   root: T.Object3D;
@@ -25,6 +26,7 @@ const FILES = {
   deer: 'deer',
   stag: 'stag',
   bear: 'polar-bear',
+  dog: 'hanna1k',
 };
 const templates: Record<string, Template> = {};
 let started = false,
@@ -33,7 +35,21 @@ let started = false,
 
 const loader = new GLTFLoader();
 
-function convertMaterial(m: any, skinned: boolean, pale = false) {
+function convertMaterial(m: any, skinned: boolean, pale = false, detail = false) {
+  if (detail) {
+    // el perro conserva su mapa de normales (detalle de pelaje) y el brillo bajo
+    const out = new T.MeshPhongMaterial({
+      color: m && m.color ? m.color.clone() : new T.Color(0xffffff),
+      map: m && m.map ? m.map : null,
+      normalMap: m && m.normalMap ? m.normalMap : null,
+      normalScale: m && m.normalScale ? m.normalScale.clone() : new T.Vector2(1, 1),
+      specular: new T.Color(0x0a0a0a),
+      shininess: 5,
+      side: m ? m.side : T.FrontSide,
+    });
+    if (skinned) out.skinning = true;
+    return out;
+  }
   const out = new T.MeshLambertMaterial({
     color: pale
       ? new T.Color(0xe9eff8)
@@ -56,6 +72,7 @@ function prepare(key: string, gltf: any) {
   const box = new T.Box3().setFromObject(root);
   const size = box.getSize(new T.Vector3());
   const isBear = key === 'bear';
+  const isDog = key === 'dog';
   root.traverse((o: any) => {
     if (o.isLight || o.isCamera) {
       o.visible = false;
@@ -74,16 +91,18 @@ function prepare(key: string, gltf: any) {
         const lum = m.color.r * 0.3 + m.color.g * 0.59 + m.color.b * 0.11;
         pale = lum > 0.03;
       }
-      return convertMaterial(m, skinned, pale);
+      return convertMaterial(m, skinned, pale, isDog);
     };
     o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
   });
   templates[key] = {
     root,
-    h: size.y || 1,
-    minY: box.min.y,
-    cx: (box.min.x + box.max.x) / 2,
-    cz: (box.min.z + box.max.z) / 2,
+    // el Box3 de un SkinnedMesh sale rotado por el armature: del perro usamos
+    // las medidas reales del GLB (0.70 m de alto, patas en y = 0)
+    h: isDog ? 0.7 : size.y || 1,
+    minY: isDog ? 0 : box.min.y,
+    cx: isDog ? 0 : (box.min.x + box.max.x) / 2,
+    cz: isDog ? 0 : (box.min.z + box.max.z) / 2,
     clips: gltf.animations || [],
   };
 }
@@ -336,6 +355,29 @@ const THOUGHTS = [
   'Hasta pronto, bella',
 ];
 const THOUGHT_MS = 3000;
+// frases del perro, todas de amor hacia su dueña
+const DOG_THOUGHTS = [
+  'Mi humana favorita',
+  'Te quiero mucho',
+  'Siempre a tu lado',
+  'Qué bien patina',
+  'Eres mi hogar',
+  'No te vayas...',
+  'Hueles a nieve',
+  'Qué guapa estás',
+  'Juega conmigo',
+  'Te espero siempre',
+  'Eres lo mejor',
+  'Mi persona favorita',
+  'Contigo soy feliz',
+  'Qué bien hueles',
+  'Me gusta tu risa',
+  'Cuídame mucho',
+  'Eres mi humana',
+  'Qué suave es',
+  'Te sigo siempre',
+  'Qué frío hace...',
+];
 
 function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -444,10 +486,11 @@ function thoughtTexture(phrase: string) {
 }
 
 function pickThought(d: any) {
-  let i = (R() * THOUGHTS.length) | 0;
-  if (THOUGHTS.length > 1 && i === d.lastThought) i = (i + 1) % THOUGHTS.length;
+  const pool = d.thoughtPool || THOUGHTS;
+  let i = (R() * pool.length) | 0;
+  if (pool.length > 1 && i === d.lastThought) i = (i + 1) % pool.length;
   d.lastThought = i;
-  return THOUGHTS[i];
+  return pool[i];
 }
 
 function ensureThoughtSprite(d: any) {
@@ -511,6 +554,7 @@ function updateDeerThought(d: any, dt: number) {
 
 // ——— ciervos de la orilla ———
 const deerList: any[] = [];
+let companion: any = null;
 const LOVE_RADIUS = 4.6;
 const LOVE_EXIT = 6.2;
 const DEER_DEFS = [
@@ -798,6 +842,293 @@ function updateBear(dt: number, px: number, pz: number) {
   if (bear.mixer) bear.mixer.update(dt);
 }
 
+// ——— el golden que nos acompaña por la orilla ———
+// Corre por la nieve, por fuera del hielo, en el lado derecho y de vez en
+// cuando cruza el río helado para seguirnos por el izquierdo.
+const COMPANION_OFF = 1.6;
+const SHORE_Y = 0.7; // la nieve de la orilla está a 0.7
+const ICE_Y = 0; // el hielo del río está a 0
+// medidas reales del GLB (hanna1k.glb): 0.70 m de alto, hocico hacia +Z y
+// patas en y = 0. La altura mínima de la malla en cada clip, calculada con el
+// skin real, deja las patas exactamente sobre el suelo sin hundirse ni flotar.
+const DOG_FOOT = { dog_idle: 0.011, dog_walk: -0.0024, dog_run: 0.017 };
+// metros/segundo que avanza cada clip a 1x, medidos en la fase de apoyo:
+// paseo 1.122 m/s, carrera 2.896 m/s
+const DOG_WALK_SPEED = 1.122;
+const DOG_RUN_SPEED = 2.896;
+let companionOn = false;
+const lookDir = new T.Vector3();
+
+function freeShoreX(z: number, side: number) {
+  for (const off of [COMPANION_OFF, 2.2, 1.0, 2.9]) {
+    const x = cx(z) + side * (hw(z) + off);
+    if (!hitsObstacle(x, z, 0.55)) return x;
+  }
+  return null;
+}
+
+// instancia independiente del perro (esqueleto y mixer propios)
+export function createGoldenDogInstance() {
+  const t = templates.dog;
+  if (!t) return null;
+  const root = SkeletonUtils.clone(t.root);
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  root.scale.set(1, 1, 1);
+  const mixer = new T.AnimationMixer(root);
+  const actions: Record<string, any> = {};
+  for (const name of ['dog_idle', 'dog_walk', 'dog_run']) {
+    const a = clipAction(mixer, t.clips, name);
+    if (a) actions[name] = a;
+  }
+  return { root, mixer, actions };
+}
+
+// cambio de clip con fundido; entre paseo y carrera conserva la fase del paso
+function setCompanionClip(c: any, name: string) {
+  if (c.clip === name) return;
+  const next = c.actions[name];
+  if (!next) return;
+  const cur = c.actions[c.clip];
+  const phase = cur && cur.getClip() ? cur.time / cur.getClip().duration : 0;
+  next.reset();
+  if (cur && name !== 'dog_idle' && c.clip !== 'dog_idle') {
+    next.time = phase * next.getClip().duration;
+  }
+  next.setEffectiveWeight(1);
+  next.fadeIn(0.18).play();
+  if (cur) cur.fadeOut(0.18);
+  c.clip = name;
+}
+
+function buildCompanion() {
+  const inst = createGoldenDogInstance();
+  if (!inst) return null;
+  const g = new T.Group();
+  g.add(inst.root);
+  g.visible = false;
+  scene.add(g);
+  const idle = inst.actions.dog_idle;
+  if (idle) idle.reset().setEffectiveWeight(1).play();
+  return {
+    g,
+    root: inst.root,
+    mixer: inst.mixer,
+    actions: inst.actions,
+    clip: 'dog_idle',
+    groundOffset: DOG_FOOT.dog_idle,
+    side: 1,
+    sideTarget: 1,
+    z: 0,
+    x: 0,
+    y: SHORE_Y + DOG_FOOT.dog_idle,
+    yaw: Math.PI,
+    playerSpeed: 0,
+    lastPx: 0,
+    lastPz: 0,
+    sideT: rnd(22, 34),
+    thoughtT: rnd(12, 20),
+    lookT: 0,
+    heartT: 0,
+    heartBurst: false,
+    thoughtPool: DOG_THOUGHTS,
+    lastThought: -1,
+    thoughtSprite: null,
+    thoughtAge: 0,
+  };
+}
+
+function placeCompanion(px: number, pz: number) {
+  const c = companion;
+  if (!c) return;
+  const z = pz - 1.6;
+  const side = c.sideTarget || 1;
+  const x = freeShoreX(z, side);
+  c.side = side;
+  c.sideTarget = side;
+  c.z = z;
+  c.x = x != null ? x : cx(z) + side * (hw(z) + COMPANION_OFF);
+  c.groundOffset = DOG_FOOT.dog_idle;
+  c.y = SHORE_Y + c.groundOffset;
+  c.yaw = Math.PI;
+  c.g.position.set(c.x, c.y, c.z);
+  c.g.rotation.y = c.yaw;
+  c.lookT = 0;
+  c.heartT = 0;
+  c.heartBurst = false;
+  c.sideT = rnd(22, 34);
+  c.thoughtT = rnd(12, 20);
+  c.lastPx = px;
+  c.lastPz = pz;
+  c.playerSpeed = 0;
+  if (c.mixer && c.actions.dog_idle) {
+    c.mixer.stopAllAction();
+    c.actions.dog_idle.reset().setEffectiveWeight(1).play();
+  }
+  c.clip = 'dog_idle';
+  c.g.visible = companionOn;
+  hideThought(c);
+}
+
+function updateCompanionThought(c: any, dt: number, px: number, pz: number) {
+  const sprite = c.thoughtSprite;
+  if (!sprite || !sprite.visible) return;
+  c.thoughtAge += dt;
+  const elapsed = c.thoughtAge * 1000;
+  if (elapsed >= THOUGHT_MS) {
+    sprite.visible = false;
+    return;
+  }
+  const inK = Math.min(1, elapsed / 260);
+  const outK = Math.min(1, (THOUGHT_MS - elapsed) / 420);
+  const back = 1.7;
+  const p = inK - 1;
+  const pop = 1 + (back + 1) * p * p * p + back * p * p;
+  // siempre delante de la mirada, como un susurro que flota en el camino
+  cam.getWorldDirection(lookDir);
+  const len = Math.hypot(lookDir.x, lookDir.z) || 1;
+  const fx = lookDir.x / len,
+    fz = lookDir.z / len;
+  const bob = Math.sin(elapsed * 0.0024) * 0.12;
+  sprite.position.set(px + fx * 2.4, 2.75 + bob, pz + fz * 2.4);
+  const scale = 0.72 + 0.28 * pop;
+  sprite.scale.set(6 * scale, 3 * scale, 1);
+  sprite.material.opacity = 0.97 * Math.min(1, elapsed / 150) * outK;
+  sprite.material.rotation = Math.sin(elapsed * 0.0018) * 0.015;
+}
+
+function updateCompanion(dt: number, px: number, pz: number) {
+  const c = companion;
+  if (!c || !companionOn) return;
+  if (!c.g.visible) {
+    if (!isIntroFogActive()) placeCompanion(px, pz);
+    return;
+  }
+  // velocidad real de la patinadora (para saber si se ha parado a mirarlo)
+  const moved = Math.hypot(px - c.lastPx, pz - c.lastPz);
+  const speed = dt > 0 ? moved / dt : 0;
+  c.playerSpeed += (speed - c.playerSpeed) * Math.min(1, dt * 6);
+  c.lastPx = px;
+  c.lastPz = pz;
+
+  const dist = Math.hypot(c.x - px, c.z - pz);
+  const observed = c.playerSpeed < 1.1 && dist < 12.5;
+
+  if (observed) {
+    c.lookT += dt;
+    if (c.lookT > 0.45) {
+      if (!c.heartBurst) {
+        c.heartBurst = true;
+        emitHearts(c.x, c.y + 0.95, c.z, 3);
+        c.heartT = 0.6;
+      }
+      c.heartT -= dt;
+      if (c.heartT <= 0) {
+        c.heartT = rnd(0.6, 0.95);
+        emitHearts(c.x, c.y + 0.95, c.z, 1);
+      }
+    }
+  } else {
+    c.lookT = 0;
+    c.heartBurst = false;
+  }
+
+  // de vez en cuando cruza el río helado para cambiar de orilla
+  if (!observed) {
+    c.sideT -= dt;
+    if (c.sideT <= 0) {
+      c.sideT = rnd(24, 38);
+      c.sideTarget = -c.sideTarget;
+    }
+  }
+  const crossing = c.side !== c.sideTarget;
+
+  let nx = c.x,
+    nz = c.z;
+  if (!observed) {
+    const targetZ = crossing ? pz - 0.8 : pz - 1.8;
+    const dz = targetZ - c.z;
+    const maxV = 5.5 + Math.min(11, Math.abs(dz) * 1.5);
+    const stepZ = Math.sign(dz) * Math.min(Math.abs(dz), maxV * dt);
+    const shore = freeShoreX(c.z + stepZ, c.sideTarget);
+    const wantX = shore != null ? shore : c.x;
+    const maxX = (crossing ? 7 : 9) * dt;
+    nx = c.x + Math.max(-maxX, Math.min(maxX, wantX - c.x));
+    nz = c.z + stepZ;
+    if (hitsObstacle(nx, nz, 0.5)) {
+      nz = c.z;
+      if (hitsObstacle(nx, nz, 0.5)) nx = c.x;
+    }
+  }
+
+  const vx = nx - c.x,
+    vz = nz - c.z;
+  c.x = nx;
+  c.z = nz;
+  const runSpeed = dt > 0 ? Math.hypot(vx, vz) / dt : 0;
+
+  // clip según la velocidad real, con histéresis para que no parpadee
+  let clip = c.clip;
+  if (runSpeed < (clip === 'dog_idle' ? 0.3 : 0.16)) clip = 'dog_idle';
+  else if (clip === 'dog_idle') clip = 'dog_walk';
+  if (clip === 'dog_walk' && runSpeed > 2.4) clip = 'dog_run';
+  else if (clip === 'dog_run' && runSpeed < 2.0) clip = 'dog_walk';
+  setCompanionClip(c, clip);
+  const act = c.actions[clip];
+  if (act) {
+    if (clip === 'dog_walk') act.timeScale = Math.min(1.8, Math.max(0.6, runSpeed / DOG_WALK_SPEED));
+    else if (clip === 'dog_run') act.timeScale = Math.min(1.9, Math.max(0.9, runSpeed / DOG_RUN_SPEED));
+    else act.timeScale = 1;
+  }
+  // apoyo exacto de las patas para el clip activo
+  c.groundOffset += ((DOG_FOOT[clip] || 0) - c.groundOffset) * Math.min(1, dt * 9);
+
+  // al cruzar el río baja al hielo y vuelve a subir a la nieve
+  const inRiver = Math.abs(c.x - cx(c.z)) < hw(c.z) - 0.2;
+  const ty = (inRiver ? ICE_Y : SHORE_Y) + c.groundOffset;
+  c.y += (ty - c.y) * Math.min(1, dt * 10);
+
+  // orientación: hacia donde corre o hacia la jugadora si se ha parado a mirarlo
+  let targetYaw = c.yaw;
+  if (observed) targetYaw = Math.atan2(px - c.x, pz - c.z);
+  else if (runSpeed > 0.35) targetYaw = Math.atan2(vx, vz);
+  const dy = Math.atan2(Math.sin(targetYaw - c.yaw), Math.cos(targetYaw - c.yaw));
+  c.yaw += dy * Math.min(1, dt * (observed ? 3.4 : 6));
+  c.g.position.set(c.x, c.y, c.z);
+  c.g.rotation.y = c.yaw;
+  if (c.mixer) c.mixer.update(dt);
+
+  // cambio de orilla completado (con el margen que haya encontrado libre)
+  const bankOff = c.x - cx(c.z);
+  if (
+    crossing &&
+    Math.sign(bankOff) === c.sideTarget &&
+    Math.abs(bankOff) > hw(c.z) + 0.7
+  ) {
+    c.side = c.sideTarget;
+  }
+
+  // suspiros de amor delante de la mirada, de vez en cuando
+  c.thoughtT -= dt;
+  if (c.thoughtT <= 0) {
+    c.thoughtT = rnd(24, 40);
+    if (dist < 60) showThought(c);
+  }
+  updateCompanionThought(c, dt, px, pz);
+
+  // si se queda muy atrás, vuelve a aparecer cerca sin que se le vea llegar
+  if (c.z - pz > 55) placeCompanion(px, pz);
+}
+
+export function setGoldenCompanion(on: boolean) {
+  companionOn = !!on;
+  if (!companion) return;
+  if (!companionOn) {
+    companion.g.visible = false;
+    hideThought(companion);
+  }
+}
+
 // ——— construcción y ciclo ———
 function build() {
   for (const def of DEER_DEFS) {
@@ -831,6 +1162,8 @@ function build() {
       flee: 0,
     });
   }
+  // el golden compañero llega con el resto de la fauna (hanna1k.glb)
+  if (!companion) companion = buildCompanion();
   // el oso usa el mismo esqueleto animado: camina con Walk y se detiene con Idle
   const b = spawn('bear', 1.7, 1.3);
   if (b) {
@@ -868,6 +1201,13 @@ export function resetFauna(px: number, pz: number) {
     bear.g.visible = false;
     bearWait = 8;
   }
+  if (companion) {
+    if (companionOn) placeCompanion(px, pz);
+    else {
+      companion.g.visible = false;
+      hideThought(companion);
+    }
+  }
 }
 
 export function updateFauna(dt: number, px: number, pz: number) {
@@ -890,10 +1230,15 @@ export function updateFauna(dt: number, px: number, pz: number) {
       bear.active = false;
       bear.g.visible = false;
     }
+    if (companion) {
+      companion.g.visible = false;
+      hideThought(companion);
+    }
     return;
   }
   aimProbe(px, pz);
   for (const d of deerList) updateDeer(d, dt, px, pz);
   updateBear(dt, px, pz);
+  updateCompanion(dt, px, pz);
   updateHearts(dt);
 }

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { R, rnd, scene, cx, mat } from './core';
+import { createGoldenDogInstance } from './fauna';
 
 // ——— el viaje: 850 m de río hasta el restaurante ———
 export const GOAL = 850;
@@ -460,65 +460,29 @@ const photoLight = new T.PointLight(0xffb982, 0.75, 11, 1.4);
 photoLight.position.set(0, 2.4, HALL_END + 1.6);
 G.add(photoLight);
 
-// ——— golden retriever en la puerta, esperando al llegar ———
-let dogMixer: T.AnimationMixer | null = null;
+// ——— golden retriever de la puerta, con el modelo y la animación reales ———
+// Se crea en cuanto fauna termina de cargar hanna1k.glb. Las patas quedan
+// exactamente sobre la alfombra: suelo 0.15 + apoyo medido del idle 0.011.
+const DOG_REST_Y = 0.161;
+let goldenDog: any = null;
 
-function dogMaterial(m: any, skinned: boolean) {
-  const out = new T.MeshLambertMaterial({
-    // tinte cálido sobre el atlas original: dorado claro de golden retriever
-    color: new T.Color(1.58, 1.42, 1.02),
-    map: m && m.map ? m.map : null,
-    side: m ? m.side : T.FrontSide,
-    transparent: !!(m && m.transparent),
-    opacity: m && Number.isFinite(m.opacity) ? m.opacity : 1,
-    vertexColors: !!(m && m.vertexColors),
-  });
-  // three r128 necesita la marca de skinning en el material del SkinnedMesh
-  if (skinned) out.skinning = true;
-  return out;
+function ensureRestaurantDog() {
+  if (goldenDog) return goldenDog;
+  const inst = createGoldenDogInstance();
+  if (!inst) return null;
+  inst.root.position.set(0.85, DOG_REST_Y, -2.2);
+  inst.root.rotation.y = 0.14;
+  G.add(inst.root);
+  const idle = inst.actions.dog_idle;
+  if (idle) idle.reset().setEffectiveWeight(1).play();
+  goldenDog = inst;
+  return goldenDog;
 }
 
-new GLTFLoader().load('/models/animals/golden-retriever.glb', (gltf) => {
-  const root = gltf.scene;
-  root.updateMatrixWorld(true);
-  const box = new T.Box3().setFromObject(root);
-  const size = box.getSize(new T.Vector3());
-  const scale = 0.9 / (size.y || 1);
-  root.scale.setScalar(scale);
-  root.updateMatrixWorld(true);
-  const scaled = new T.Box3().setFromObject(root);
-  const center = scaled.getCenter(new T.Vector3());
-  // centra el perro en el grupo y apoya las patas en el suelo del pasillo
-  root.position.set(-center.x, -scaled.min.y, -center.z);
-  root.traverse((o: any) => {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    o.receiveShadow = false;
-    o.frustumCulled = false;
-    const skinned = !!o.isSkinnedMesh;
-    const paint = (m: any) => dogMaterial(m, skinned);
-    o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
-  });
-  const holder = new T.Group();
-  // en la entrada, sobre la alfombra y mirando hacia la puerta
-  holder.position.set(0.8, 0.16, -2.2);
-  holder.rotation.y = 0.22;
-  holder.add(root);
-  G.add(holder);
-  if (gltf.animations && gltf.animations.length) {
-    dogMixer = new T.AnimationMixer(root);
-    const idle =
-      gltf.animations.find((c) => c.name === 'Idle' || c.name.endsWith('|Idle')) ||
-      gltf.animations[0];
-    const action = dogMixer.clipAction(idle);
-    action.setLoop(T.LoopRepeat, Infinity);
-    action.play();
-  }
-});
-
 export function updateRestaurantDog(dt: number, px: number, pz: number) {
-  if (!dogMixer) return;
+  const dog = ensureRestaurantDog();
+  if (!dog) return;
   // fuera de la zona del restaurante no hace falta animar al perro
   if (Math.hypot(px - G.position.x, pz - G.position.z) > 80) return;
-  dogMixer.update(dt);
+  dog.mixer.update(dt);
 }

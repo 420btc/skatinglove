@@ -21,7 +21,7 @@ import {
 } from './audio';
 import { bindIceUi, iceMat } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
-import { loadFauna, updateFauna, resetFauna } from './fauna';
+import { loadFauna, updateFauna, resetFauna, setGoldenCompanion } from './fauna';
 import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
@@ -2050,6 +2050,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (besoEl) besoEl.classList.remove('complete');
   fpsCount = 0;
   fpsStamp = performance.now();
+  setGoldenCompanion(endlessMode);
   resetFauna(x, z);
   requestAnimationFrame(tick);
   if (endlessMode) return;

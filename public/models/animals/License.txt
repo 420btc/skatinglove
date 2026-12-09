@@ -4,6 +4,6 @@ deer.glb, stag.glb, polar-bear.glb
   Quaternius — Animals Pack (CC0, public domain)
   https://quaternius.com
 
-golden-retriever.glb
-  Quaternius — Dog (CC0, public domain), vía Poly Pizza
-  https://poly.pizza/m/2kUk0QqpCg
+hanna1k.glb — golden retriever del restaurante y compañero del mundo infinito
+  Modelo y animaciones (dog_idle, dog_walk, dog_run) creados por el autor
+  del proyecto con Meshy. 3k triángulos, animaciones en el sitio.
