@@ -312,8 +312,10 @@ function makeChunk(i) {
     const z = z0 + R() * L,
       s = R() < 0.5 ? -1 : 1;
     const px = cx(z) + s * (hw(z) + rnd(2, 4.2));
-    bush(G, px, 0.7, z, rnd(0.6, 1.4), k % 2 ? redM : barkM);
-    addObstacle(i, px, z, 0.55);
+    const bm = k % 2 ? redM : barkM;
+    bush(G, px, 0.7, z, rnd(0.6, 1.4), bm);
+    // los arbustos marrones son blandos: la perra puede cruzarlos
+    addObstacle(i, px, z, 0.55, bm === barkM);
   }
   const rockCount = biome ? Math.max(2, Math.round(16 * biome.rock)) : 16;
   for (let k = 0; k < rockCount; k++) {

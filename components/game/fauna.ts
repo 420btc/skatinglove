@@ -897,14 +897,117 @@ export const DOG_FOOT = {
 export const DOG_WALK_SPEED = 1.122 * DOG_SCALE;
 const DOG_RUN_SPEED = 2.896 * DOG_SCALE;
 let companionOn = false;
-const lookDir = new T.Vector3();
 
 function freeShoreX(z: number, side: number) {
   for (const off of [COMPANION_OFF, 2.2, 1.0, 2.9]) {
     const x = cx(z) + side * (hw(z) + off);
-    if (!hitsObstacle(x, z, 0.55)) return x;
+    // Hanna puede meterse en los arbustos marrones
+    if (!hitsObstacle(x, z, 0.55, true)) return x;
   }
   return null;
+}
+
+// paso con esquiva: prueba el rumbo deseado y, si hay un obstáculo, abre el
+// abanico de rumbos y elige el desvío más pequeño que esté libre ahora y un
+// poco más allá, para rodearlo con antelación y no quedarse atascada
+function steerStep(x: number, z: number, dx: number, dz: number, rad: number) {
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-5) return { x, z };
+  const base = Math.atan2(dx, dz);
+  for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1, 2.6, -2.6, 3.0, -3.0]) {
+    const a = base + off;
+    const ux = Math.sin(a),
+      uz = Math.cos(a);
+    if (hitsObstacle(x + ux * len, z + uz * len, rad, true)) continue;
+    // mirada adelante proporcional a la velocidad: anticipa el obstáculo
+    const look = len + Math.min(1.8, 0.45 + len * 3.2);
+    if (hitsObstacle(x + ux * look, z + uz * look, rad * 0.9, true)) continue;
+    return { x: x + ux * len, z: z + uz * len };
+  }
+  return { x, z };
+}
+
+// ——— resbalón sobre el hielo ———
+// Hanna abre las cuatro patas hacia fuera, baja el cuerpo para que las patas
+// sigan tocando el hielo y se desliza rígida, como si patinase sin control.
+const _aimP0 = new T.Vector3(),
+  _aimP1 = new T.Vector3(),
+  _aimDir = new T.Vector3(),
+  _aimTarget = new T.Vector3(),
+  _aimOut = new T.Vector3(),
+  _aimQa = new T.Quaternion(),
+  _aimQb = new T.Quaternion(),
+  _aimQc = new T.Quaternion(),
+  _aimQd = new T.Quaternion(),
+  _aimId = new T.Quaternion();
+
+function aimLegBone(bone: any, child: any, outward: T.Vector3, lateral: number, k: number) {
+  if (!bone || !child) return;
+  bone.getWorldPosition(_aimP0);
+  child.getWorldPosition(_aimP1);
+  _aimDir.subVectors(_aimP1, _aimP0);
+  if (_aimDir.lengthSq() < 1e-8) return;
+  _aimDir.normalize();
+  _aimTarget.set(outward.x * lateral, -1, outward.z * lateral).normalize();
+  _aimQa.setFromUnitVectors(_aimDir, _aimTarget);
+  if (k < 0.999) _aimQb.slerpQuaternions(_aimId, _aimQa, k);
+  else _aimQb.copy(_aimQa);
+  const parent = bone.parent;
+  if (!parent) return;
+  parent.getWorldQuaternion(_aimQc);
+  _aimQd.copy(_aimQc).invert().multiply(_aimQb).multiply(_aimQc);
+  bone.quaternion.premultiply(_aimQd);
+  bone.updateWorldMatrix(false, true);
+}
+
+function toeLowestY(c: any) {
+  let min = Infinity;
+  for (const key of ['frontToeL', 'frontToeR', 'rearToeL', 'rearToeR']) {
+    const b = c.bones && c.bones[key];
+    if (!b) continue;
+    b.getWorldPosition(_aimP0);
+    if (_aimP0.y < min) min = _aimP0.y;
+  }
+  return min;
+}
+
+function applyIcePose(c: any, dt: number, onIce: boolean) {
+  c.iceK += ((onIce ? 1 : 0) - c.iceK) * Math.min(1, dt * 6);
+  const k = c.iceK;
+  const root = c.root;
+  root.position.y = 0;
+  root.rotation.set(0, 0, 0);
+  if (k < 0.005 || !c.bones) return;
+  c.iceT += dt;
+  // se retuerce y se balancea un poco: se nota que las patas patinan
+  root.rotation.y = Math.sin(c.iceT * 2.2) * 0.08 * k;
+  root.rotation.x = Math.cos(c.iceT * 1.7) * 0.012 * k;
+  root.rotation.z = Math.sin(c.iceT * 2.6) * 0.02 * k;
+  c.g.updateMatrixWorld(true);
+  const baseY = toeLowestY(c);
+  const legs = [
+    ['frontUprL', 'frontLwrL', 'frontFootL'],
+    ['frontUprR', 'frontLwrR', 'frontFootR'],
+    ['rearUprL', 'rearLwrL', 'rearFootL'],
+    ['rearUprR', 'rearLwrR', 'rearFootR'],
+  ];
+  // eje lateral del perro en el mundo: las patas se abren hacia su lado
+  const ax = Math.cos(c.yaw),
+    az = -Math.sin(c.yaw);
+  for (const [upKey, lowKey, footKey] of legs) {
+    const up = c.bones[upKey];
+    if (!up) continue;
+    const s = upKey.endsWith('L') ? 1 : -1;
+    _aimOut.set(ax * s, 0, az * s);
+    aimLegBone(up, c.bones[lowKey], _aimOut, 0.9, k);
+    aimLegBone(c.bones[lowKey], c.bones[footKey], _aimOut, 0.4, k);
+  }
+  c.g.updateMatrixWorld(true);
+  const posedY = toeLowestY(c);
+  // baja el cuerpo para que las patas espatarradas no floten sobre el hielo
+  if (Number.isFinite(baseY) && Number.isFinite(posedY)) {
+    root.position.y = (baseY - posedY) * k;
+  }
 }
 
 // instancia independiente del perro (esqueleto y mixer propios)
@@ -921,7 +1024,13 @@ export function createGoldenDogInstance() {
     const a = clipAction(mixer, t.clips, name);
     if (a) actions[name] = a;
   }
-  return { root, mixer, actions };
+  // huesos de las cuatro patas: en el hielo se abren hacia fuera al resbalar
+  const bones: Record<string, any> = {};
+  root.traverse((o: any) => {
+    const key = String(o.name || '').replace(/[^A-Za-z0-9]/g, '');
+    if (/^(front|rear)(Upr|Lwr|Foot|Toe)(L|R)$/.test(key)) bones[key] = o;
+  });
+  return { root, mixer, actions, bones };
 }
 
 // cambio de clip con fundido; entre paseo y carrera conserva la fase del paso
@@ -955,6 +1064,7 @@ function buildCompanion() {
     root: inst.root,
     mixer: inst.mixer,
     actions: inst.actions,
+    bones: inst.bones,
     clip: 'dog_idle',
     groundOffset: DOG_FOOT.dog_idle,
     side: 1,
@@ -966,7 +1076,10 @@ function buildCompanion() {
     playerSpeed: 0,
     lastPx: 0,
     lastPz: 0,
-    sideT: rnd(22, 34),
+    stoppedT: 0,
+    iceK: 0,
+    iceT: 0,
+    sideT: rnd(90, 150),
     thoughtT: rnd(12, 20),
     lookT: 0,
     heartT: 0,
@@ -996,7 +1109,12 @@ function placeCompanion(px: number, pz: number) {
   c.lookT = 0;
   c.heartT = 0;
   c.heartBurst = false;
-  c.sideT = rnd(22, 34);
+  c.stoppedT = 0;
+  c.iceK = 0;
+  c.iceT = 0;
+  c.root.position.y = 0;
+  c.root.rotation.set(0, 0, 0);
+  c.sideT = rnd(90, 150);
   c.thoughtT = rnd(12, 20);
   c.lastPx = px;
   c.lastPz = pz;
@@ -1010,7 +1128,7 @@ function placeCompanion(px: number, pz: number) {
   hideThought(c);
 }
 
-function updateCompanionThought(c: any, dt: number, px: number, pz: number) {
+function updateCompanionThought(c: any, dt: number) {
   const sprite = c.thoughtSprite;
   if (!sprite || !sprite.visible) return;
   c.thoughtAge += dt;
@@ -1024,13 +1142,9 @@ function updateCompanionThought(c: any, dt: number, px: number, pz: number) {
   const back = 1.7;
   const p = inK - 1;
   const pop = 1 + (back + 1) * p * p * p + back * p * p;
-  // siempre delante de la mirada, como un susurro que flota en el camino
-  cam.getWorldDirection(lookDir);
-  const len = Math.hypot(lookDir.x, lookDir.z) || 1;
-  const fx = lookDir.x / len,
-    fz = lookDir.z / len;
-  const bob = Math.sin(elapsed * 0.0024) * 0.12;
-  sprite.position.set(px + fx * 2.4, 2.75 + bob, pz + fz * 2.4);
+  // flota justo encima de Hanna, con la colita de la nube hacia su cabeza
+  const bob = Math.sin(elapsed * 0.0024) * 0.1;
+  sprite.position.set(c.x, c.y + 2.45 + bob, c.z);
   const scale = 0.72 + 0.28 * pop;
   sprite.scale.set(6 * scale, 3 * scale, 1);
   sprite.material.opacity = 0.97 * Math.min(1, elapsed / 150) * outK;
@@ -1052,9 +1166,28 @@ function updateCompanion(dt: number, px: number, pz: number) {
   c.lastPz = pz;
 
   const dist = Math.hypot(c.x - px, c.z - pz);
+  const onIceNow = Math.abs(c.x - cx(c.z)) < hw(c.z) - 0.2;
   const observed = c.playerSpeed < 1.1 && dist < 12.5;
 
-  if (observed) {
+  // si la jugadora se queda quieta un rato, Hanna busca la orilla más cercana
+  // a ella: nunca se queda parada sobre el hielo mirándola
+  c.stoppedT = c.playerSpeed < 0.9 ? c.stoppedT + dt : 0;
+  const resting = c.stoppedT > 1.2;
+  // ya sobre el hielo, si la jugadora frena, gira hacia la orilla más próxima
+  if (resting || (onIceNow && c.playerSpeed < 0.9)) {
+    const off = px - cx(pz);
+    if (Math.abs(off) > 1.5) c.sideTarget = off > 0 ? 1 : -1;
+    c.sideT = Math.max(c.sideT, 40);
+  }
+  const restZ = pz - 0.4;
+  const restShore = freeShoreX(restZ, c.sideTarget);
+  const restX = restShore != null ? restShore : cx(restZ) + c.sideTarget * (hw(restZ) + COMPANION_OFF);
+  const atRest = resting && !onIceNow && Math.hypot(c.x - restX, c.z - restZ) < 0.85;
+
+  const crossing = c.side !== c.sideTarget;
+  const waiting = atRest || (observed && !resting && !onIceNow);
+
+  if (waiting) {
     c.lookT += dt;
     if (c.lookT > 0.45) {
       if (!c.heartBurst) {
@@ -1073,32 +1206,37 @@ function updateCompanion(dt: number, px: number, pz: number) {
     c.heartBurst = false;
   }
 
-  // de vez en cuando cruza el río helado para cambiar de orilla
-  if (!observed) {
-    c.sideT -= dt;
-    if (c.sideT <= 0) {
-      c.sideT = rnd(24, 38);
-      c.sideTarget = -c.sideTarget;
-    }
-  }
-  const crossing = c.side !== c.sideTarget;
-
   let nx = c.x,
     nz = c.z;
-  if (!observed) {
-    const targetZ = crossing ? pz - 0.8 : pz - 1.8;
+  if (!waiting) {
+    // de vez en cuando cruza el río helado para cambiar de orilla
+    if (!resting) {
+      c.sideT -= dt;
+      if (c.sideT <= 0) {
+        c.sideT = rnd(100, 160);
+        c.sideTarget = -c.sideTarget;
+      }
+    }
+    const targetZ = resting ? restZ : crossing ? pz - 0.8 : pz - 1.8;
     const dz = targetZ - c.z;
-    const maxV = 5.5 + Math.min(11, Math.abs(dz) * 1.5);
+    const maxV = resting
+      ? Math.min(6.5, 1.5 + Math.abs(dz) * 1.7)
+      : 5.5 + Math.min(11, Math.abs(dz) * 1.5);
     const stepZ = Math.sign(dz) * Math.min(Math.abs(dz), maxV * dt);
     const shore = freeShoreX(c.z + stepZ, c.sideTarget);
-    const wantX = shore != null ? shore : c.x;
+    const wantX = resting
+      ? shore != null
+        ? shore
+        : restX
+      : shore != null
+        ? shore
+        : cx(c.z) + c.sideTarget * (hw(c.z) + COMPANION_OFF);
     const maxX = (crossing ? 7 : 9) * dt;
-    nx = c.x + Math.max(-maxX, Math.min(maxX, wantX - c.x));
-    nz = c.z + stepZ;
-    if (hitsObstacle(nx, nz, 0.5)) {
-      nz = c.z;
-      if (hitsObstacle(nx, nz, 0.5)) nx = c.x;
-    }
+    const mx = Math.max(-maxX, Math.min(maxX, wantX - c.x));
+    // esquiva con antelación árboles, rocas y demás props físicos
+    const step = steerStep(c.x, c.z, mx, stepZ, 0.5);
+    nx = step.x;
+    nz = step.z;
   }
 
   const vx = nx - c.x,
@@ -1107,36 +1245,41 @@ function updateCompanion(dt: number, px: number, pz: number) {
   c.z = nz;
   const runSpeed = dt > 0 ? Math.hypot(vx, vz) / dt : 0;
 
-  // clip según la velocidad real, con histéresis para que no parpadee
+  // al cruzar el río baja al hielo y vuelve a subir a la nieve
+  const inRiver = Math.abs(c.x - cx(c.z)) < hw(c.z) - 0.2;
+
+  // en el hielo va rígida con las patas abiertas: se deja deslizar sin correr
   let clip = c.clip;
-  if (runSpeed < (clip === 'dog_idle' ? 0.3 : 0.16)) clip = 'dog_idle';
-  else if (clip === 'dog_idle') clip = 'dog_walk';
-  if (clip === 'dog_walk' && runSpeed > 2.4) clip = 'dog_run';
-  else if (clip === 'dog_run' && runSpeed < 2.0) clip = 'dog_walk';
+  if (inRiver || c.iceK > 0.4) {
+    clip = 'dog_idle';
+  } else {
+    if (runSpeed < (clip === 'dog_idle' ? 0.3 : 0.16)) clip = 'dog_idle';
+    else if (clip === 'dog_idle') clip = 'dog_walk';
+    if (clip === 'dog_walk' && runSpeed > 2.4) clip = 'dog_run';
+    else if (clip === 'dog_run' && runSpeed < 2.0) clip = 'dog_walk';
+  }
   setCompanionClip(c, clip);
   const act = c.actions[clip];
   if (act) {
     if (clip === 'dog_walk') act.timeScale = Math.min(1.8, Math.max(0.6, runSpeed / DOG_WALK_SPEED));
     else if (clip === 'dog_run') act.timeScale = Math.min(1.9, Math.max(0.9, runSpeed / DOG_RUN_SPEED));
-    else act.timeScale = 1;
+    else act.timeScale = inRiver ? 0.3 : 1;
   }
   // apoyo exacto de las patas para el clip activo
   c.groundOffset += ((DOG_FOOT[clip] || 0) - c.groundOffset) * Math.min(1, dt * 9);
-
-  // al cruzar el río baja al hielo y vuelve a subir a la nieve
-  const inRiver = Math.abs(c.x - cx(c.z)) < hw(c.z) - 0.2;
   const ty = (inRiver ? ICE_Y : SHORE_Y) + c.groundOffset;
-  c.y += (ty - c.y) * Math.min(1, dt * 10);
+  c.y += (ty - c.y) * Math.min(1, dt * (inRiver ? 14 : 10));
 
   // orientación: hacia donde corre o hacia la jugadora si se ha parado a mirarlo
   let targetYaw = c.yaw;
-  if (observed) targetYaw = Math.atan2(px - c.x, pz - c.z);
+  if (waiting) targetYaw = Math.atan2(px - c.x, pz - c.z);
   else if (runSpeed > 0.35) targetYaw = Math.atan2(vx, vz);
   const dy = Math.atan2(Math.sin(targetYaw - c.yaw), Math.cos(targetYaw - c.yaw));
-  c.yaw += dy * Math.min(1, dt * (observed ? 3.4 : 6));
+  c.yaw += dy * Math.min(1, dt * (waiting ? 3.4 : 6));
   c.g.position.set(c.x, c.y, c.z);
   c.g.rotation.y = c.yaw;
   if (c.mixer) c.mixer.update(dt);
+  applyIcePose(c, dt, inRiver);
 
   // cambio de orilla completado (con el margen que haya encontrado libre)
   const bankOff = c.x - cx(c.z);
@@ -1154,7 +1297,7 @@ function updateCompanion(dt: number, px: number, pz: number) {
     c.thoughtT = rnd(24, 40);
     if (dist < 60) showThought(c);
   }
-  updateCompanionThought(c, dt, px, pz);
+  updateCompanionThought(c, dt);
 
   // si se queda muy atrás, vuelve a aparecer cerca sin que se le vea llegar
   if (c.z - pz > 55) placeCompanion(px, pz);
