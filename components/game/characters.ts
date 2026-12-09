@@ -4,9 +4,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { body, scarf, getScarf, setFigureVisible } from './skater';
 import { mat } from './core';
 
-// modelos: la patinadora procedural y una patinadora 3D riggeada
+// modelos: la patinadora procedural, una patinadora 3D riggeada
 // (Quaternius "Animated Woman", CC0) animada a mano para patinar sobre hielo
-type Mode = 'modern' | 'ice';
+// y el modelo nuevo riggeado con clips propios (AlejandraRig1.glb)
+type Mode = 'modern' | 'ice' | 'alejandra';
 
 let mode: Mode = 'modern',
   avatar: T.Group | null = null,
@@ -16,6 +17,10 @@ let mode: Mode = 'modern',
   amp = 0, // amplitud del impulso
   airBlend = 0, // mezcla a postura aérea
   crouch = 0.045;
+// modelo nuevo con clips de animación
+let alejandra: any = null,
+  loadingA = false,
+  pendingA = false;
 
 // — huesos y ejes de control (rotaciones en ejes del mundo, no del hueso) —
 const BONES = {
@@ -62,10 +67,11 @@ function setBone(k: Joint, x: number, y: number, z: number) {
 }
 
 function apply() {
-  const proc = mode !== 'ice';
+  const proc = mode === 'modern';
   setFigureVisible(proc);
   for (const o of scarf) o.visible = proc && getScarf();
-  if (avatar) avatar.visible = !proc;
+  if (avatar) avatar.visible = mode === 'ice';
+  if (alejandra) alejandra.root.visible = mode === 'alejandra';
 }
 
 // — patines: bota y cuchilla ancladas al hueso del pie —
@@ -183,10 +189,85 @@ function markActive(m: Mode) {
     .forEach((b) => b.classList.toggle('on', b.dataset.c === m));
 }
 
+// ——— modelo nuevo riggeado con clips (AlejandraRig1.glb) ———
+function setupAlejandra(g: any) {
+  const root = g.scene as T.Group;
+  root.updateMatrixWorld(true);
+  // escala 25 % por encima de la altura de la patinadora procedural
+  const bb = new T.Box3().setFromObject(root);
+  const h = Math.max(0.01, bb.max.y - bb.min.y);
+  root.scale.setScalar(2.5 / h);
+  root.updateMatrixWorld(true);
+  const bb2 = new T.Box3().setFromObject(root);
+  root.position.set(-(bb2.min.x + bb2.max.x) / 2, -bb2.min.y, 0);
+  root.traverse((o: any) => {
+    if (o.isMesh) {
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if ('metalness' in m) m.metalness = 0;
+        if ('roughness' in m) m.roughness = 0.9;
+      }
+    }
+  });
+  const mixer = new T.AnimationMixer(root);
+  const actions: Record<string, any> = {};
+  for (const clip of g.animations || []) actions[clip.name] = mixer.clipAction(clip);
+  alejandra = {
+    root,
+    mixer,
+    actions,
+    current: '',
+    wasAir: false,
+    wasFallen: false,
+    lock: '',
+    lockT: 0,
+  };
+  body.add(root);
+  apply();
+}
+
+function loadAlejandra() {
+  if (loadingA || alejandra) return;
+  loadingA = true;
+  const btn = document.getElementById('charBtn');
+  if (btn) btn.textContent = 'Cargando…';
+  new GLTFLoader().load(
+    '/models/AlejandraRig1.glb',
+    (g) => {
+      setupAlejandra(g);
+      loadingA = false;
+      if (btn) btn.textContent = 'Menu';
+      if (pendingA) {
+        pendingA = false;
+        setMode('alejandra');
+      }
+    },
+    undefined,
+    () => {
+      loadingA = false;
+      pendingA = false;
+      mode = 'modern';
+      apply();
+      markActive('modern');
+      if (btn) btn.textContent = 'Menu';
+    },
+  );
+}
+
 export function setMode(m: Mode) {
+  // si se elige otro personaje mientras carga, no forzar el cambio al terminar
+  if (m !== 'alejandra') pendingA = false;
   if (m === 'ice' && !avatar) {
     pending = true;
     load();
+    return;
+  }
+  if (m === 'alejandra' && !alejandra) {
+    pendingA = true;
+    loadAlejandra();
     return;
   }
   mode = m;
@@ -194,8 +275,10 @@ export function setMode(m: Mode) {
   markActive(m);
 }
 
-// la animación manual de brazos/piernas aplica a las dos variantes procedurales
-export const isClassic = () => mode !== 'ice';
+// la animación manual de brazos/piernas aplica solo a la variante procedural
+export const isClassic = () => mode === 'modern';
+// el modelo nuevo ya trae sus propios clips y no debe recibir las poses manuales
+export const isRigged = () => mode === 'alejandra';
 
 export interface SkateCtx {
   sp: number;
@@ -212,13 +295,139 @@ export interface SkateCtx {
   grind?: number;
   // 0 normal, 1 a una pierna, 2 de lado
   grindStyle?: number;
+  // el modelo riggeado necesita el resto del estado del juego
+  fallen?: boolean;
+  spiral?: boolean;
+  spin?: 'camel' | 'sit' | null;
+  rampU?: number | null;
 }
 
 type Pose = Record<string, [number, number, number]>;
 
+// ——— reproducción de los clips del modelo nuevo ———
+const POSE_CLIP: Record<string, string> = {
+  KeyQ: 'pose_spagat',
+  KeyE: 'pose_grab',
+  KeyR: 'pose_star',
+  KeyF: 'pose_biellmann',
+};
+
+function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {
+  const r = alejandra;
+  const next = r.actions[name];
+  if (!next) return;
+  if (r.current === name) {
+    if (!once && Math.abs((next.timeScale || 1) - timeScale) > 0.01) next.timeScale = timeScale;
+    return;
+  }
+  const cur = r.current ? r.actions[r.current] : null;
+  next.reset();
+  next.setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity);
+  next.clampWhenFinished = once;
+  next.timeScale = timeScale;
+  next.setEffectiveWeight(1);
+  next.fadeIn(fade).play();
+  if (cur && cur !== next) cur.fadeOut(fade);
+  r.current = name;
+}
+
+// elige el clip según el estado real del juego; los giros y volteretas los sigue
+// aplicando el motor sobre la raíz, los clips solo ponen la pose
+function updateRig(o: SkateCtx) {
+  const r = alejandra;
+  const dt = Math.min(o.dt || 0.016, 0.05);
+  const fallen = !!o.fallen;
+  const air = o.air || null;
+
+  // golpes, despegues y aterrizajes puntuales (se mantienen un instante)
+  if (fallen && !r.wasFallen) {
+    r.lock = 'fall';
+    r.lockT = 0.7;
+  } else if (!fallen && r.wasFallen) {
+    r.lock = 'get_up';
+    r.lockT = 0.95;
+  }
+  if (!fallen) {
+    if (air && !r.wasAir) {
+      r.lock = 'jump_takeoff';
+      r.lockT = 0.16;
+    } else if (!air && r.wasAir) {
+      r.lock = 'jump_land';
+      r.lockT = 0.26;
+    }
+  }
+  r.lockT = Math.max(0, r.lockT - dt);
+  r.wasAir = !!air;
+  r.wasFallen = fallen;
+
+  let clip = 'idle_glide',
+    fade = 0.2,
+    once = false,
+    ts = 1;
+  if (r.lockT > 0) {
+    clip = r.lock;
+    once = clip !== 'jump_air';
+    fade = 0.12;
+  } else if (fallen) {
+    clip = 'fall';
+    once = true;
+    fade = 0.1;
+  } else if (air) {
+    const pose = air.pose && air.pt > 0 ? POSE_CLIP[air.pose] || null : null;
+    if (air.flip && (air.fp || 0) < 0.999) {
+      clip = 'pose_flip_tuck';
+      once = true;
+    } else if (pose) {
+      clip = pose;
+      once = true;
+    } else if (Math.abs((air.goal || 0) - (air.spin || 0)) > 0.02) {
+      clip = 'pose_air_spin';
+      once = true;
+    } else {
+      clip = 'jump_air';
+    }
+    fade = 0.14;
+  } else if (o.spin) {
+    clip = o.spin === 'camel' ? 'spin_camel' : 'spin_sit';
+    fade = 0.22;
+  } else if (o.spiral) {
+    clip = 'spiral_arabesque';
+    fade = 0.25;
+  } else if (o.grind) {
+    clip = o.grindStyle === 1 ? 'grind_one_leg' : o.grindStyle === 2 ? 'grind_side' : 'grind_normal';
+    fade = 0.16;
+  } else if (o.rampU != null) {
+    clip = o.rampU > 0.86 ? 'quarter_air' : 'quarter_up';
+    fade = 0.16;
+  } else if (o.brake) {
+    clip = 'brake';
+    fade = 0.14;
+  } else if (Math.abs(o.turn || 0) > 0.45 && o.sp > 2.2) {
+    clip = (o.turn || 0) > 0 ? 'turn_left' : 'turn_right';
+    ts = Math.min(1.25, 0.9 + o.sp / 14);
+  } else if ((o.hyper || 0) > 0.5) {
+    clip = 'turbo';
+    ts = Math.min(1.4, 0.9 + o.sp / 14);
+  } else if (o.push) {
+    clip = 'push';
+    ts = Math.min(1.5, Math.max(0.7, o.sp / 5));
+    fade = 0.18;
+  } else {
+    clip = 'idle_glide';
+    ts = Math.min(1.3, 0.85 + o.sp / 16);
+  }
+
+  playRigClip(clip, fade, once, ts);
+  r.mixer.update(dt);
+}
+
 // postura de patinaje: deslizamiento, impulso alterno de ambas piernas,
 // inclinación en giros, frenada en arado y postura aérea
 export function charUpdate(o: SkateCtx) {
+  if (mode === 'alejandra') {
+    if (alejandra) updateRig(o);
+    return;
+  }
   if (mode !== 'ice' || !avatar) return;
   const dt = Math.min(o.dt || 0.016, 0.05),
     sp = o.sp,

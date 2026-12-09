@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, bindCharUi } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi } from './characters';
 import {
   initSteps,
   skateSteps,
@@ -1056,6 +1056,11 @@ function tick() {
     renderFrame(false);
     return;
   }
+  // espiral en curso: el tiempo avanza para todos los personajes
+  if (spiral >= 0) {
+    spiral += dt;
+    if (spiral >= spiralDur) spiral = -1;
+  }
   // pirueta de suelo en curso: avanza el tiempo y el ángulo de giro
   if (groundSpin) {
     const cfg = GROUND_SPINS[groundSpin.kind];
@@ -1340,9 +1345,23 @@ function tick() {
   const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
   tilt += (tiltTarget - tilt) * (1 - Math.exp(-14 * dt));
   girl.rotation.x = tilt;
-  pivot.rotation.x = air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen ? 1.4 : 0;
-  pivot.position.y = fallen ? 0.45 : 1.2;
-  body.rotation.set(Math.min(sp * 0.03, 0.3), 0, steer * Math.min(sp * 0.07, 0.48));
+  pivot.rotation.x =
+    air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen && !isRigged() ? 1.4 : 0;
+  pivot.position.y = fallen && !isRigged() ? 0.45 : 1.2;
+  // el modelo riggeado trae clips más rectos: se le suma un balanceo lateral
+  // de hasta 5° al empujar, una oscilación lenta al deslizar y un pequeño
+  // vaivén extra al girar, para que se mueva como una persona de verdad
+  const rigSway =
+    isRigged() && !fallen
+      ? sw * Math.min(1, sp / 5) * 0.087 +
+        Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
+        Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
+      : 0;
+  body.rotation.set(
+    Math.min(sp * 0.03, 0.3),
+    rigSway * 0.5,
+    steer * Math.min(sp * 0.07, 0.48) + rigSway,
+  );
   if (isClassic()) {
     const pump = turbo ? 1.35 : 1,
       spN = Math.min(sp / 8, 1),
@@ -1437,10 +1456,6 @@ function tick() {
     }
     if (fallen) kT[0] = kT[1] = 0.4;
     // ——— espiral arabesque: equilibrio sobre una pierna, la otra estirada atrás
-    if (spiral >= 0) {
-      spiral += dt;
-      if (spiral >= spiralDur) spiral = -1;
-    }
     // el peso se suaviza: al sumar segundos la pose continúa sin ningún corte
     const spiralTarget =
       spiral >= 0
@@ -1537,6 +1552,10 @@ function tick() {
       hyper: turbo ? 1 : 0,
       grind: grind ? 1 : 0,
       grindStyle: grind ? grind.style : 0,
+      fallen: fallen > 0,
+      spiral: spiral >= 0,
+      spin: groundSpin ? groundSpin.kind : null,
+      rampU: ramp ? ramp.u || 0 : null,
     });
     body.position.y = -1.2;
   }
@@ -1565,7 +1584,7 @@ function tick() {
     pz = p.z;
   });
   // en la espiral y en las piruetas solo apoya el pie izquierdo: una sola cuchilla
-  const spiralOn = isClassic() && spiral >= 0 && y === 0 && !fallen && !grind && !ramp;
+  const spiralOn = spiral >= 0 && y === 0 && !fallen && !grind && !ramp;
   const spinOn = !!groundSpin;
   const oneFootOn = spiralOn || spinOn;
   const spin = groundSpin;
