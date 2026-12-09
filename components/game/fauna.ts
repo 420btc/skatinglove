@@ -175,8 +175,148 @@ function crossTo(d: any, next: any) {
   d.cur = next;
 }
 
+// ——— emote de corazones: el ciervo se enamora si te acercas mucho ———
+const HEART_POOL = 24;
+let heartSprites: any[] = [];
+let heartTexCache: T.CanvasTexture | null = null;
+
+function heartTexture() {
+  if (heartTexCache) return heartTexCache;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  if (g) {
+    g.clearRect(0, 0, 256, 256);
+    g.save();
+    g.translate(128, 128);
+    g.scale(0.92, 0.92);
+    const trace = () => {
+      g.beginPath();
+      g.moveTo(0, 84);
+      g.bezierCurveTo(-116, -8, -84, -108, -16, -64);
+      g.bezierCurveTo(-6, -58, 0, -48, 0, -40);
+      g.bezierCurveTo(0, -48, 6, -58, 16, -64);
+      g.bezierCurveTo(84, -108, 116, -8, 0, 84);
+      g.closePath();
+    };
+    const grad = g.createRadialGradient(-24, -28, 6, 0, 0, 120);
+    grad.addColorStop(0, '#ff96a8');
+    grad.addColorStop(0.4, '#ff3b61');
+    grad.addColorStop(0.8, '#dc0f3c');
+    grad.addColorStop(1, '#8f0022');
+    trace();
+    g.shadowColor = 'rgba(255, 42, 84, 0.5)';
+    g.shadowBlur = 20;
+    g.fillStyle = grad;
+    g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(110, 0, 28, 0.4)';
+    g.lineWidth = 3;
+    g.stroke();
+    // brillo de esmalte
+    g.save();
+    g.rotate(-0.4);
+    const shine = g.createLinearGradient(-80, -80, 0, 0);
+    shine.addColorStop(0, 'rgba(255,255,255,0.9)');
+    shine.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+    shine.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = shine;
+    g.beginPath();
+    g.ellipse(-34, -46, 28, 15, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    g.restore();
+  }
+  heartTexCache = new T.CanvasTexture(c);
+  heartTexCache.anisotropy = 4;
+  return heartTexCache;
+}
+
+function ensureHeartPool() {
+  if (heartSprites.length) return;
+  const map = heartTexture();
+  for (let i = 0; i < HEART_POOL; i++) {
+    const material = new T.SpriteMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      opacity: 0,
+    });
+    const sprite = new T.Sprite(material);
+    sprite.visible = false;
+    sprite.renderOrder = 30;
+    scene.add(sprite);
+    heartSprites.push({
+      s: sprite,
+      life: 0,
+      max: 1,
+      x: 0,
+      y: 0,
+      z: 0,
+      vy: 0,
+      sway: 0,
+      phase: 0,
+      size: 1,
+    });
+  }
+}
+
+function emitHearts(x: number, y: number, z: number, count: number) {
+  ensureHeartPool();
+  for (let i = 0; i < count; i++) {
+    let h = heartSprites.find((q) => q.life <= 0);
+    if (!h) h = heartSprites[(R() * heartSprites.length) | 0];
+    h.life = h.max = rnd(1.3, 1.9);
+    h.x = x + rnd(-0.3, 0.3);
+    h.y = y + rnd(-0.08, 0.22);
+    h.z = z + rnd(-0.3, 0.3);
+    h.vy = rnd(0.5, 0.8);
+    h.sway = rnd(0.18, 0.32);
+    h.phase = R() * Math.PI * 2;
+    h.size = rnd(0.5, 0.75);
+    h.s.visible = true;
+    h.s.position.set(h.x, h.y, h.z);
+    h.s.material.opacity = 0;
+    h.s.material.rotation = rnd(-0.2, 0.2);
+    h.s.scale.setScalar(h.size);
+  }
+}
+
+function updateHearts(dt: number) {
+  if (!heartSprites.length) return;
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  for (const h of heartSprites) {
+    if (h.life <= 0) continue;
+    h.life -= dt;
+    if (h.life <= 0) {
+      h.s.visible = false;
+      continue;
+    }
+    const k = 1 - h.life / h.max;
+    h.y += h.vy * dt;
+    h.x += Math.sin(now * 0.004 + h.phase) * h.sway * dt;
+    h.s.position.set(h.x, h.y, h.z);
+    const pop = Math.min(1, k * 6);
+    const fade = Math.min(1, h.life / 0.5) * Math.min(1, k * 8);
+    const pulse = 0.92 + 0.08 * Math.sin(k * Math.PI * 3 + h.phase);
+    h.s.scale.setScalar(h.size * (0.55 + 0.55 * pop) * pulse);
+    h.s.material.opacity = 0.95 * fade;
+    h.s.material.rotation = Math.sin(h.phase + k * 3) * 0.16;
+  }
+}
+
+function clearHearts() {
+  for (const h of heartSprites) {
+    h.life = 0;
+    h.s.visible = false;
+  }
+}
+
 // ——— ciervos de la orilla ———
 const deerList: any[] = [];
+const LOVE_RADIUS = 4.6;
+const LOVE_EXIT = 6.2;
 const DEER_DEFS = [
   { key: 'deer', h: 1.72, graze: 'Eating' },
   { key: 'stag', h: 1.95, graze: 'Eating' },
@@ -237,6 +377,8 @@ function placeDeer(d: any, px: number, pz: number) {
   d.timer = rnd(6, 10);
   d.speed = rnd(0.6, 0.85);
   d.flee = 0;
+  d.contact = false;
+  d.heartT = 0;
   d.g.rotation.y = deerYaw(d, d.dir);
   d.g.visible = true;
   crossTo(d, d.walk);
@@ -257,6 +399,36 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
   if (d.z > pz + 26 || d.z < pz - 72 || dist > 105) {
     placeDeer(d, px, pz);
     return;
+  }
+  // zona de contacto: se para, mira de frente al jugador y suelta corazones
+  const contact = dist < LOVE_RADIUS || (d.contact && dist < LOVE_EXIT);
+  if (contact) {
+    if (!d.contact) {
+      d.contact = true;
+      d.flee = 0;
+      d.approach = false;
+      d.state = 'contact';
+      crossTo(d, d.idle || d.graze);
+      d.heartT = 0.3;
+      emitHearts(d.g.position.x, d.g.position.y + d.height * 1.06, d.z, 3);
+    }
+    const yaw = Math.atan2(px - d.g.position.x, pz - d.z);
+    const dh = Math.atan2(Math.sin(yaw - d.g.rotation.y), Math.cos(yaw - d.g.rotation.y));
+    d.g.rotation.y += dh * Math.min(1, dt * 5);
+    d.heartT -= dt;
+    if (d.heartT <= 0) {
+      d.heartT = rnd(0.7, 1.05);
+      emitHearts(d.g.position.x, d.g.position.y + d.height * 1.06, d.z, 1);
+    }
+    if (d.mixer) d.mixer.update(dt);
+    return;
+  }
+  if (d.contact) {
+    d.contact = false;
+    d.heartT = 0;
+    d.state = 'graze';
+    d.timer = rnd(1.4, 2.8);
+    crossTo(d, d.graze);
   }
   // entrada desde lejos: se acerca andando hasta la zona de la orilla
   if (d.approach) {
@@ -414,12 +586,17 @@ function build() {
     const t = templates[def.key];
     const walk = s.mixer ? clipAction(s.mixer, t.clips, 'Walk') : null;
     const graze = s.mixer ? clipAction(s.mixer, t.clips, def.graze) : null;
+    const idle = s.mixer ? clipAction(s.mixer, t.clips, 'Idle') : null;
     if (walk) walk.play();
     deerList.push({
       ...s,
       walk,
       graze,
+      idle,
       cur: walk,
+      height: def.h,
+      contact: false,
+      heartT: 0,
       side: 1,
       off: 1.4,
       z: 0,
@@ -461,6 +638,7 @@ export function resetFauna(px: number, pz: number) {
   if (!ready || !built) return;
   aimProbe(px, pz);
   for (const d of deerList) placeDeer(d, px, pz);
+  clearHearts();
   if (bear) {
     bear.active = false;
     bear.g.visible = false;
@@ -488,4 +666,5 @@ export function updateFauna(dt: number, px: number, pz: number) {
   aimProbe(px, pz);
   for (const d of deerList) updateDeer(d, dt, px, pz);
   updateBear(dt, px, pz);
+  updateHearts(dt);
 }
