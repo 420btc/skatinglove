@@ -40,7 +40,7 @@ function convertMaterial(m: any, skinned: boolean, pale = false, detail = false)
     // el perro conserva su mapa de normales (detalle de pelaje) y el brillo bajo
     const out = new T.MeshPhongMaterial({
       color: m && m.color ? m.color.clone() : new T.Color(0xffffff),
-      map: m && m.map ? m.map : null,
+      map: m && m.map ? softenDogMap(m.map) : null,
       normalMap: m && m.normalMap ? m.normalMap : null,
       normalScale: m && m.normalScale ? m.normalScale.clone() : new T.Vector2(1, 1),
       specular: new T.Color(0x0a0a0a),
@@ -63,6 +63,40 @@ function convertMaterial(m: any, skinned: boolean, pale = false, detail = false)
   });
   // three r128 pide la marca de skinning en el material del SkinnedMesh
   if (skinned) out.skinning = true;
+  return out;
+}
+
+// ——— pelaje de Hanna algo menos saturado ———
+// Se pinta el mapa de color en un canvas con saturate(0.85); el mapa de
+// normales se queda intacto. Si el navegador no soporta el filtro, el dibujo
+// sale igual y el perro conserva su color original.
+const dogMapCache = new Map<any, any>();
+function softenDogMap(tex: any) {
+  if (!tex) return tex;
+  const cached = dogMapCache.get(tex);
+  if (cached) return cached;
+  const img: any = tex.image;
+  if (!img || !img.width || !img.height) return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const g = canvas.getContext('2d');
+  if (!g) return tex;
+  g.filter = 'saturate(0.85)';
+  g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const out = new T.CanvasTexture(canvas);
+  out.flipY = tex.flipY;
+  out.wrapS = tex.wrapS;
+  out.wrapT = tex.wrapT;
+  out.repeat.copy(tex.repeat);
+  out.offset.copy(tex.offset);
+  out.encoding = tex.encoding;
+  out.anisotropy = tex.anisotropy;
+  out.minFilter = tex.minFilter;
+  out.magFilter = tex.magFilter;
+  out.generateMipmaps = tex.generateMipmaps;
+  out.needsUpdate = true;
+  dogMapCache.set(tex, out);
   return out;
 }
 
@@ -849,13 +883,19 @@ const COMPANION_OFF = 1.6;
 const SHORE_Y = 0.7; // la nieve de la orilla está a 0.7
 const ICE_Y = 0; // el hielo del río está a 0
 // medidas reales del GLB (hanna1k.glb): 0.70 m de alto, hocico hacia +Z y
-// patas en y = 0. La altura mínima de la malla en cada clip, calculada con el
-// skin real, deja las patas exactamente sobre el suelo sin hundirse ni flotar.
-const DOG_FOOT = { dog_idle: 0.011, dog_walk: -0.0024, dog_run: 0.017 };
-// metros/segundo que avanza cada clip a 1x, medidos en la fase de apoyo:
-// paseo 1.122 m/s, carrera 2.896 m/s
-const DOG_WALK_SPEED = 1.122;
-const DOG_RUN_SPEED = 2.896;
+// patas en y = 0. Hanna se escala un 15 % (0.805 m de alto) y todos los
+// apoyos y velocidades se escalan igual para no perder ni un milímetro.
+export const DOG_SCALE = 1.15;
+const DOG_MODEL_FOOT = { dog_idle: 0.011, dog_walk: -0.0024, dog_run: 0.017 };
+export const DOG_FOOT = {
+  dog_idle: DOG_MODEL_FOOT.dog_idle * DOG_SCALE,
+  dog_walk: DOG_MODEL_FOOT.dog_walk * DOG_SCALE,
+  dog_run: DOG_MODEL_FOOT.dog_run * DOG_SCALE,
+};
+// metros/segundo que avanza cada clip a 1x con la escala aplicada (medidos en
+// la fase de apoyo: paseo 1.122 m/s, carrera 2.896 m/s en el modelo original)
+export const DOG_WALK_SPEED = 1.122 * DOG_SCALE;
+const DOG_RUN_SPEED = 2.896 * DOG_SCALE;
 let companionOn = false;
 const lookDir = new T.Vector3();
 
@@ -874,7 +914,7 @@ export function createGoldenDogInstance() {
   const root = SkeletonUtils.clone(t.root);
   root.position.set(0, 0, 0);
   root.rotation.set(0, 0, 0);
-  root.scale.set(1, 1, 1);
+  root.scale.setScalar(DOG_SCALE);
   const mixer = new T.AnimationMixer(root);
   const actions: Record<string, any> = {};
   for (const name of ['dog_idle', 'dog_walk', 'dog_run']) {

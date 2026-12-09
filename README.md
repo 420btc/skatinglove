@@ -63,7 +63,7 @@ El escenario se genera por fragmentos (chunks) a medida que avanzas, así que el
 - Personaje clásico modelado con geometría procedural, animación de patinaje, frenada y trucos aéreos.
 - Avatar 3D alternativo (Quaternius *Animated Woman*, CC0) con esqueleto animado mediante código.
 - Fauna viva: ciervos pastando en las orillas y un oso polar entre los árboles. Si te acercas mucho a un ciervo, se detiene, te mira de frente y suelta corazones rojos como si estuviera enamorado. Al alejarte, se queda pensando con una nube de pensamiento y frases dulces.
-- **Golden retriever**: el modelo GLB `hanna1k.glb` (3k triángulos, hecho con Meshy) con sus animaciones `dog_idle`, `dog_walk` y `dog_run`. Espera en la puerta del restaurante y, en el mundo infinito, nos acompaña corriendo por la orilla. La altura de las patas se mide por clip para que queden exactamente sobre la nieve y el hielo.
+- **Hanna, la golden retriever**: el modelo GLB `hanna1k.glb` (3k triángulos, hecho con Meshy) con sus animaciones `dog_idle`, `dog_walk` y `dog_run`. Al llegar al restaurante sale del pasillo andando con calma, sube el escalón del porche y espera de frente; en el mundo infinito nos acompaña corriendo por la orilla. La altura de las patas se mide por clip para que queden exactamente sobre la nieve, el hielo y la madera.
 - HUD con distancia, corazones, letras BESO, progreso y contador de FPS.
 
 ### 3. El mundo infinito / abierto (Río sin final)

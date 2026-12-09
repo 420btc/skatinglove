@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, scene, cx, mat } from './core';
-import { createGoldenDogInstance } from './fauna';
+import { createGoldenDogInstance, DOG_FOOT, DOG_WALK_SPEED } from './fauna';
 
 // ——— el viaje: 850 m de río hasta el restaurante ———
 export const GOAL = 850;
@@ -460,29 +460,91 @@ const photoLight = new T.PointLight(0xffb982, 0.75, 11, 1.4);
 photoLight.position.set(0, 2.4, HALL_END + 1.6);
 G.add(photoLight);
 
-// ——— golden retriever de la puerta, con el modelo y la animación reales ———
-// Se crea en cuanto fauna termina de cargar hanna1k.glb. Las patas quedan
-// exactamente sobre la alfombra: suelo 0.15 + apoyo medido del idle 0.011.
-const DOG_REST_Y = 0.161;
+// ——— Hanna sale andando al llegar ———
+// Se crea en cuanto fauna termina de cargar hanna1k.glb. Cuando la patinadora
+// se acerca al restaurante, Hanna sale del pasillo con paso tranquilo, sube
+// el escalón del porche y se queda esperando de frente.
+const DOG_REST = { x: 0.85, z: -2.8 };
+const DOG_OUT = { x: 0.85, z: 2.8 };
+const DOG_WALK_PACE = 1.05; // m/s: paso tranquilo de salida
+const DOG_LEAVE_RADIUS = 16; // empieza a salir cuando llegamos
+const DOG_RESET_RADIUS = 90; // si nos alejamos, vuelve dentro
+const DOG_WALK_TS = DOG_WALK_PACE / DOG_WALK_SPEED; // patas sin deslizar
+
+// suelo real de su recorrido: la alfombra del pasillo está a 0.15 y el porche
+// queda 15 cm más alto; la subida se reparte en el umbral para que no salte
+function dogFloor(z: number) {
+  const t = Math.max(0, Math.min(1, (z + 0.9) / 0.7));
+  return 0.15 + 0.15 * t;
+}
+
 let goldenDog: any = null;
+
+function setRestaurantDogClip(dog: any, name: string) {
+  if (dog.clip === name) return;
+  const next = dog.actions[name];
+  if (!next) return;
+  const cur = dog.actions[dog.clip];
+  next.reset().setEffectiveWeight(1).fadeIn(0.22).play();
+  if (cur) cur.fadeOut(0.22);
+  dog.clip = name;
+}
+
+function resetRestaurantDog() {
+  const dog = goldenDog;
+  if (!dog) return;
+  dog.state = 'rest';
+  dog.clip = '';
+  dog.groundOffset = DOG_FOOT.dog_idle;
+  dog.root.position.set(DOG_REST.x, dogFloor(DOG_REST.z) + dog.groundOffset, DOG_REST.z);
+  dog.root.rotation.set(0, 0.14, 0);
+  const idle = dog.actions.dog_idle;
+  if (idle) {
+    dog.mixer.stopAllAction();
+    idle.reset().setEffectiveWeight(1).play();
+    dog.clip = 'dog_idle';
+  }
+}
 
 function ensureRestaurantDog() {
   if (goldenDog) return goldenDog;
   const inst = createGoldenDogInstance();
   if (!inst) return null;
-  inst.root.position.set(0.85, DOG_REST_Y, -2.2);
-  inst.root.rotation.y = 0.14;
+  const walk = inst.actions.dog_walk;
+  if (walk) walk.timeScale = DOG_WALK_TS;
+  goldenDog = { ...inst, state: 'rest', clip: '', groundOffset: DOG_FOOT.dog_idle };
+  resetRestaurantDog();
   G.add(inst.root);
-  const idle = inst.actions.dog_idle;
-  if (idle) idle.reset().setEffectiveWeight(1).play();
-  goldenDog = inst;
   return goldenDog;
 }
 
 export function updateRestaurantDog(dt: number, px: number, pz: number) {
   const dog = ensureRestaurantDog();
   if (!dog) return;
-  // fuera de la zona del restaurante no hace falta animar al perro
-  if (Math.hypot(px - G.position.x, pz - G.position.z) > 80) return;
+  const distDoor = Math.hypot(px - DOOR.x, pz - DOOR.z);
+  // lejos del restaurante: vuelve a dentro y no gastamos animación
+  if (distDoor > DOG_RESET_RADIUS) {
+    if (dog.state !== 'rest') resetRestaurantDog();
+    return;
+  }
+  // al acercarnos, sale del restaurante andando
+  if (dog.state === 'rest' && distDoor < DOG_LEAVE_RADIUS) {
+    dog.state = 'walk';
+    setRestaurantDogClip(dog, 'dog_walk');
+  }
+  if (dog.state === 'walk') {
+    dog.root.position.z += DOG_WALK_PACE * dt;
+    if (dog.root.position.z >= DOG_OUT.z) {
+      dog.root.position.z = DOG_OUT.z;
+      dog.state = 'wait';
+      setRestaurantDogClip(dog, 'dog_idle');
+    }
+    // el cuerpo se endereza hacia la puerta mientras camina
+    dog.root.rotation.y += (0.02 - dog.root.rotation.y) * Math.min(1, dt * 5);
+  }
+  // apoyo exacto de las patas según el clip y la altura real del suelo
+  const off = dog.state === 'walk' ? DOG_FOOT.dog_walk : DOG_FOOT.dog_idle;
+  dog.groundOffset += (off - dog.groundOffset) * Math.min(1, dt * 8);
+  dog.root.position.y = dogFloor(dog.root.position.z) + dog.groundOffset;
   dog.mixer.update(dt);
 }
