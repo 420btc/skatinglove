@@ -11,12 +11,15 @@ let ac: AudioContext | null = null,
 // capa continua de roce: bucle sacado del mismo audio de pasos
 let glideBuf: AudioBuffer | null = null,
   glideSrc: AudioBufferSourceNode | null = null,
+  glideHp: BiquadFilterNode | null = null,
   glideGain: GainNode | null = null,
-  glideTarget = 0;
+  glideTarget = 0,
+  glidePitch = 1,
+  glideTone = 120;
 
 // los pies tocan el hielo en stride = 5π/6 + kπ (ver la animación de patinaje)
 const CONTACT = (5 * Math.PI) / 6,
-  VOL = 0.23,
+  VOL = 0.196,
   PER_STEP = 0.6;
 
 function findOnsets(b: AudioBuffer) {
@@ -169,17 +172,40 @@ function ensureGlide() {
   glideSrc = ac.createBufferSource();
   glideSrc.buffer = glideBuf;
   glideSrc.loop = true;
+  glideHp = ac.createBiquadFilter();
+  glideHp.type = 'highpass';
+  glideHp.frequency.value = glideTone;
+  glideHp.Q.value = 0.6;
   glideGain = ac.createGain();
   glideGain.gain.value = 0;
-  glideSrc.connect(glideGain).connect(ac.destination);
+  glideSrc.connect(glideHp).connect(glideGain).connect(ac.destination);
   glideSrc.start();
 }
 
 // capa continua de roce: suena al deslizar con las dos cuchillas sin impulsarse
-export function skateGlide(active: boolean, speed = 0) {
+// (o con una sola en la espiral, con el tono más agudo y fino)
+export function skateGlide(active: boolean, speed = 0, pitch = 1) {
   if (!ac || !ready) return;
   ensureGlide();
-  if (!glideGain) return;
+  if (!glideGain || !glideSrc) return;
+  const rate = Math.max(0.9, Math.min(2, pitch));
+  if (Math.abs(rate - glidePitch) > 0.005) {
+    glidePitch = rate;
+    const t = ac.currentTime;
+    glideSrc.playbackRate.cancelScheduledValues(t);
+    glideSrc.playbackRate.setValueAtTime(glideSrc.playbackRate.value, t);
+    glideSrc.playbackRate.linearRampToValueAtTime(rate, t + 0.1);
+  }
+  // una sola cuchilla: se corta el cuerpo grave y queda el siseo agudo
+  const tone = rate > 1.15 ? 820 : 120;
+  if (glideHp && Math.abs(tone - glideTone) > 15) {
+    glideTone = tone;
+    const t = ac.currentTime,
+      f = glideHp.frequency;
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(f.value, t);
+    f.linearRampToValueAtTime(tone, t + 0.12);
+  }
   const target = active ? Math.min(0.075, 0.014 + speed * 0.0075) : 0;
   if (Math.abs(target - glideTarget) < 0.006) return;
   glideTarget = target;
@@ -227,7 +253,7 @@ export function landImpact(strength = 0.6) {
   osc.frequency.setValueAtTime(130 + 30 * s, t);
   osc.frequency.exponentialRampToValueAtTime(48, t + 0.1);
   og.gain.setValueAtTime(0.0001, t);
-  og.gain.exponentialRampToValueAtTime(0.07 + 0.08 * s, t + 0.008);
+  og.gain.exponentialRampToValueAtTime(0.095 + 0.105 * s, t + 0.008);
   og.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
   osc.connect(og).connect(ac.destination);
   osc.start(t);
@@ -241,7 +267,7 @@ export function landImpact(strength = 0.6) {
   bp.frequency.value = 1500 + 600 * s;
   bp.Q.value = 0.8;
   ng.gain.setValueAtTime(0.0001, t);
-  ng.gain.exponentialRampToValueAtTime(0.04 + 0.06 * s, t + 0.012);
+  ng.gain.exponentialRampToValueAtTime(0.055 + 0.08 * s, t + 0.012);
   ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.14 + 0.1 * s);
   src.connect(bp).connect(ng).connect(ac.destination);
   src.start(t);

@@ -1206,11 +1206,20 @@ function tick() {
   dist = Math.max(dist, -z);
   const go = !!push || turbo;
   stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
-  skateSteps(go && y === 0 && !fallen && sp > 0.6, stride);
+  // la espiral apoya una sola cuchilla: el roce suena más agudo
+  const onSpiral = spiral >= 0;
+  skateSteps(go && y === 0 && !fallen && sp > 0.6 && !onSpiral, stride);
   // roce continuo de las dos cuchillas al dejarse llevar sin impulsarse
   skateGlide(
-    !go && y === 0 && !fallen && sp > 0.4 && !grind && !ramp && spiral < 0 && !groundSpin,
+    y === 0 &&
+      !fallen &&
+      sp > 0.4 &&
+      !grind &&
+      !ramp &&
+      !groundSpin &&
+      (onSpiral || !go),
     sp,
+    onSpiral ? 1.6 : 1,
   );
   const sw = go ? Math.sin(stride) : 0;
   // estela de nieve continua mientras va en turbo
