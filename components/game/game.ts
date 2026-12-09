@@ -21,7 +21,7 @@ import {
 } from './audio';
 import { bindIceUi, iceMat } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
-import { loadFauna, updateFauna, resetFauna, setGoldenCompanion } from './fauna';
+import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus } from './fauna';
 import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
@@ -105,7 +105,8 @@ let introT = 0,
 let turbo = false,
   turboFx = 0,
   turboIdle = 0,
-  clicks = [];
+  clicks = [],
+  hannaClicks = [];
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
   distOffset = 0,
@@ -567,6 +568,7 @@ function applyEndlessState(saved) {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  setHannaFocus(false);
   placeEndlessCamera();
   syncEndlessBiome();
   primeEndlessChunks();
@@ -593,6 +595,7 @@ function resetEndlessState() {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  setHannaFocus(false);
   placeEndlessCamera();
   syncEndlessBiome();
   primeEndlessChunks();
@@ -933,9 +936,9 @@ cv.onpointerdown = (e) => {
     return;
   }
   if (e.button !== 0) return;
+  const rect = cv.getBoundingClientRect();
   // clic izquierdo sobre el botón VER de un cartel → cinemática de la foto
   if (!arriving && !introActive && !photoCine) {
-    const rect = cv.getBoundingClientRect();
     const ndc = new T.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((e.clientY - rect.top) / rect.height) * 2,
@@ -946,6 +949,27 @@ cv.onpointerdown = (e) => {
     if (v && Math.hypot(v.x - x, v.z - z) < 20) {
       startPhotoView(v);
       return;
+    }
+  }
+  // triple clic sobre Hanna parada en tierra con corazones → vista pov de su cara
+  if (endlessMode && !arriving && !introActive && !photoCine) {
+    const hanna = getHannaFaceInfo();
+    if (hanna && hanna.onShore && hanna.waiting) {
+      hannaP.set(hanna.x, hanna.y + 0.5, hanna.z).project(cam);
+      if (hannaP.z < 1) {
+        const sx = rect.left + (hannaP.x * 0.5 + 0.5) * rect.width,
+          sy = rect.top + (-hannaP.y * 0.5 + 0.5) * rect.height;
+        if (Math.hypot(e.clientX - sx, e.clientY - sy) < 62) {
+          const now = performance.now();
+          hannaClicks = hannaClicks.filter((c) => now - c < 1300);
+          hannaClicks.push(now);
+          if (hannaClicks.length >= 3) {
+            hannaClicks = [];
+            startHannaView(hanna);
+            return;
+          }
+        }
+      }
     }
   }
   if (photoCine) return;
@@ -1009,6 +1033,7 @@ const ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0),
   hit = new T.Vector3(),
   look = new T.Vector3(x, 0, z - 3),
+  hannaP = new T.Vector3(),
   clock = new T.Clock();
 
 function tick() {
@@ -1027,6 +1052,7 @@ function tick() {
     t = clock.elapsedTime;
   wind.value = t;
   if (endlessMode && endlessPaused) {
+    updateHannaRing(true);
     renderFrame(false);
     return;
   }
@@ -1783,6 +1809,7 @@ function tick() {
       cineLook.lerpVectors(photoCine.target, photoCine.fromLook, e);
     } else {
       photoCine = null;
+      setHannaFocus(false);
     }
     if (photoCine) cam.lookAt(cineLook);
   } else {
@@ -1858,6 +1885,7 @@ function tick() {
   }
   // fauna viva del río: ciervos y oso polar
   updateFauna(dt, x, z);
+  updateHannaRing();
   updateRestaurantDog(dt, x, z);
   // hora, sol, luna y emisión nocturna del hielo
   updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
@@ -1870,6 +1898,84 @@ function tick() {
     introActive ? introDof : 1,
   );
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
+}
+
+// anillo rosa intermitente sobre Hanna cuando se le puede pedir el primer plano
+// aparece en ráfagas cortas (un par de parpadeos) y no se queda en bucle:
+let hannaRingEl = null,
+  hannaRingOn = false,
+  hannaHintUntil = 0,
+  hannaNextHint = 0;
+const hannaRingP = new T.Vector3();
+const HANNA_HINT_MS = 5000; // dos parpadeos de aviso
+const HANNA_HINT_GAP_MS = 120000; // vuelve a avisar un par de minutos después
+function updateHannaRing(forceHide = false) {
+  if (!hannaRingEl) hannaRingEl = document.getElementById('hanna-ring');
+  if (!hannaRingEl) return;
+  const now = performance.now();
+  let show = false;
+  const info =
+    !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !menuOpen && !parkOpen
+      ? getHannaFaceInfo()
+      : null;
+  if (info && info.onShore && info.waiting) {
+    hannaRingP.set(info.x, info.y + 0.5, info.z).project(cam);
+    if (hannaRingP.z < 1 && Math.abs(hannaRingP.x) < 1.1 && Math.abs(hannaRingP.y) < 1.1) {
+      hannaRingEl.style.left = ((hannaRingP.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
+      hannaRingEl.style.top = ((-hannaRingP.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
+      // si no le ha dado clic, el aviso vuelve pasado un rato en vez de repetirse sin fin
+      if (now >= hannaNextHint) {
+        hannaHintUntil = now + HANNA_HINT_MS;
+        hannaNextHint = hannaHintUntil + HANNA_HINT_GAP_MS;
+      }
+      show = now < hannaHintUntil;
+    }
+  }
+  if (show !== hannaRingOn) {
+    hannaRingOn = show;
+    hannaRingEl.classList.toggle('on', show);
+  }
+}
+
+// vista cercana de Hanna: la cámara baja hasta su cara, enfocada, y vuelve
+function startHannaView(hanna) {
+  if (stopped || arriving || introActive || photoCine) return;
+  vx = vz = y = vy = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  spiral = -1;
+  endGroundSpin(true);
+  tilt = 0;
+  gyaw = 0;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  setTrickMenu(false);
+  // las frases del juego no deben verse durante el primer plano
+  pauseSay();
+  setHannaFocus(true);
+  // encuadre pov: delante de su hocico, un poco por encima de su cabeza y con
+  // una distancia mínima de seguridad para no meternos nunca dentro de ella
+  let dx = x - hanna.x,
+    dz = z - hanna.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.2) {
+    dx = Math.sin(hanna.yaw);
+    dz = Math.cos(hanna.yaw);
+  } else {
+    dx /= d;
+    dz /= d;
+  }
+  const standoff = Math.min(1.7, Math.max(1.3, d - 0.55));
+  photoCine = {
+    t: 0,
+    fromPos: cam.position.clone(),
+    fromLook: look.clone(),
+    camPos: new T.Vector3(hanna.x + dx * standoff, hanna.y + 1.02, hanna.z + dz * standoff),
+    target: new T.Vector3(hanna.x + dx * 0.3, hanna.y + 0.68, hanna.z + dz * 0.3),
+    hold: 4.4,
+  };
 }
 
 function startPhotoView(view) {
@@ -2148,6 +2254,11 @@ export function stopGame() {
   turboFx = 0;
   turboIdle = 0;
   clicks = [];
+  hannaClicks = [];
+  setHannaFocus(false);
+  updateHannaRing(true);
+  hannaHintUntil = 0;
+  hannaNextHint = 0;
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);

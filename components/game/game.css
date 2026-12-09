@@ -259,6 +259,64 @@
   }
 }
 
+/* ——— anillo rosa intermitente sobre Hanna: invita a hacerle clic ——— */
+.game-root #hanna-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 110, 190, 0.95);
+  background: radial-gradient(circle, rgba(255, 130, 200, 0.16) 0%, rgba(255, 130, 200, 0) 68%);
+  box-shadow:
+    0 0 22px rgba(255, 92, 175, 0.75),
+    0 0 46px rgba(255, 92, 175, 0.35),
+    inset 0 0 18px rgba(255, 160, 215, 0.55);
+  pointer-events: none;
+  z-index: 7;
+  display: none;
+  opacity: 0;
+  will-change: left, top, opacity, transform;
+}
+.game-root #hanna-ring.on {
+  display: block;
+  animation: hanna-ring-blink 2.4s ease-in-out infinite;
+}
+@keyframes hanna-ring-blink {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  26% {
+    opacity: 0.28;
+    transform: scale(0.95);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  54% {
+    opacity: 0.24;
+    transform: scale(0.94);
+  }
+  68% {
+    opacity: 0.95;
+    transform: scale(1.02);
+  }
+  84% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
 .game-root #toast {
   position: fixed;
   left: 16px;

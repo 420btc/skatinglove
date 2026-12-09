@@ -897,6 +897,11 @@ export const DOG_FOOT = {
 export const DOG_WALK_SPEED = 1.122 * DOG_SCALE;
 const DOG_RUN_SPEED = 2.896 * DOG_SCALE;
 let companionOn = false;
+// durante la vista cercana Hanna se queda quieta mirando a la jugadora
+let companionFocus = false;
+export function setHannaFocus(on: boolean) {
+  companionFocus = !!on;
+}
 
 function freeShoreX(z: number, side: number) {
   for (const off of [COMPANION_OFF, 2.2, 1.0, 2.9]) {
@@ -1087,6 +1092,8 @@ function buildCompanion() {
     lookT: 0,
     heartT: 0,
     heartBurst: false,
+    waiting: false,
+    onShore: true,
     thoughtPool: DOG_THOUGHTS,
     lastThought: -1,
     thoughtSprite: null,
@@ -1112,6 +1119,8 @@ function placeCompanion(px: number, pz: number) {
   c.lookT = 0;
   c.heartT = 0;
   c.heartBurst = false;
+  c.waiting = false;
+  c.onShore = true;
   c.stoppedT = 0;
   c.iceK = 0;
   c.iceT = 0;
@@ -1188,7 +1197,8 @@ function updateCompanion(dt: number, px: number, pz: number) {
   const atRest = resting && !onIceNow && Math.hypot(c.x - restX, c.z - restZ) < 0.85;
 
   const crossing = c.side !== c.sideTarget;
-  const waiting = atRest || (observed && !resting && !onIceNow);
+  const waiting = companionFocus || atRest || (observed && !resting && !onIceNow);
+  c.waiting = waiting;
 
   if (waiting) {
     c.lookT += dt;
@@ -1251,6 +1261,7 @@ function updateCompanion(dt: number, px: number, pz: number) {
 
   // al cruzar el río baja al hielo y vuelve a subir a la nieve
   const inRiver = Math.abs(c.x - cx(c.z)) < hw(c.z) - 0.2;
+  c.onShore = !inRiver;
 
   // en el hielo va rígida con las patas abiertas: se deja deslizar sin correr
   let clip = c.clip;
@@ -1305,6 +1316,21 @@ function updateCompanion(dt: number, px: number, pz: number) {
 
   // si se queda muy atrás, vuelve a aparecer cerca sin que se le vea llegar
   if (c.z - pz > 55) placeCompanion(px, pz);
+}
+
+// datos de Hanna para la vista cercana (triple clic en el mundo infinito)
+export function getHannaFaceInfo() {
+  const c = companion;
+  if (!companionOn || !c || !c.g.visible) return null;
+  return {
+    x: c.x,
+    y: c.y,
+    z: c.z,
+    yaw: c.yaw,
+    onShore: !!c.onShore,
+    waiting: !!c.waiting,
+    hearts: !!c.heartBurst,
+  };
 }
 
 export function setGoldenCompanion(on: boolean) {

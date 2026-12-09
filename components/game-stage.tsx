@@ -218,6 +218,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         )}
       </div>
       <div id="toast" aria-live="polite" />
+      {endless && <div id="hanna-ring" aria-hidden="true" />}
       <div id="tut-mouse" aria-hidden="true">
         <svg viewBox="0 0 120 190" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect
