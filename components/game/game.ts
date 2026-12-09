@@ -1907,8 +1907,8 @@ let hannaRingEl = null,
   hannaHintUntil = 0,
   hannaNextHint = 0;
 const hannaRingP = new T.Vector3();
-const HANNA_HINT_MS = 5000; // dos parpadeos de aviso
-const HANNA_HINT_GAP_MS = 120000; // vuelve a avisar un par de minutos después
+const HANNA_HINT_MS = 4000; // dos parpadeos de aviso
+const HANNA_HINT_GAP_MS = 300000; // vuelve a avisar pasados unos minutos
 function updateHannaRing(forceHide = false) {
   if (!hannaRingEl) hannaRingEl = document.getElementById('hanna-ring');
   if (!hannaRingEl) return;
@@ -2230,12 +2230,6 @@ export function triggerMobileAction(action) {
   if (action === 'spawn:rail') spawnParkAhead('rail');
   else if (action === 'spawn:quarter') spawnParkAhead('quarter');
 }
-// freno táctil mantenido: equivale a la flecha abajo / tecla S
-export function setMobileBrake(on) {
-  keys.ArrowDown = on ? 1 : 0;
-  if (on) sound();
-}
-
 export function stopGame() {
   running = false;
   stopped = true;

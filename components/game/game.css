@@ -1675,7 +1675,7 @@
   margin-top: 4px;
 }
 .game-root.game-mobile #toast {
-  top: calc(96px + env(safe-area-inset-top, 0px));
+  top: calc(124px + env(safe-area-inset-top, 0px));
   font-size: clamp(20px, 6vw, 28px);
 }
 .game-root.game-mobile #toast.big {
@@ -1755,12 +1755,6 @@
 .game-root.game-mobile .ma-jump svg {
   width: 26px;
   height: 26px;
-}
-.game-root.game-mobile .ma-brake {
-  background: linear-gradient(160deg, rgba(86, 48, 74, 0.82), rgba(30, 18, 46, 0.62));
-  border-color: rgba(255, 205, 160, 0.5);
-  color: #ffe6c9;
-  touch-action: none;
 }
 
 /* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */
@@ -2747,22 +2741,31 @@
 
 /* ——— reloj y panel de luz en móvil ——— */
 .game-root.game-mobile #sky-clock {
-  flex-basis: 100%;
-  justify-content: center;
-  margin-top: 2px;
-  min-height: 40px;
-  padding: 4px 10px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 7px);
+  min-height: 24px;
+  padding: 2px 9px;
+  gap: 6px;
+  margin-top: 0;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(8, 4, 24, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .game-root.game-mobile #sky-clock-label {
   display: none;
 }
+.game-root.game-mobile #sky-clock-dot {
+  width: 7px;
+  height: 7px;
+}
 .game-root.game-mobile .sky-clock-copy {
   flex-direction: row;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
 }
 .game-root.game-mobile #sky-clock-time {
-  font-size: 16px;
+  font-size: 12px;
 }
 .game-root.game-mobile #light-panel {
   align-items: flex-end;

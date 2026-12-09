@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, CircleStop, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
+import { ArrowUp, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
@@ -633,20 +633,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       {touchUI && (
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
-            <div className="ma-row">
-              <button
-                type="button"
-                className="ma-btn"
-                onClick={() => {
-                  setParkOpen(false)
-                  setTricksOpen(true)
-                }}
-                aria-label="Abrir trucos"
-              >
-                <Sparkles aria-hidden="true" />
-                <span>Trucos</span>
-              </button>
-              {endless && (
+            {endless && (
+              <div className="ma-row">
                 <button
                   type="button"
                   className="ma-btn"
@@ -659,8 +647,6 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                   <Construction aria-hidden="true" />
                   <span>Park</span>
                 </button>
-              )}
-              {endless && (
                 <button
                   type="button"
                   className="ma-btn"
@@ -670,27 +656,20 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                   <Pause aria-hidden="true" />
                   <span>Pausa</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             <div className="ma-row">
               <button
                 type="button"
-                className="ma-btn ma-brake"
-                aria-label="Frenar"
-                onPointerDown={(event) => {
-                  event.preventDefault()
-                  try {
-                    event.currentTarget.setPointerCapture(event.pointerId)
-                  } catch {}
-                  gameRef.current?.setMobileBrake(true)
+                className="ma-btn"
+                onClick={() => {
+                  setParkOpen(false)
+                  setTricksOpen(true)
                 }}
-                onPointerUp={() => gameRef.current?.setMobileBrake(false)}
-                onPointerCancel={() => gameRef.current?.setMobileBrake(false)}
-                onPointerLeave={() => gameRef.current?.setMobileBrake(false)}
-                onLostPointerCapture={() => gameRef.current?.setMobileBrake(false)}
+                aria-label="Abrir trucos"
               >
-                <CircleStop aria-hidden="true" />
-                <span>Frena</span>
+                <Sparkles aria-hidden="true" />
+                <span>Trucos</span>
               </button>
               <button
                 type="button"
