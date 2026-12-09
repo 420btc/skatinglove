@@ -4,7 +4,7 @@ import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
-import { initSteps, skateSteps, startWind, stopWind } from './audio';
+import { initSteps, skateSteps, skateGlide, stopGlide, landImpact, startWind, stopWind } from './audio';
 import { bindIceUi } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog } from './atmosphere';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
@@ -722,10 +722,11 @@ function spin360(dir: number) {
   if (!air) return;
   air.goal += TAU * (dir >= 0 ? 1 : -1);
 }
-function land() {
+function land(impact = 0.5) {
   const turns = Math.round(Math.abs(air.spin) / TAU),
     err = Math.abs(air.spin - Math.round(air.spin / TAU) * TAU),
     bad = err > 1.7 || (air.flip && air.fp < 0.8) || air.pt > 0.22;
+  landImpact(impact);
   if (air.flip) add(flipName(), 250);
   if (turns)
     add(['Giro', 'Doble giro', 'Triple giro'][turns - 1] || turns + ' giros', turns * turns * 100);
@@ -1192,8 +1193,13 @@ function tick() {
     vy -= 14 * dt;
     y += vy * dt;
     if (y <= 0) {
+      // la fuerza del golpe depende de la velocidad de caída y del truco
+      const fall = Math.max(
+        0.3,
+        Math.min(1, Math.abs(vy) / 9 + Math.min(0.25, air.list.length * 0.08)),
+      );
       y = vy = 0;
-      land();
+      land(fall);
     }
   }
   const sp = Math.hypot(vx, vz);
@@ -1201,6 +1207,11 @@ function tick() {
   const go = !!push || turbo;
   stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
   skateSteps(go && y === 0 && !fallen && sp > 0.6, stride);
+  // roce continuo de las dos cuchillas al dejarse llevar sin impulsarse
+  skateGlide(
+    !go && y === 0 && !fallen && sp > 0.4 && !grind && !ramp && spiral < 0 && !groundSpin,
+    sp,
+  );
   const sw = go ? Math.sin(stride) : 0;
   // estela de nieve continua mientras va en turbo
   if (turbo && y === 0 && !fallen && sp > 6) {
@@ -1946,6 +1957,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
 export function setEndlessPaused(value) {
   if (!endlessMode) return;
   endlessPaused = !!value;
+  if (endlessPaused) stopGlide();
   if (!endlessPaused) clock.getDelta();
 }
 export function getEndlessMeters() {
@@ -2021,6 +2033,7 @@ export function stopGame() {
   stopHallVideo();
   setTrickMenu(false);
   setParkMenu(false);
+  stopGlide();
   // salir de la sala multijugador y retirar los avatares remotos
   mp.leave();
   clearRemoteSkaters();

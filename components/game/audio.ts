@@ -8,6 +8,11 @@ let ac: AudioContext | null = null,
   beat = 0,
   ready = false,
   loading = false;
+// capa continua de roce: bucle sacado del mismo audio de pasos
+let glideBuf: AudioBuffer | null = null,
+  glideSrc: AudioBufferSourceNode | null = null,
+  glideGain: GainNode | null = null,
+  glideTarget = 0;
 
 // los pies tocan el hielo en stride = 5π/6 + kπ (ver la animación de patinaje)
 const CONTACT = (5 * Math.PI) / 6,
@@ -46,6 +51,73 @@ function findOnsets(b: AudioBuffer) {
   return out;
 }
 
+// bucle continuo de rayado sobre el hielo: ruido filtrado en la banda del roce,
+// sintetizado para que suene a deslizamiento y no a pasos sobre la nieve
+function buildGlideSound() {
+  if (!ac) return;
+  const sr = ac.sampleRate,
+    dur = 3,
+    n = Math.floor(sr * dur),
+    fade = Math.floor(sr * 0.2),
+    out = ac.createBuffer(2, n, sr);
+  const coef = (f: number) => 1 - Math.exp((-2 * Math.PI * f) / sr);
+  const aRumble = coef(320),
+    aLow = coef(900),
+    aMid = coef(2200),
+    aHiss = coef(3800),
+    aTop = coef(5200);
+  for (let c = 0; c < 2; c++) {
+    const raw = new Float32Array(n + fade);
+    let rumble = 0,
+      low = 0,
+      mid = 0,
+      hiss = 0,
+      top = 0,
+      crack = 0,
+      drift = 0;
+    const ph = c * 1.9;
+    for (let i = 0; i < n + fade; i++) {
+      const white = Math.random() * 2 - 1;
+      // fuera los graves: el roce vive en medios y agudos
+      rumble += (white - rumble) * aRumble;
+      const x = white - rumble;
+      low += (x - low) * aLow;
+      mid += (x - mid) * aMid;
+      hiss += (x - hiss) * aHiss;
+      top += (x - top) * aTop;
+      // cuerpo del rayado (900–2200 Hz), siseo fino y un resto de brillo
+      const body = mid - low,
+        air = hiss - mid,
+        shine = x - top;
+      // deriva lenta y chispas sueltas: textura de hielo, sin golpes de paso
+      drift += (Math.random() * 2 - 1 - drift) * 0.00003;
+      if (Math.random() < 0.00016) crack += Math.random() * 2 - 1;
+      crack *= 0.994;
+      const t = i / sr,
+        mod = 1 + 0.12 * Math.sin(Math.PI * 2 * 0.8 * t + ph) + 0.06 * Math.sin(Math.PI * 2 * 2.6 * t + ph * 2);
+      raw[i] = (body * 0.72 + air * 0.26 + shine * 0.08 + crack * 0.14) * mod * (1 + drift * 0.25);
+    }
+    const d = out.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = raw[i];
+    // fundido cruzado del final con el inicio: bucle continuo sin chasquidos
+    for (let j = 0; j < fade; j++) {
+      const w = j / fade;
+      d[j] = raw[n + j] * (1 - w) + raw[j] * w;
+    }
+  }
+  // nivel uniforme para que la capa continua no destaque sobre los pasos
+  const d0 = out.getChannelData(0);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += d0[i] * d0[i];
+  const rms = Math.sqrt(sum / n),
+    norm = Math.min(2.5, Math.max(0.5, 0.11 / Math.max(rms, 0.001)));
+  for (let c = 0; c < out.numberOfChannels; c++) {
+    const d = out.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = Math.max(-1, Math.min(1, d[i] * norm));
+  }
+  glideBuf = out;
+}
+
 export function initSteps(ctx: AudioContext) {
   if (ac || loading) return;
   ac = ctx;
@@ -59,6 +131,7 @@ export function initSteps(ctx: AudioContext) {
       let sum = 0;
       for (let i = 1; i < onsets.length; i++) sum += onsets[i] - onsets[i - 1];
       spacing = onsets.length > 1 ? sum / (onsets.length - 1) : 1;
+      buildGlideSound();
       ready = true;
     })
     .catch(() => (ready = false));
@@ -89,6 +162,90 @@ export function skateSteps(active: boolean, stride: number) {
   if (b === beat) return;
   beat = b;
   if (ready && active) shot();
+}
+
+function ensureGlide() {
+  if (!ac || !glideBuf || glideSrc) return;
+  glideSrc = ac.createBufferSource();
+  glideSrc.buffer = glideBuf;
+  glideSrc.loop = true;
+  glideGain = ac.createGain();
+  glideGain.gain.value = 0;
+  glideSrc.connect(glideGain).connect(ac.destination);
+  glideSrc.start();
+}
+
+// capa continua de roce: suena al deslizar con las dos cuchillas sin impulsarse
+export function skateGlide(active: boolean, speed = 0) {
+  if (!ac || !ready) return;
+  ensureGlide();
+  if (!glideGain) return;
+  const target = active ? Math.min(0.075, 0.014 + speed * 0.0075) : 0;
+  if (Math.abs(target - glideTarget) < 0.006) return;
+  glideTarget = target;
+  const t = ac.currentTime,
+    g = glideGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  // al pararse, fundido largo y progresivo para que el roce se apague solo
+  g.linearRampToValueAtTime(target, t + (target > 0 ? 0.18 : 0.55));
+}
+
+export function stopGlide() {
+  if (!ac || !glideGain) return;
+  glideTarget = 0;
+  const t = ac.currentTime,
+    g = glideGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(0, t + 0.15);
+}
+
+let impactNoise: AudioBuffer | null = null;
+
+function ensureImpactNoise() {
+  if (!ac || impactNoise) return;
+  const sr = ac.sampleRate,
+    b = ac.createBuffer(1, Math.floor(sr * 0.3), sr),
+    d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  impactNoise = b;
+}
+
+// golpe seco contra el hielo al caer de un truco aéreo: grave + crujido,
+// con fuerza e intensidad escaladas según la caída
+export function landImpact(strength = 0.6) {
+  if (!ac || !ready) return;
+  ensureImpactNoise();
+  if (!impactNoise) return;
+  const s = Math.max(0.25, Math.min(1, strength)),
+    t = ac.currentTime + 0.005;
+  // cuerpo grave del golpe
+  const osc = ac.createOscillator(),
+    og = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(130 + 30 * s, t);
+  osc.frequency.exponentialRampToValueAtTime(48, t + 0.1);
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.07 + 0.08 * s, t + 0.008);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+  osc.connect(og).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.22);
+  // crujido de hielo y nieve al clavar las cuchillas
+  const src = ac.createBufferSource(),
+    bp = ac.createBiquadFilter(),
+    ng = ac.createGain();
+  src.buffer = impactNoise;
+  bp.type = 'bandpass';
+  bp.frequency.value = 1500 + 600 * s;
+  bp.Q.value = 0.8;
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.04 + 0.06 * s, t + 0.012);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.14 + 0.1 * s);
+  src.connect(bp).connect(ng).connect(ac.destination);
+  src.start(t);
+  src.stop(t + 0.32);
 }
 
 // ——— viento de la cinemática de entrada ———
