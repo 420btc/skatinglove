@@ -353,6 +353,8 @@ const GROUND_SPINS = {
   camel: { duration: 3.7, speed: 9.308, points: 180, label: 'Pirueta camel' },
   sit: { duration: 3.1, speed: 11.321, points: 160, label: 'Pirueta sentada' },
 };
+// repetir la sentada suma segundos a la pirueta en curso
+const SPIN_EXTRA = 3;
 let groundSpin = null;
 // estado del grind: barra, avance sobre ella y chispas
 let grind = null,
@@ -595,13 +597,30 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
-  // en la rampa no se salta: el salto ocurre al llegar al labio del quarter
-  if (stopped || arriving || photoCine || y !== 0 || fallen || ramp) return;
+  if (stopped || arriving || photoCine || fallen) return;
+  // en el quarter se puede saltar antes del labio: el impulso crece con la altura
+  if (ramp) {
+    launchFromRamp();
+    return;
+  }
+  if (y !== 0) return;
   endGroundSpin(true);
   spiral = -1;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+  sound();
+}
+// salto temprano desde la curva del quarter: aprovecha altura y velocidad actuales
+function launchFromRamp() {
+  if (!ramp) return;
+  const sp = ramp.speed,
+    u = Math.max(0, Math.min(1, ramp.u || 0));
+  y += 0.02;
+  vy = (2.6 + sp * 0.32) * (0.45 + 0.55 * u);
+  air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
+  add('Quarter', Math.round(100 + 80 * u));
+  ramp = null;
   sound();
 }
 // salto desde la barra: se suelta del raíl y sigue en el aire
@@ -730,9 +749,14 @@ function land() {
 function startGroundSpin(kind) {
   if (stopped || arriving || introActive || photoCine) return;
   if (y !== 0 || fallen || grind || ramp) return;
+  // repetir la sentada alarga la pirueta sin reiniciar la animación
+  if (kind === 'sit' && groundSpin && groundSpin.kind === kind) {
+    groundSpin.dur += SPIN_EXTRA;
+    return;
+  }
   endGroundSpin(true);
   spiral = -1;
-  groundSpin = { kind, t: 0, angle: 0 };
+  groundSpin = { kind, t: 0, angle: 0, dur: GROUND_SPINS[kind].duration, w: 0 };
   steer = 0;
   feet = [null, null];
   burst(x, z, 0, 0, 18, 1.6);
@@ -938,10 +962,14 @@ function tick() {
   if (groundSpin) {
     const cfg = GROUND_SPINS[groundSpin.kind];
     groundSpin.t += dt;
-    const rampIn = Math.min(1, groundSpin.t / 0.35),
-      rampOut = Math.min(1, Math.max(0, (cfg.duration - groundSpin.t) / 0.3));
-    groundSpin.angle += cfg.speed * Math.min(rampIn, rampOut) * dt;
-    if (groundSpin.t >= cfg.duration) finishGroundSpin();
+    // envolvente con peso suavizado: al sumar segundos no hay corte ni reinicio
+    const target = Math.min(
+      1,
+      Math.min(groundSpin.t / 0.35, Math.max(0, (groundSpin.dur - groundSpin.t) / 0.3)),
+    );
+    groundSpin.w += (target - groundSpin.w) * Math.min(1, dt * 16);
+    groundSpin.angle += cfg.speed * Math.max(0, groundSpin.w) * dt;
+    if (groundSpin.t >= groundSpin.dur) finishGroundSpin();
   }
   // el turbo dura hasta que el jugador lo desactive (otros 6 clics o frenando)
   if (turbo && (keys.ArrowDown || keys.KeyS)) turbo = false;
@@ -1295,11 +1323,7 @@ function tick() {
     }
     // ——— piruetas de suelo: camel y sentada ———
     if (groundSpin) {
-      const cfg = GROUND_SPINS[groundSpin.kind],
-        DUR = cfg.duration,
-        FADE = 0.28,
-        w = Math.min(1, Math.min(groundSpin.t / FADE, (DUR - groundSpin.t) / FADE)),
-        e = w * w * (3 - 2 * w);
+      const e = groundSpin.w * groundSpin.w * (3 - 2 * groundSpin.w);
       if (e > 0.001 && y === 0 && !fallen) {
         const [l0, l1] = legs,
           [a0, a1] = arms;
@@ -1350,10 +1374,7 @@ function tick() {
     body.position.y = -1.2 - drop;
     // la sentada necesita una bajada extra para que la cadera quede baja
     if (groundSpin) {
-      const cfg = GROUND_SPINS[groundSpin.kind],
-        FADE = 0.28,
-        w = Math.min(1, Math.min(groundSpin.t / FADE, (cfg.duration - groundSpin.t) / FADE)),
-        e = w * w * (3 - 2 * w);
+      const e = groundSpin.w * groundSpin.w * (3 - 2 * groundSpin.w);
       body.position.y = -1.2 - (groundSpin.kind === 'sit' ? 0.26 : 0.02) * e;
     }
   } else {
