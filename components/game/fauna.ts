@@ -274,7 +274,7 @@ function emitHearts(x: number, y: number, z: number, count: number) {
     h.vy = rnd(0.5, 0.8);
     h.sway = rnd(0.18, 0.32);
     h.phase = R() * Math.PI * 2;
-    h.size = rnd(0.5, 0.75);
+    h.size = rnd(0.62, 0.9);
     h.s.visible = true;
     h.s.position.set(h.x, h.y, h.z);
     h.s.material.opacity = 0;
@@ -311,6 +311,202 @@ function clearHearts() {
     h.life = 0;
     h.s.visible = false;
   }
+}
+
+// ——— pompa de pensamiento: reacción cariñosa al alejarse ———
+const THOUGHTS = [
+  '¡Qué guapa es!',
+  'Tan bella...',
+  '¿Cómo se llamará?',
+  'Qué dulce es...',
+  'Me robó el corazón',
+  'Ojalá vuelva pronto',
+  'Qué bonito patina',
+  'Su sonrisa brilla',
+  'Un sueño de invierno',
+  'Qué elegante va',
+  'Amor a primera vista',
+  'Mi humana favorita',
+  'Pienso en ella',
+  'Y se marchó...',
+  'Ay, qué tonta soy',
+  'Ese giro fue precioso',
+  'Quiero verla más',
+  'Qué magia tiene',
+  'Hasta pronto, bella',
+];
+const THOUGHT_MS = 3000;
+
+function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.moveTo(x + rr, y);
+  g.lineTo(x + w - rr, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + rr);
+  g.lineTo(x + w, y + h - rr);
+  g.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  g.lineTo(x + rr, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - rr);
+  g.lineTo(x, y + rr);
+  g.quadraticCurveTo(x, y, x + rr, y);
+  g.closePath();
+}
+
+function miniHeart(g: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 60, size / 60);
+  g.beginPath();
+  g.moveTo(0, 22);
+  g.bezierCurveTo(-34, -2, -24, -34, -5, -20);
+  g.bezierCurveTo(-2, -18, 0, -15, 0, -13);
+  g.bezierCurveTo(0, -15, 2, -18, 5, -20);
+  g.bezierCurveTo(24, -34, 34, -2, 0, 22);
+  g.closePath();
+  g.fillStyle = '#ff4d6d';
+  g.fill();
+  g.restore();
+}
+
+function wrapThought(g: CanvasRenderingContext2D, text: string, maxWidth: number) {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (line && g.measureText(test).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 2);
+}
+
+function thoughtTexture(phrase: string) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d');
+  if (g) {
+    g.clearRect(0, 0, 512, 256);
+    g.save();
+    g.shadowColor = 'rgba(18, 16, 36, 0.22)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 6;
+    const cloud = () => {
+      g.beginPath();
+      roundRectPath(g, 52, 38, 408, 134, 44);
+      g.moveTo(150 + 38, 70);
+      g.arc(150, 70, 38, 0, Math.PI * 2);
+      g.moveTo(268 + 46, 60);
+      g.arc(268, 60, 46, 0, Math.PI * 2);
+      g.moveTo(378 + 34, 70);
+      g.arc(378, 70, 34, 0, Math.PI * 2);
+      // colita de puntitos hacia la cabeza del ciervo
+      g.moveTo(250 + 15, 198);
+      g.arc(250, 198, 15, 0, Math.PI * 2);
+      g.moveTo(236 + 9, 220);
+      g.arc(236, 220, 9, 0, Math.PI * 2);
+      g.moveTo(226 + 5.5, 236);
+      g.arc(226, 236, 5.5, 0, Math.PI * 2);
+    };
+    cloud();
+    const grad = g.createLinearGradient(0, 30, 0, 180);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    grad.addColorStop(1, 'rgba(236, 242, 255, 0.96)');
+    g.fillStyle = grad;
+    g.fill();
+    g.restore();
+    // brillo suave en la parte alta de la nube
+    g.save();
+    g.globalAlpha = 0.55;
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.ellipse(256, 68, 148, 13, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    miniHeart(g, 78, 58, 16);
+    // texto editorial, como un susurro
+    g.font = 'italic 600 46px "Cormorant Garamond", Georgia, serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#2c2844';
+    const lines = wrapThought(g, phrase, 330);
+    const lineH = 52;
+    const startY = 104 - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, i) => g.fillText(line, 256, startY + i * lineH));
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function pickThought(d: any) {
+  let i = (R() * THOUGHTS.length) | 0;
+  if (THOUGHTS.length > 1 && i === d.lastThought) i = (i + 1) % THOUGHTS.length;
+  d.lastThought = i;
+  return THOUGHTS[i];
+}
+
+function ensureThoughtSprite(d: any) {
+  if (d.thoughtSprite) return d.thoughtSprite;
+  const material = new T.SpriteMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    opacity: 0,
+  });
+  const sprite = new T.Sprite(material);
+  sprite.visible = false;
+  sprite.renderOrder = 31;
+  scene.add(sprite);
+  d.thoughtSprite = sprite;
+  d.thoughtAge = 0;
+  return sprite;
+}
+
+function showThought(d: any) {
+  const sprite = ensureThoughtSprite(d);
+  const texture = thoughtTexture(pickThought(d));
+  const material = sprite.material;
+  const old = material.map;
+  material.map = texture;
+  material.needsUpdate = true;
+  material.opacity = 0;
+  if (old) old.dispose();
+  sprite.visible = true;
+  d.thoughtAge = 0;
+}
+
+function hideThought(d: any) {
+  if (!d.thoughtSprite) return;
+  d.thoughtSprite.visible = false;
+  d.thoughtAge = 0;
+}
+
+function updateDeerThought(d: any, dt: number) {
+  const sprite = d.thoughtSprite;
+  if (!sprite || !sprite.visible) return;
+  d.thoughtAge += dt;
+  const elapsed = d.thoughtAge * 1000;
+  if (elapsed >= THOUGHT_MS) {
+    sprite.visible = false;
+    return;
+  }
+  const inK = Math.min(1, elapsed / 260);
+  const outK = Math.min(1, (THOUGHT_MS - elapsed) / 420);
+  const back = 1.7;
+  const p = inK - 1;
+  const pop = 1 + (back + 1) * p * p * p + back * p * p;
+  const bob = Math.sin(elapsed * 0.0024) * 0.05;
+  const top = d.g.position.y + d.height;
+  sprite.position.set(d.g.position.x, top + 1.0 + bob, d.z);
+  const scale = 0.72 + 0.28 * pop;
+  sprite.scale.set(4.6 * scale, 2.3 * scale, 1);
+  sprite.material.opacity = 0.97 * Math.min(1, elapsed / 150) * outK;
+  sprite.material.rotation = Math.sin(elapsed * 0.0018) * 0.02;
 }
 
 // ——— ciervos de la orilla ———
@@ -378,7 +574,11 @@ function placeDeer(d: any, px: number, pz: number) {
   d.speed = rnd(0.6, 0.85);
   d.flee = 0;
   d.contact = false;
+  d.contactT = 0;
   d.heartT = 0;
+  d.thinkPending = false;
+  d.thinkT = 0;
+  hideThought(d);
   d.g.rotation.y = deerYaw(d, d.dir);
   d.g.visible = true;
   crossTo(d, d.walk);
@@ -386,7 +586,9 @@ function placeDeer(d: any, px: number, pz: number) {
 }
 
 function updateDeer(d: any, dt: number, px: number, pz: number) {
+  updateDeerThought(d, dt);
   if (!d.g.visible) {
+    hideThought(d);
     d.retry = (d.retry || 0) - dt;
     if (d.retry <= 0) {
       d.retry = 0.5;
@@ -408,6 +610,10 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
       d.flee = 0;
       d.approach = false;
       d.state = 'contact';
+      d.contactT = 0;
+      d.thinkPending = false;
+      d.thinkT = 0;
+      hideThought(d);
       crossTo(d, d.idle || d.graze);
       d.heartT = 0.3;
       emitHearts(d.g.position.x, d.g.position.y + d.height * 1.06, d.z, 3);
@@ -415,6 +621,7 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
     const yaw = Math.atan2(px - d.g.position.x, pz - d.z);
     const dh = Math.atan2(Math.sin(yaw - d.g.rotation.y), Math.cos(yaw - d.g.rotation.y));
     d.g.rotation.y += dh * Math.min(1, dt * 5);
+    d.contactT += dt;
     d.heartT -= dt;
     if (d.heartT <= 0) {
       d.heartT = rnd(0.7, 1.05);
@@ -429,6 +636,19 @@ function updateDeer(d: any, dt: number, px: number, pz: number) {
     d.state = 'graze';
     d.timer = rnd(1.4, 2.8);
     crossTo(d, d.graze);
+    // tras una interacción de verdad, el ciervo se queda pensando
+    if (d.contactT >= 0.7) {
+      d.thinkPending = true;
+      d.thinkT = 0.55 + rnd(0, 0.2);
+    }
+    d.contactT = 0;
+  }
+  if (d.thinkPending) {
+    d.thinkT -= dt;
+    if (d.thinkT <= 0) {
+      d.thinkPending = false;
+      showThought(d);
+    }
   }
   // entrada desde lejos: se acerca andando hasta la zona de la orilla
   if (d.approach) {
@@ -596,7 +816,11 @@ function build() {
       cur: walk,
       height: def.h,
       contact: false,
+      contactT: 0,
       heartT: 0,
+      thinkPending: false,
+      thinkT: 0,
+      lastThought: -1,
       side: 1,
       off: 1.4,
       z: 0,
@@ -656,7 +880,12 @@ export function updateFauna(dt: number, px: number, pz: number) {
   // durante la cinemática de entrada la fauna espera fuera de plano: así no
   // aparece de golpe nada más terminar de cargar los modelos
   if (isIntroFogActive()) {
-    for (const d of deerList) if (d.g.visible) d.g.visible = false;
+    for (const d of deerList) {
+      if (d.g.visible) d.g.visible = false;
+      d.thinkPending = false;
+      d.thinkT = 0;
+      hideThought(d);
+    }
     if (bear) {
       bear.active = false;
       bear.g.visible = false;

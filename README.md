@@ -62,7 +62,7 @@ El escenario se genera por fragmentos (chunks) a medida que avanzas, así que el
 - Atmósfera propia: niebla volumétrica simulada y **profundidad de campo** con shader *Bokeh*.
 - Personaje clásico modelado con geometría procedural, animación de patinaje, frenada y trucos aéreos.
 - Avatar 3D alternativo (Quaternius *Animated Woman*, CC0) con esqueleto animado mediante código.
-- Fauna viva: ciervos pastando en las orillas y un oso polar entre los árboles. Si te acercas mucho a un ciervo, se detiene, te mira de frente y suelta corazones rojos como si estuviera enamorado.
+- Fauna viva: ciervos pastando en las orillas y un oso polar entre los árboles. Si te acercas mucho a un ciervo, se detiene, te mira de frente y suelta corazones rojos como si estuviera enamorado. Al alejarte, se queda pensando con una nube de pensamiento y frases dulces.
 - HUD con distancia, corazones, letras BESO, progreso y contador de FPS.
 
 ### 3. El mundo infinito / abierto (Río sin final)
