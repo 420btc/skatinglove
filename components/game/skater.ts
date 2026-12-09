@@ -34,8 +34,8 @@ function coatTexture() {
   x.lineWidth = 8;
   x.strokeStyle = 'rgba(9, 18, 70, 0.55)';
   x.fillStyle = '#f2f7ff';
-  x.strokeText('A', 256, 340);
-  x.fillText('A', 256, 340);
+  x.strokeText('A', 256, 235);
+  x.fillText('A', 256, 235);
   const t = new T.CanvasTexture(c);
   t.anisotropy = 4;
   return t;
