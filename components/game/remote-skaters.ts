@@ -13,6 +13,7 @@ type NetState = {
   sp: number;
   a: number;
   g: number;
+  r: number;
 };
 
 type Sample = NetState & { t: number };
@@ -221,7 +222,8 @@ export function applyMpStates(list) {
       Math.abs(last.z - s.z) < 0.0001 &&
       Math.abs(last.h - s.h) < 0.0001 &&
       last.a === s.a &&
-      last.g === s.g
+      last.g === s.g &&
+      last.r === (s.r === 1 || s.r === 2 ? s.r : 0)
     ) {
       av.lastSeen = now;
       av.online = true;
@@ -236,6 +238,7 @@ export function applyMpStates(list) {
       sp: Number(s.sp) || 0,
       a: s.a ? 1 : 0,
       g: s.g ? 1 : 0,
+      r: s.r === 1 || s.r === 2 ? s.r : 0,
     });
     if (av.samples.length > 8) av.samples.splice(0, av.samples.length - 8);
     av.lastSeen = now;
@@ -299,10 +302,45 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const swing = Math.sin(av.phase) * (0.1 + strength * 0.5);
     const grinding = a.g === 1 || b.g === 1;
     const airborne = a.a === 1 || b.a === 1;
+    // pirueta de suelo remota: 1 = camel, 2 = sentada
+    const spinKind = a.r === 1 || a.r === 2 ? a.r : b.r === 1 || b.r === 2 ? b.r : 0;
     const { legs, arms, knees, feet } = av.model;
+    av.model.group.rotation.x = 0;
+    av.model.group.position.y = 0;
+    if (spinKind === 1) av.model.group.rotation.x = 0.7;
+    else if (spinKind === 2) {
+      av.model.group.rotation.x = 0.22;
+      av.model.group.position.y = -0.26;
+    }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
-      if (grinding) {
+      if (spinKind === 1) {
+        // camel: apoyo izquierdo recto y pierna derecha extendida atrás
+        if (i === 0) {
+          legs[0].rotation.set(0.04, 0, 0.04);
+          knees[0].rotation.x = 0.12;
+          feet[0].rotation.x = -0.1;
+        } else {
+          legs[1].rotation.set(1.5, 0.06, 0.05);
+          knees[1].rotation.x = 0.12;
+          feet[1].rotation.x = -0.1;
+        }
+        arms[0].rotation.set(0.2, 0, -1.2);
+        arms[1].rotation.set(-0.1, 0, 1.35);
+      } else if (spinKind === 2) {
+        // sentada: apoyo flexionado y pierna libre al frente
+        if (i === 0) {
+          legs[0].rotation.set(-0.18, 0, 0.08);
+          knees[0].rotation.x = 1.45;
+          feet[0].rotation.x = -1.3;
+        } else {
+          legs[1].rotation.set(-1.35, 0.12, 0.08);
+          knees[1].rotation.x = 0.12;
+          feet[1].rotation.x = -0.1;
+        }
+        arms[0].rotation.set(0.28, 0, -1.0);
+        arms[1].rotation.set(-0.05, 0, 1.05);
+      } else if (grinding) {
         legs[i].rotation.set(-0.5, 0, s * 0.2);
         knees[i].rotation.x = 0.95;
         feet[i].rotation.x = -0.35;

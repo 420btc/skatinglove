@@ -13,6 +13,8 @@ const MOBILE_TRICKS = [
   { action: 'KeyF', label: 'Biellmann' },
   { action: 'ArrowUp', label: 'Mortal' },
   { action: 'KeyG', label: 'Espiral' },
+  { action: 'KeyC', label: 'Camel' },
+  { action: 'KeyX', label: 'Sentada' },
   { action: 'Spin', label: 'Giro 360' },
 ]
 
@@ -225,11 +227,13 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         <div className="trick-row">Agarre</div>
         <div className="trick-row">Estrella</div>
         <div className="trick-row">Biellmann</div>
-        <div className="trick-row">Mortal</div>
         <div className="trick-row">Espiral</div>
+        <div className="trick-row">Mortal</div>
+        <div className="trick-row">Camel</div>
+        <div className="trick-row">Sentada</div>
         <div className="trick-row">Barra de grind</div>
         <div className="trick-row">Quarter</div>
-        <div className="trick-hint">Clic izq.: hacer</div>
+        <div className="trick-hint">Mueve el ratón · Clic izq.</div>
       </div>
       <div id="chars">
         <button id="charBtn" type="button" aria-expanded="false">
@@ -532,9 +536,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               onClick={() => setTricksOpen(false)}
             >
               <div className="mts-panel" onClick={(event) => event.stopPropagation()}>
-                <p className="mts-eyebrow">En el aire</p>
+                <p className="mts-eyebrow">Sobre el hielo</p>
                 <h2 className="mts-title">Elige una figura</h2>
-                <p className="mts-sub">Toca un truco y se ejecuta al saltar.</p>
+                <p className="mts-sub">Toca un truco y se ejecuta al instante.</p>
                 <div className="mts-grid">
                   {MOBILE_TRICKS.map((item) => (
                     <button

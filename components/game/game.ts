@@ -149,8 +149,10 @@ const TRICKS = [
   { key: 'KeyE', label: 'Agarre' },
   { key: 'KeyR', label: 'Estrella' },
   { key: 'KeyF', label: 'Biellmann' },
-  { key: 'ArrowUp', label: 'Mortal' },
   { key: 'KeyG', label: 'Espiral' },
+  { key: 'ArrowUp', label: 'Mortal' },
+  { key: 'KeyC', label: 'Camel' },
+  { key: 'KeyX', label: 'Sentada' },
   { spawn: 'rail', label: 'Barra de grind', endless: true },
   { spawn: 'quarter', label: 'Quarter', endless: true },
 ];
@@ -158,9 +160,10 @@ const TRICKS = [
 const menuMax = () => (endlessMode ? TRICKS.length - 1 : TRICKS.length - 3);
 let menuOpen = false,
   menuIndex = 0,
-  menuAnchorY = 0,
-  menuW = 160,
-  menuH = 210;
+  wheelSize = 0,
+  wheelCenterX = 0,
+  wheelCenterY = 0,
+  menuFollowStamp = 0;
 const menuPoint = new T.Vector3();
 
 function trickRowEls() {
@@ -174,6 +177,16 @@ function markTrickRows() {
     r.classList.toggle('on', show && i === menuIndex);
   });
 }
+// reparte las filas visibles en un círculo alrededor de la patinadora
+function layoutTrickWheel() {
+  const rows = [...trickRowEls()].filter((r) => r.style.display !== 'none');
+  const n = rows.length || 1;
+  rows.forEach((row, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+    row.style.left = `${50 + Math.cos(a) * 44}%`;
+    row.style.top = `${50 + Math.sin(a) * 44}%`;
+  });
+}
 function setTrickMenu(open: boolean) {
   if (stopped || arriving) open = false;
   const menu = document.getElementById('trick-menu');
@@ -184,45 +197,48 @@ function setTrickMenu(open: boolean) {
   if (open) {
     menuIndex = Math.min(menuIndex, menuMax());
     markTrickRows();
-    menuW = menu.offsetWidth || 160;
-    menuH = menu.offsetHeight || 210;
+    layoutTrickWheel();
     updateTrickMenuPosition();
+    menuFollowStamp = performance.now();
   }
 }
-function updateTrickMenuSelection(clientY: number) {
+function updateTrickMenuSelection(clientX: number, clientY: number) {
   if (!menuOpen) return;
-  const STEP = 54;
-  let moved = false;
-  for (;;) {
-    const dy = clientY - menuAnchorY;
-    if (Math.abs(dy) < STEP) break;
-    const dir = dy > 0 ? 1 : -1;
-    const next = Math.max(0, Math.min(menuMax(), menuIndex + dir));
-    if (next === menuIndex) {
-      // ya en el extremo: reancla sin acumular
-      menuAnchorY = clientY;
-      break;
-    }
-    menuIndex = next;
-    menuAnchorY += dir * STEP;
-    moved = true;
+  const dx = clientX - wheelCenterX,
+    dy = clientY - wheelCenterY;
+  // zona muerta en el centro: la patinadora se ve a través del hueco
+  if (Math.hypot(dx, dy) < 34) return;
+  const n = menuMax() + 1;
+  let slot = Math.round(((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI * 2)) * n);
+  slot = ((slot % n) + n) % n;
+  if (slot !== menuIndex) {
+    menuIndex = slot;
+    markTrickRows();
   }
-  if (moved) markTrickRows();
 }
 function updateTrickMenuPosition() {
   if (!menuOpen) return;
   const menu = document.getElementById('trick-menu');
   if (!menu) return;
-  menuPoint.set(x, 2.5, z).project(cam);
+  const size = Math.round(
+    Math.min(420, Math.max(270, Math.min(innerWidth, innerHeight) * 0.62)),
+  );
+  if (size !== wheelSize) {
+    wheelSize = size;
+    menu.style.width = `${size}px`;
+    menu.style.height = `${size}px`;
+  }
+  cam.updateMatrixWorld();
+  menuPoint.set(x, 1.2 + Math.min(1.2, y), z).project(cam);
   const sx = (menuPoint.x * 0.5 + 0.5) * innerWidth;
   const sy = (-menuPoint.y * 0.5 + 0.5) * innerHeight;
-  let left = sx + 78;
-  if (left + menuW > innerWidth - 12) left = sx - menuW - 78;
-  left = Math.max(12, Math.min(innerWidth - menuW - 12, left));
-  let top = sy - menuH / 2;
-  top = Math.max(12, Math.min(innerHeight - menuH - 12, top));
+  const margin = 38;
+  const left = Math.max(margin, Math.min(innerWidth - size - margin, sx - size / 2));
+  const top = Math.max(margin, Math.min(innerHeight - size - margin, sy - size / 2));
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
+  wheelCenterX = left + size / 2;
+  wheelCenterY = top + size / 2;
 }
 function performTrickFromMenu() {
   const t = TRICKS[menuIndex];
@@ -293,6 +309,14 @@ let air = null,
   kneeBend = [0.12, 0.12];
 // espiral: truco de suelo sobre una sola pierna (-1 = inactivo)
 let spiral = -1;
+// piruetas de suelo: camel (pierna libre atrás) y sentada (posición baja)
+// las velocidades se calculan para que la pirueta termine en vueltas completas
+// (5 giros) y la dirección de avance no cambie al salir del truco
+const GROUND_SPINS = {
+  camel: { duration: 3.7, speed: 9.308, points: 180, label: 'Pirueta camel' },
+  sit: { duration: 3.1, speed: 11.321, points: 160, label: 'Pirueta sentada' },
+};
+let groundSpin = null;
 // estado del grind: barra, avance sobre ella y chispas
 let grind = null,
   // estado del quarter: recorrido sobre la curva y ángulo de inclinación
@@ -367,14 +391,16 @@ function primeEndlessChunks() {
 }
 // ——— estado que viaja a los demás jugadores de la sala ———
 function localNetState() {
+  const spinAngle = (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0);
   return {
     x: Math.round(x * 100) / 100,
     y: Math.round(y * 100) / 100,
     z: Math.round(z * 100) / 100,
-    h: Math.round(h * 1000) / 1000,
+    h: Math.round((h + spinAngle) * 1000) / 1000,
     sp: Math.round(Math.hypot(vx, vz) * 10) / 10,
     a: air ? 1 : 0,
     g: grind ? 1 : 0,
+    r: groundSpin ? (groundSpin.kind === 'camel' ? 1 : 2) : 0,
   };
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
@@ -395,6 +421,7 @@ function spawnBesideHost(spawn) {
   grind = null;
   ramp = null;
   spiral = -1;
+  groundSpin = null;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -422,6 +449,7 @@ function applyEndlessState(saved) {
   grind = null;
   ramp = null;
   spiral = -1;
+  groundSpin = null;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -447,6 +475,7 @@ function resetEndlessState() {
   grind = null;
   ramp = null;
   spiral = -1;
+  groundSpin = null;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -530,6 +559,7 @@ addEventListener('rio:play', () => {
 function jump(v?: number) {
   // en la rampa no se salta: el salto ocurre al llegar al labio del quarter
   if (stopped || arriving || photoCine || y !== 0 || fallen || ramp) return;
+  endGroundSpin(true);
   spiral = -1;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
@@ -548,13 +578,22 @@ function grindJump() {
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
   grind = null;
   spiral = -1;
+  groundSpin = null;
   sound();
 }
 function trick(k) {
   if (stopped || arriving || introActive || photoCine) return;
   // espiral arabesque: solo en el suelo, deslizando sobre una pierna
   if (k === 'KeyG') {
-    if (y === 0 && !fallen && !grind && !ramp) spiral = 0;
+    if (y === 0 && !fallen && !grind && !ramp) {
+      endGroundSpin(true);
+      spiral = 0;
+    }
+    return;
+  }
+  // piruetas de suelo: camel y sentada
+  if (k === 'KeyC' || k === 'KeyX') {
+    startGroundSpin(k === 'KeyC' ? 'camel' : 'sit');
     return;
   }
   if (!air) jump();
@@ -642,6 +681,45 @@ function land() {
   for (let j = 0; j < 10; j++) glints[j % 2].add(x + rnd(-1, 1), z + rnd(-1, 1));
   air = null;
 }
+// ——— piruetas de suelo (camel y sentada) ———
+function startGroundSpin(kind) {
+  if (stopped || arriving || introActive || photoCine) return;
+  if (y !== 0 || fallen || grind || ramp) return;
+  endGroundSpin(true);
+  spiral = -1;
+  groundSpin = { kind, t: 0, angle: 0 };
+  steer = 0;
+  feet = [null, null];
+  burst(x, z, 0, 0, 18, 1.6);
+  sound();
+}
+// conserva el rumbo y la velocidad al salir de la pirueta, sin frenazos
+function endGroundSpin(keepHeading) {
+  if (!groundSpin) return null;
+  const info = { kind: groundSpin.kind, angle: groundSpin.angle };
+  if (keepHeading) {
+    const ca = Math.cos(groundSpin.angle),
+      sa = Math.sin(groundSpin.angle);
+    const nvx = vx * ca + vz * sa,
+      nvz = vz * ca - vx * sa;
+    h += groundSpin.angle;
+    h = Math.atan2(Math.sin(h), Math.cos(h));
+    vx = nvx;
+    vz = nvz;
+  }
+  groundSpin = null;
+  return info;
+}
+function finishGroundSpin() {
+  const info = endGroundSpin(true);
+  if (!info) return;
+  const cfg = GROUND_SPINS[info.kind];
+  points += cfg.points;
+  if (endlessMode) endlessTricks++;
+  say(`${cfg.label}  +${cfg.points}`, 2.4);
+  burst(x, z, 0, 0, 30, 2);
+  for (let j = 0; j < 18; j++) glints[1].add(x + rnd(-1, 1), z + rnd(-1, 1));
+}
 // los campos de texto del multijugador no deben mover a la patinadora
 function isTypingTarget(e: Event) {
   const el = e.target as HTMLElement | null;
@@ -667,7 +745,14 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     if (grind) grindJump();
     else jump();
-  } else if (e.code === 'KeyG' || air || POSE[e.code]) trick(e.code);
+  } else if (
+    e.code === 'KeyG' ||
+    e.code === 'KeyC' ||
+    e.code === 'KeyX' ||
+    air ||
+    POSE[e.code]
+  )
+    trick(e.code);
 });
 addEventListener('keyup', (e) => (keys[e.code] = 0));
 addEventListener('blur', () => {
@@ -730,14 +815,11 @@ cv.addEventListener('mousedown', (e) => {
   if (stopped || arriving || introActive || photoCine) return;
   sound();
   if (menuOpen) setTrickMenu(false);
-  else {
-    menuAnchorY = e.clientY;
-    setTrickMenu(true);
-  }
+  else setTrickMenu(true);
 });
 cv.onpointermove = (e) => {
   if (menuOpen) {
-    updateTrickMenuSelection(e.clientY);
+    updateTrickMenuSelection(e.clientX, e.clientY);
     return;
   }
   // sobre el raíl, mover el ratón cambia el tipo de grind
@@ -791,6 +873,15 @@ function tick() {
     renderFrame(false);
     return;
   }
+  // pirueta de suelo en curso: avanza el tiempo y el ángulo de giro
+  if (groundSpin) {
+    const cfg = GROUND_SPINS[groundSpin.kind];
+    groundSpin.t += dt;
+    const rampIn = Math.min(1, groundSpin.t / 0.35),
+      rampOut = Math.min(1, Math.max(0, (cfg.duration - groundSpin.t) / 0.3));
+    groundSpin.angle += cfg.speed * Math.min(rampIn, rampOut) * dt;
+    if (groundSpin.t >= cfg.duration) finishGroundSpin();
+  }
   // el turbo dura hasta que el jugador lo desactive (otros 6 clics o frenando)
   if (turbo && (keys.ArrowDown || keys.KeyS)) turbo = false;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
@@ -806,6 +897,8 @@ function tick() {
     }
   }
   if (fallen || arriving || introActive || photoCine) turn = push = 0;
+  // en la pirueta se puede seguir impulsando hacia delante, pero no girar
+  else if (groundSpin) turn = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {
@@ -873,6 +966,7 @@ function tick() {
         vz = g.rail.dz * g.dir * grind.speed;
         air = null;
         spiral = -1;
+        groundSpin = null;
         points += 150;
         if (endlessMode) endlessTricks++;
         burst(x, z, 0, 0, 10, 1.4, y);
@@ -917,6 +1011,7 @@ function tick() {
       if (q) {
         ramp = { q, u: 0, speed: Math.max(3.4, sp) };
         spiral = -1;
+        groundSpin = null;
         y = 0;
       }
     }
@@ -1003,7 +1098,7 @@ function tick() {
   // el grind de lado gira el cuerpo cruzado sobre la barra
   const yawTarget = grind && grind.style === 2 ? -0.95 : 0;
   gyaw += (yawTarget - gyaw) * (1 - Math.exp(-10 * dt));
-  girl.rotation.y = h + (air ? air.spin : 0) + gyaw;
+  girl.rotation.y = h + (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0) + gyaw;
   // inclinación real de la rampa: los patines se alinean con la curva
   // (el cuerpo queda perpendicular a la superficie, hacia atrás al subir)
   const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
@@ -1108,7 +1203,7 @@ function tick() {
     // ——— espiral arabesque: equilibrio sobre una pierna, la otra estirada atrás
     if (spiral >= 0) {
       spiral += dt;
-      const DUR = 5,
+      const DUR = 4.5,
         FADE = 0.4;
       if (spiral >= DUR) spiral = -1;
       else {
@@ -1136,6 +1231,49 @@ function tick() {
         }
       }
     }
+    // ——— piruetas de suelo: camel y sentada ———
+    if (groundSpin) {
+      const cfg = GROUND_SPINS[groundSpin.kind],
+        DUR = cfg.duration,
+        FADE = 0.28,
+        w = Math.min(1, Math.min(groundSpin.t / FADE, (DUR - groundSpin.t) / FADE)),
+        e = w * w * (3 - 2 * w);
+      if (e > 0.001 && y === 0 && !fallen) {
+        const [l0, l1] = legs,
+          [a0, a1] = arms;
+        if (groundSpin.kind === 'camel') {
+          // apoyo recto, pierna libre atrás y tronco adelantado
+          l0.rotation.x += (0.04 - l0.rotation.x) * e;
+          l0.rotation.y += (0 - l0.rotation.y) * e;
+          l0.rotation.z += (0.04 - l0.rotation.z) * e;
+          l1.rotation.x += (1.5 - l1.rotation.x) * e;
+          l1.rotation.y += (0.06 - l1.rotation.y) * e;
+          l1.rotation.z += (0.05 - l1.rotation.z) * e;
+          a0.rotation.x += (0.2 - a0.rotation.x) * e;
+          a0.rotation.z += (-1.2 - a0.rotation.z) * e;
+          a1.rotation.x += (-0.1 - a1.rotation.x) * e;
+          a1.rotation.z += (1.35 - a1.rotation.z) * e;
+          body.rotation.x += (0.7 - body.rotation.x) * e;
+          kT[0] = kT[0] * (1 - e) + 0.12 * e;
+          kT[1] = kT[1] * (1 - e) + 0.12 * e;
+        } else {
+          // sentada: apoyo flexionado y pierna libre extendida al frente
+          l0.rotation.x += (-0.18 - l0.rotation.x) * e;
+          l0.rotation.y += (0 - l0.rotation.y) * e;
+          l0.rotation.z += (0.08 - l0.rotation.z) * e;
+          l1.rotation.x += (-1.35 - l1.rotation.x) * e;
+          l1.rotation.y += (0.12 - l1.rotation.y) * e;
+          l1.rotation.z += (0.08 - l1.rotation.z) * e;
+          a0.rotation.x += (0.28 - a0.rotation.x) * e;
+          a0.rotation.z += (-1.0 - a0.rotation.z) * e;
+          a1.rotation.x += (-0.05 - a1.rotation.x) * e;
+          a1.rotation.z += (1.05 - a1.rotation.z) * e;
+          body.rotation.x += (0.22 - body.rotation.x) * e;
+          kT[0] = kT[0] * (1 - e) + 1.45 * e;
+          kT[1] = kT[1] * (1 - e) + 0.12 * e;
+        }
+      }
+    }
     // flexión suave (~70 ms) y tobillo que mantiene el patín plano
     const kk = 1 - Math.exp(-14 * dt);
     kneeBend[0] += (kT[0] - kneeBend[0]) * kk;
@@ -1148,6 +1286,14 @@ function tick() {
         Math.abs(hipX[0]) * 0.8 + kneeBend[0] <= Math.abs(hipX[1]) * 0.8 + kneeBend[1] ? 0 : 1,
       drop = 0.44 * (1 - Math.cos(kneeBend[support]));
     body.position.y = -1.2 - drop;
+    // la sentada necesita una bajada extra para que la cadera quede baja
+    if (groundSpin) {
+      const cfg = GROUND_SPINS[groundSpin.kind],
+        FADE = 0.28,
+        w = Math.min(1, Math.min(groundSpin.t / FADE, (cfg.duration - groundSpin.t) / FADE)),
+        e = w * w * (3 - 2 * w);
+      body.position.y = -1.2 - (groundSpin.kind === 'sit' ? 0.26 : 0.02) * e;
+    }
   } else {
     charUpdate({
       sp,
@@ -1188,18 +1334,28 @@ function tick() {
     py = p.y;
     pz = p.z;
   });
-  // en la espiral arabesque solo apoya el pie izquierdo: la estela debe ser de una sola cuchilla
+  // en la espiral y en las piruetas solo apoya el pie izquierdo: una sola cuchilla
   const spiralOn = isClassic() && spiral >= 0 && y === 0 && !fallen && !grind && !ramp;
+  const spinOn = !!groundSpin;
+  const oneFootOn = spiralOn || spinOn;
+  const spin = groundSpin;
   [-1, 1].forEach((s, i) => {
     // el pie libre (derecho) va levantado: no deja marca ni arrastra el trazo anterior
-    if (spiralOn && i === 1) {
+    if (oneFootOn && i === 1) {
       feet[1] = null;
       return;
     }
-    const lift = spiralOn ? false : Math.max(0, sw * s) > 0.5,
-      w = spiralOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45,
+    let p;
+    if (spin) {
+      // la cuchilla de apoyo pivota: deja un pequeño círculo en el hielo
+      const r = 0.12;
+      p = [x + Math.cos(spin.angle) * r, z + Math.sin(spin.angle) * r];
+    } else {
+      const w = oneFootOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45;
       p = [x + fz * s * w, z - fx * s * w];
-    if (y === 0 && !lift && !fallen && sp > 0.3) {
+    }
+    const lift = oneFootOn ? false : Math.max(0, sw * s) > 0.5;
+    if (y === 0 && !lift && !fallen && (spinOn || sp > 0.3)) {
       const q = feet[i];
       if (!q) feet[i] = p;
       else if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.1) {
@@ -1305,6 +1461,7 @@ function tick() {
     arriveT = 0;
     arriveSent = false;
     spiral = -1;
+    endGroundSpin(true);
     arriveFrom.copy(cam.position);
     arriveLook.copy(look);
     playHallVideo();
@@ -1475,6 +1632,11 @@ function tick() {
   }
   if (!endlessMode) sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
+  // la rueda de trucos sigue a la patinadora sin bloquear la vista
+  if (menuOpen && performance.now() - menuFollowStamp > 45) {
+    menuFollowStamp = performance.now();
+    updateTrickMenuPosition();
+  }
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto
   renderFrame(
@@ -1493,6 +1655,7 @@ function startPhotoView(view) {
   grind = null;
   ramp = null;
   spiral = -1;
+  endGroundSpin(true);
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -1518,6 +1681,7 @@ export function teleportToRestaurant() {
   grind = null;
   ramp = null;
   spiral = -1;
+  groundSpin = null;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -1734,6 +1898,7 @@ export function stopGame() {
   grind = null;
   ramp = null;
   spiral = -1;
+  groundSpin = null;
   tilt = 0;
   gyaw = 0;
   hideClouds();

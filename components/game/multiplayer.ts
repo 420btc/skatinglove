@@ -40,6 +40,7 @@ export type MpLocalState = {
   sp: number;
   a: number;
   g: number;
+  r: number;
 };
 
 export type MpSpawn = { x: number; z: number; h: number };

@@ -80,6 +80,8 @@ function sanitizeState(raw) {
     sp: n(raw.sp, 0, 80) ?? 0,
     a: raw.a ? 1 : 0,
     g: raw.g ? 1 : 0,
+    // pirueta de suelo: 0 = ninguna, 1 = camel, 2 = sentada
+    r: raw.r === 1 || raw.r === 2 ? raw.r : 0,
   };
 }
 

@@ -104,7 +104,8 @@ Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de
 | Frenar | `S` · `↓` |
 | Saltar / salir del raíl | `Espacio` |
 | Trucos en el aire | `Q` · `E` · `R` · `F` · `↑` |
-| Menú de trucos | Clic derecho |
+| Piruetas de suelo (camel / sentada) | `C` / `X` |
+| Menú de trucos | Clic derecho (rueda radial) |
 | Colocar barra o quarter (modo infinito) | Clic derecho → **Barra de grind** / **Quarter** |
 | Cambiar estilo de grind | Mover el ratón arriba/abajo sobre el raíl |
 | Turbo (modo infinito) | 6 clics rápidos seguidos |
