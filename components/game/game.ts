@@ -366,33 +366,48 @@ let grind = null,
   tilt = 0,
   // giro lateral del cuerpo en el grind de lado
   gyaw = 0;
+// cola de frases del toast: ninguna se corta; cada una termina su tiempo
 let sayUntil = 0,
-  sayBig = false,
-  pendingCount = null;
-function say(m, s = 1.6, big = false) {
-  // durante la cinemática de llegada no se muestra ningún mensaje encima
-  if (arriving) return;
+  sayKey = null,
+  sayQueue: { m: string; s: number; big: boolean; key?: string }[] = [];
+function showSay(m, s, big, key = null) {
   const t = document.getElementById('toast');
+  sayUntil = performance.now() + s * 1000;
+  sayKey = key;
   if (!t) return;
   t.classList.toggle('big', big);
   t.textContent = m;
   t.style.animation = 'none';
   void t.offsetWidth;
   t.style.animation = `toast-life ${s}s ease forwards`;
-  sayUntil = performance.now() + s * 1000;
-  sayBig = big;
 }
-// el contador de corazones nunca corta una frase en curso: queda en espera
-// y sale cuando la frase termina su tiempo
-function sayCount(m, s = 1.5) {
-  if (performance.now() < sayUntil) {
-    pendingCount = { m, s };
+function say(m, s = 1.6, big = false, key = null) {
+  // durante la cinemática de llegada no se muestra ningún mensaje encima
+  if (arriving) return;
+  const now = performance.now();
+  // una misma frase viva (los combos del aire) se refresca en su sitio
+  if (key && key === sayKey && now < sayUntil) {
+    showSay(m, s, big, key);
     return;
   }
-  pendingCount = null;
+  if (now < sayUntil || sayQueue.length) {
+    // si el combo ya estaba en cola, se actualiza sin ocupar otro turno
+    if (key)
+      for (let i = sayQueue.length - 1; i >= 0; i--)
+        if (sayQueue[i].key === key) {
+          sayQueue[i] = { m, s, big, key };
+          return;
+        }
+    sayQueue.push({ m, s, big, key });
+    return;
+  }
+  showSay(m, s, big, key);
+}
+// el contador de corazones entra en la misma cola que el resto de frases
+function sayCount(m, s = 1.5) {
   say(m, s);
 }
-// corta cualquier frase en curso (se usa al entrar en la cinemática de llegada)
+// corta cualquier frase en curso y vacía la cola (cinemática de llegada)
 function hideSay() {
   const t = document.getElementById('toast');
   if (t) {
@@ -400,11 +415,12 @@ function hideSay() {
     t.textContent = '';
   }
   sayUntil = 0;
-  pendingCount = null;
+  sayKey = null;
+  sayQueue.length = 0;
 }
 function add(n, p) {
   air.list.push([n, p]);
-  say(air.list.map((a) => a[0]).join(' + '));
+  say(air.list.map((a) => a[0]).join(' + '), 1.6, false, 'combo');
   if (endlessMode) endlessTricks++;
 }
 // ——— modo infinito: estado, misiones, niebla, sol y guardado ———
@@ -738,7 +754,7 @@ function land(impact = 0.5) {
   } else if (air.list.length) {
     const p = air.list.reduce((s, a) => s + a[1], 0) * air.list.length;
     points += p;
-    say(air.list.map((a) => a[0]).join(' + ') + '  +' + p, 2.6);
+    say(air.list.map((a) => a[0]).join(' + ') + '  +' + p, 2.6, false, 'combo');
   }
   burst(x, z, 0, 0, 60, 3);
   for (let j = 0; j < 110; j++) {
@@ -1575,11 +1591,10 @@ function tick() {
   updateLetters(t);
   updateHearts(t);
   updatePhotoButtons(t);
-  // el contador de corazón que quedó en espera sale al acabar la frase
-  if (pendingCount && performance.now() >= sayUntil) {
-    const p = pendingCount;
-    pendingCount = null;
-    say(p.m, p.s);
+  // la cola de frases sale en orden: cada mensaje termina su tiempo
+  if (sayQueue.length && performance.now() >= sayUntil) {
+    const p = sayQueue.shift();
+    showSay(p.m, p.s, p.big, p.key);
   }
   if (
     !endlessMode &&

@@ -9,18 +9,19 @@ import { ren, scene, cam } from './core';
 // profundidad de campo reutiliza el color y la profundidad de UN solo render
 // (antes se renderizaba la escena dos veces, que era lo que hundía los FPS).
 
-const STORAGE_KEY = 'rio:atmo';
+// nueva clave: así los ajustes guardados antiguos no pisan estos valores por defecto
+const STORAGE_KEY = 'rio:atmo:v2';
 
 const cfg = {
-  fog: true,
+  fog: false,
   fogColor: '#7d93b8',
   fogNear: 65,
   fogFar: 130,
-  dof: false,
+  dof: true,
   dofFocus: 37,
-  dofRadius: 50,
-  dofIntensity: 40,
-  dofQuality: 100,
+  dofRadius: 51,
+  dofIntensity: 68,
+  dofQuality: 95,
 };
 
 try {
@@ -164,6 +165,21 @@ export function saveAtmosphere() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
   } catch {}
+}
+
+// valores actuales del editor, para poder copiarlos tal cual
+export function getAtmosphereSettings() {
+  return {
+    fog: cfg.fog,
+    fogColor: cfg.fogColor,
+    fogNear: cfg.fogNear,
+    fogFar: cfg.fogFar,
+    dof: cfg.dof,
+    dofFocus: cfg.dofFocus,
+    dofRadius: cfg.dofRadius,
+    dofIntensity: cfg.dofIntensity,
+    dofQuality: cfg.dofQuality,
+  };
 }
 
 export function bindAtmosphereUi() {

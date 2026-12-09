@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, canvas } from './core';
-import { saveAtmosphere } from './atmosphere';
+import { saveAtmosphere, getAtmosphereSettings } from './atmosphere';
 import iceConfig from './ice-config.json';
 
 // ——— textura de la superficie: base clara para poder teñirla con color ———
@@ -222,6 +222,11 @@ export function bindIceUi() {
     current.mid = mid.value;
     current.deep = deep.value;
     current.opacity = Number(opacity.value);
+    // mantiene el estado del módulo al día para poder copiarlo tal cual
+    cfg.surface = current.surface;
+    cfg.mid = current.mid;
+    cfg.deep = current.deep;
+    cfg.opacity = current.opacity;
     applyIceLook(current);
     if (status) status.textContent = '';
   };
@@ -247,6 +252,37 @@ export function bindIceUi() {
       } catch {}
       saveAtmosphere();
       if (status) status.textContent = local ? 'Guardado' : 'No se pudo guardar';
+    });
+
+  // copia niebla, profundidad de campo y color del río en un solo texto
+  const copy = document.getElementById('copy-settings');
+  if (copy)
+    copy.addEventListener('click', () => {
+      const a = getAtmosphereSettings();
+      const text = JSON.stringify(
+        {
+          fog: { on: a.fog, color: a.fogColor, near: a.fogNear, far: a.fogFar },
+          dof: {
+            on: a.dof,
+            focus: a.dofFocus,
+            radius: a.dofRadius,
+            intensity: a.dofIntensity,
+            quality: a.dofQuality,
+          },
+          ice: { ...cfg },
+        },
+        null,
+        2,
+      );
+      const done = () => {
+        if (status) status.textContent = 'Parámetros copiados al portapapeles';
+      };
+      if (navigator.clipboard?.writeText)
+        navigator.clipboard.writeText(text).then(done).catch(() => {
+          if (status) status.textContent = '';
+          window.prompt('Copia los parámetros:', text);
+        });
+      else window.prompt('Copia los parámetros:', text);
     });
 }
 

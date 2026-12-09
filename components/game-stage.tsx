@@ -310,7 +310,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             <div className="ice-title">Niebla</div>
             <label className="ice-row">
               Activar
-              <input id="fog-on" type="checkbox" defaultChecked />
+              <input id="fog-on" type="checkbox" />
             </label>
             <label className="ice-row">
               Color
@@ -352,7 +352,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             <div className="ice-title">Profundidad de campo</div>
             <label className="ice-row">
               Activar
-              <input id="dof-on" type="checkbox" />
+              <input id="dof-on" type="checkbox" defaultChecked />
             </label>
             <label className="ice-row">
               Enfoque
@@ -373,7 +373,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 min="0"
                 max="100"
                 step="1"
-                defaultValue="50"
+                defaultValue="51"
               />
             </label>
             <label className="ice-row">
@@ -384,7 +384,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 min="0"
                 max="100"
                 step="1"
-                defaultValue="40"
+                defaultValue="68"
               />
             </label>
             <label className="ice-row">
@@ -395,7 +395,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 min="40"
                 max="100"
                 step="5"
-                defaultValue="100"
+                defaultValue="95"
               />
             </label>
           </div>
@@ -407,11 +407,11 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             </label>
             <label className="ice-row">
               Media
-              <input id="ice-mid" type="color" defaultValue="#3d7cab" />
+              <input id="ice-mid" type="color" defaultValue="#82a5bf" />
             </label>
             <label className="ice-row">
               Fondo
-              <input id="ice-deep" type="color" defaultValue="#1f4874" />
+              <input id="ice-deep" type="color" defaultValue="#4674a4" />
             </label>
             <label className="ice-row">
               Opacidad
@@ -421,11 +421,14 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 min="0.4"
                 max="1"
                 step="0.01"
-                defaultValue="0.8"
+                defaultValue="0.97"
               />
             </label>
             <button id="ice-save" type="button">
               Guardar
+            </button>
+            <button id="copy-settings" type="button">
+              Copiar parámetros
             </button>
             <span id="ice-status" />
           </div>
