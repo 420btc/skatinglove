@@ -1246,17 +1246,24 @@
 }
 .mobile-start .start-bg {
   object-fit: contain;
-  object-position: center 32%;
 }
-.mobile-start .start-bg-blur {
-  position: absolute;
-  inset: -30px;
-  width: calc(100% + 60px);
-  height: calc(100% + 60px);
-  object-fit: cover;
-  filter: blur(26px) saturate(1.1) brightness(0.55);
-  transform: translateZ(0);
-  pointer-events: none;
+/* la portada vertical 9:16 sustituye a la horizontal en móvil en vertical */
+.start-screen.mobile-start .start-bg-portrait {
+  display: none;
+}
+@media (orientation: portrait) {
+  .mobile-start .start-bg {
+    display: none;
+  }
+  .mobile-start .start-bg-portrait {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
 }
 .mobile-start .start-veil {
   background:
