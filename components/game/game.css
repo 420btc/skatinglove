@@ -559,6 +559,20 @@
   letter-spacing: 0.03em;
   opacity: 1;
 }
+.game-root .music-skip {
+  display: flex;
+  gap: 6px;
+  width: 214px;
+}
+.game-root #charList .music-skip button {
+  flex: 1;
+  min-height: 30px;
+  padding: 3px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+}
 .game-root .vol-wrap {
   display: flex;
   align-items: center;
@@ -1401,30 +1415,6 @@
   box-shadow: 0 0 12px rgba(159, 227, 255, 0.55);
   transition: width 0.25s linear;
 }
-.game-root #endless-menu-btn {
-  position: fixed;
-  top: calc(14px + env(safe-area-inset-top, 0px));
-  right: 16px;
-  z-index: 9;
-  min-height: 44px;
-  padding: 11px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: linear-gradient(160deg, rgba(40, 32, 80, 0.7), rgba(22, 16, 48, 0.45));
-  box-shadow: 0 12px 32px rgba(6, 4, 20, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  color: #f5edff;
-  font: 600 13px 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  text-shadow: 0 1px 8px #1a1238;
-}
-.game-root #endless-menu-btn:hover {
-  background: linear-gradient(160deg, rgba(70, 56, 130, 0.8), rgba(32, 24, 70, 0.55));
-  border-color: rgba(159, 227, 255, 0.55);
-}
 .game-root #endless-menu {
   position: fixed;
   inset: 0;
@@ -1496,21 +1486,8 @@
   font: 600 12px 'Segoe UI', system-ui, sans-serif;
   color: #9fe3ff;
 }
-/* en el modo infinito, los ajustes del juego bajan para no chocar con el menú de partida */
-.game-root.endless #chars {
-  top: auto;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-}
-.game-root.endless #charList {
-  top: auto;
-  bottom: 100%;
-  transform: translateY(6px);
-}
-.game-root.endless #chars:hover #charList,
-.game-root.endless #chars:focus-within #charList,
-.game-root.endless #charList.open {
-  transform: none;
-}
+/* el menú lateral del infinito es igual que el del mundo finito: oculto en la
+   esquina superior derecha y se despliega al pasar el ratón o pulsar Menu */
 
 /* ============================================================
    INTERFAZ TÁCTIL (MÓVILES Y TABLETS)
@@ -1802,6 +1779,7 @@
 .game-root.game-mobile #charList > .ice-title,
 .game-root.game-mobile #charList > .ice-row,
 .game-root.game-mobile #charList .music-actions,
+.game-root.game-mobile #charList .music-skip,
 .game-root.game-mobile #charList #atmo-editor,
 .game-root.game-mobile #charList #ice-editor {
   width: 100%;
@@ -1812,6 +1790,11 @@
   padding: 10px 16px;
   font-size: 15px;
   opacity: 1;
+}
+.game-root.game-mobile #charList .music-skip button {
+  flex: 1;
+  width: auto;
+  min-height: 44px;
 }
 .game-root.game-mobile .ice-row {
   min-height: 48px;
@@ -1853,9 +1836,6 @@
 }
 
 /* ——— menú de partida del modo infinito ——— */
-.game-root.game-mobile #endless-menu-btn {
-  display: none;
-}
 .game-root.game-mobile #endless-menu {
   align-items: flex-end;
   overflow-y: auto;

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, CircleStop, Construction, Pause, Sparkles, Users, X } from 'lucide-react'
+import { ArrowUp, CircleStop, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
@@ -276,6 +276,14 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               Reiniciar música
             </button>
           </div>
+          <div className="music-skip">
+            <button id="music-prev" type="button" aria-label="Canción anterior" title="Canción anterior">
+              <SkipBack className="size-3.5" />
+            </button>
+            <button id="music-next" type="button" aria-label="Canción siguiente" title="Canción siguiente">
+              <SkipForward className="size-3.5" />
+            </button>
+          </div>
           <label className="ice-row">
             Volumen
             <span className="vol-wrap">
@@ -296,6 +304,19 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           <button type="button" data-c="modern" className="on">
             Nueva
           </button>
+          {endless && (
+            <button
+              id="run-open"
+              type="button"
+              onClick={() => {
+                document.getElementById('charList')?.classList.remove('open')
+                document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+                toggleMenu(true)
+              }}
+            >
+              Partida
+            </button>
+          )}
           {endless && (
             <button id="mp-open" type="button" onClick={openMultiplayer}>
               Multijugador
@@ -559,11 +580,6 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </p>
         </div>
       </div>
-      {endless && (
-        <button id="endless-menu-btn" type="button" onClick={() => toggleMenu(true)}>
-          Menú
-        </button>
-      )}
       {endless && (mpState.status === 'joined' || mpState.status === 'reconnecting') && (
         <button
           id="mp-badge"

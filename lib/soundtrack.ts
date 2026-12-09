@@ -65,18 +65,36 @@ function tick() {
   }
 }
 
-// pasa al siguiente tema de la lista; si es el último, se queda sonando en bucle
-function advanceTrack() {
+// reproduce un tema concreto de la lista; el último de la lista queda en bucle
+function playTrack(name: TrackName) {
   if (!audio) return;
-  const i = playlist.indexOf(track);
-  const next = playlist[i + 1];
-  if (!next) return;
-  track = next;
-  audio.src = SRC[next];
-  audio.loop = i + 1 === playlist.length - 1;
+  track = name;
+  audio.src = SRC[name];
+  audio.loop = playlist.indexOf(name) === playlist.length - 1;
+  fadeDur = 0;
   audio.volume = master;
   audio.play().catch(() => {});
   warmNext();
+}
+
+// pasa al siguiente tema de la lista; si es el último, se queda sonando en bucle
+function advanceTrack() {
+  const i = playlist.indexOf(track);
+  const next = playlist[i + 1];
+  if (next) playTrack(next);
+}
+
+// controles del menú: saltar a la canción anterior o siguiente
+export function nextSoundtrack() {
+  if (!audio) return;
+  const i = playlist.indexOf(track);
+  playTrack(playlist[(i + 1) % playlist.length]);
+}
+
+export function prevSoundtrack() {
+  if (!audio) return;
+  const i = playlist.indexOf(track);
+  playTrack(playlist[(i - 1 + playlist.length) % playlist.length]);
 }
 
 // deja descargándose el siguiente tema mientras suena el actual
@@ -178,10 +196,12 @@ export function setSoundtrackVolume(v: number) {
   } catch {}
 }
 
-// ——— controles del menú (pausa, reinicio y volumen) ———
+// ——— controles del menú (pausa, cambio de canción, reinicio y volumen) ———
 export function bindSoundtrackUi() {
   const toggle = document.getElementById('music-toggle') as HTMLButtonElement | null;
   const restart = document.getElementById('music-restart') as HTMLButtonElement | null;
+  const prev = document.getElementById('music-prev') as HTMLButtonElement | null;
+  const next = document.getElementById('music-next') as HTMLButtonElement | null;
   const volume = document.getElementById('music-volume') as HTMLInputElement | null;
   const value = document.getElementById('music-vol-value');
 
@@ -210,6 +230,18 @@ export function bindSoundtrackUi() {
       restartSoundtrack();
       sync();
       restart.blur();
+    };
+  if (prev)
+    prev.onclick = () => {
+      prevSoundtrack();
+      sync();
+      prev.blur();
+    };
+  if (next)
+    next.onclick = () => {
+      nextSoundtrack();
+      sync();
+      next.blur();
     };
   if (audio) {
     audio.onplay = sync;
