@@ -3,7 +3,7 @@
 // Multijugador P2P del mundo infinito.
 // WebRTC directo entre navegadores con PeerJS (CDN) solo como broker de
 // señalización. El anfitrión hace de "listen server": valida el handshake,
-// guarda las plazas y difunde el estado de todos a ~15 Hz. Los invitados solo
+// guarda las plazas y difunde el estado de todos a ~30 Hz. Los invitados solo
 // envían su propio estado. Sin servidor de juego, sin base de datos.
 import { useSyncExternalStore } from 'react';
 
@@ -78,7 +78,8 @@ type Guest = {
 const NAME_KEY = 'c-a-mp-name';
 const SID_KEY = 'c-a-mp-sid';
 const MAX_PLAYERS = 4;
-const STATE_INTERVAL = 66; // ~15 Hz
+const STATE_INTERVAL = 33; // ~30 Hz
+const HOST_SYNC_INTERVAL = 200; // resincronización completa a 5 Hz
 const PING_INTERVAL = 1100;
 const PING_TIMEOUT = 16000;
 const RESERVE_MS = 60000;
@@ -86,7 +87,7 @@ const HELLO_TIMEOUT = 12000;
 const MAX_RECONNECT = 14;
 const CHAT_INTERVAL = 1000;
 const CHAT_MAX = 140;
-const SLOT_COLORS = ['#9fe3ff', '#ffd79f', '#c7a6ff', '#9fffc4'];
+const SLOT_COLORS = ['#9fe3ff', '#8dffc0', '#c7a6ff', '#ffd79f'];
 const PEER_CDN = [
   'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
   'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
@@ -525,7 +526,9 @@ function updateHostLatency() {
 }
 function startHostLoop() {
   stopHostLoop();
-  hostTickTimer = window.setInterval(hostTick, STATE_INTERVAL);
+  // latencia baja: cada estado se reenvía al instante desde handleGuestMessage
+  // y publishState; este ciclo solo reconcilia el estado completo cada 200 ms
+  hostTickTimer = window.setInterval(hostTick, HOST_SYNC_INTERVAL);
 }
 // el anfitrión simula/recoge todo y reparte el estado completo a los invitados
 function hostTick() {
@@ -695,7 +698,13 @@ function handleGuestMessage(g: Guest, msg: any) {
   switch (msg.t) {
     case 'state': {
       const state = sanitizeState(msg.s);
-      if (state) g.state = state;
+      if (state) {
+        g.state = state;
+        // fan-out inmediato al resto de invitados y a los avatares del host,
+        // sin esperar a la resincronización de 200 ms
+        hostBroadcast({ t: 'states', list: [[g.id, state]] }, g.slot);
+        emitStates([[g.id, state]]);
+      }
       break;
     }
     case 'ping': {
@@ -1209,19 +1218,24 @@ function kick(id: string) {
 
 function publishState(state: MpLocalState, force = false) {
   if (typeof window === 'undefined') return;
+  const clean = sanitizeState(state);
+  if (!clean) return;
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (role === 'host') {
-    const clean = sanitizeState(state);
-    if (clean) localState = clean;
+    localState = clean;
+    if (!force && t - lastStateAt < STATE_INTERVAL) return;
+    lastStateAt = t;
+    // el estado del anfitrión sale al momento, sin esperar al ciclo de 200 ms
+    hostBroadcast({ t: 'states', list: [['p1', clean]] });
     return;
   }
   if (role !== 'guest' || current.status !== 'joined') return;
   const conn = hostConn;
   if (!conn || !conn.open) return;
-  const t = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (!force && t - lastStateAt < STATE_INTERVAL) return;
   lastStateAt = t;
   try {
-    conn.send({ t: 'state', s: sanitizeState(state) });
+    conn.send({ t: 'state', s: clean });
   } catch {}
 }
 

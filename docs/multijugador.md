@@ -11,7 +11,7 @@ emparejar los navegadores.
 Anfitrión (listen server)                 Invitados
   ├─ PeerJS ID determinista  ◄─señalización─►  PeerJS público
   ├─ valida hello/welcome        WebRTC         solo envían su estado
-  ├─ difunde estados ~15 Hz   ◄──────────────►  interpolan posiciones
+  ├─ difunde estados ~30 Hz   ◄──────────────►  interpolan posiciones
   └─ sala, plazas, chat, kick
 ```
 
@@ -28,9 +28,10 @@ Anfitrión (listen server)                 Invitados
   El host valida, asigna una plaza 2–4 y responde `welcome` con la sala, la lista de jugadores
   y una instantánea del estado actual. Si la partida ya está en marcha también envía `spawn`
   para aparecer junto al anfitrión.
-- **Sincronización**: el host difunde `states` a ~15 Hz (cada 66 ms) con todos los jugadores.
-  Los invitados solo envían `state` con su posición; el cliente interpola los avatares remotos
-  con un búfer de 110 ms.
+- **Sincronización**: los invitados envían su estado a ~30 Hz (cada 33 ms). El host hace
+  **fan-out inmediato** de cada estado al resto (sin esperar al siguiente ciclo), manda su
+  propio estado al momento y cada 200 ms difunde además una instantánea completa de
+  reconciliación. El cliente interpola los avatares remotos con un búfer de 80 ms.
 - **Extras**: ping/pong cada 1,1 s con latencia visible, reconexión automática con la plaza
   reservada 60 s, chat con burbujas sobre los avatares y expulsión de jugadores por el
   anfitrión.
@@ -66,7 +67,7 @@ Mensajes de objetos por el canal de datos. El host limita a ~60 mensajes/s por i
 | `t` | Campos | Descripción |
 | --- | --- | --- |
 | `hello` | `name`, `room`, `password`, `sid` | Handshake inicial o reconexión. |
-| `state` | `s: {x, y, z, h, sp, a, g, r}` | Estado propio a ~15 Hz. |
+| `state` | `s: {x, y, z, h, sp, a, g, r}` | Estado propio a ~30 Hz. |
 | `chat` | `text` | Mensaje de sala (máx. 140, 1/s). |
 | `ping` / `pong` | `ts` | Latido y medición de latencia. |
 | `bye` | — | Salida voluntaria. |

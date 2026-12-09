@@ -38,6 +38,17 @@ type Avatar = {
 const avatars = new Map<string, Avatar>();
 let selfId: string | null = null;
 const FALLBACK_COLOR = '#9fe3ff';
+// color de la sudadera de cada plaza: el 2.º jugador va de verde,
+// el 3.º de morado y el 4.º de naranja para distinguirlos de un vistazo
+const HOODIE_COLORS = ['#2b59ff', '#2ecc71', '#8b5cf6', '#f59e0b'];
+// búfer de interpolación: con estados a 30 Hz basta con ~80 ms para suavizar
+// el jitter sin sumar latencia perceptible
+const INTERP_DELAY = 80;
+
+function slotIndex(id: string) {
+  const m = /^p([1-9])$/.exec(String(id || ''));
+  return m ? Number(m[1]) - 1 : -1;
+}
 
 function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   if (typeof g.roundRect === 'function') {
@@ -178,7 +189,13 @@ function safeColor(value: string) {
 }
 
 function createAvatar(player: { id: string; name: string; color: string }) {
-  const model = buildModern();
+  const slot = slotIndex(player.id);
+  const badge = slot >= 0 ? String(slot + 1) : String(player.name || '').charAt(0).toUpperCase() || 'A';
+  const model = buildModern({
+    color: HOODIE_COLORS[slot] || player.color || FALLBACK_COLOR,
+    badge,
+    beanie: true,
+  });
   // los avatares remotos no proyectan sombras: mantiene el rendimiento en móvil
   model.group.traverse((o: any) => {
     if (o.isMesh) {
@@ -241,6 +258,12 @@ function disposeAvatar(av: Avatar) {
   av.ring2.material.dispose();
   disposeSprite(av.sprite);
   if (av.bubble) disposeSprite(av.bubble);
+  // la sudadera y el gorro son materiales propios de este avatar
+  const hoodie = av.model.hoodie;
+  if (hoodie) {
+    hoodie.texture?.dispose();
+    for (const material of hoodie.mats || []) material.dispose();
+  }
   // el modelo comparte esferas y cajas con la patinadora principal:
   // solo se liberan los cilindros, que sí son exclusivos de este avatar
   av.root.traverse((o: any) => {
@@ -361,7 +384,7 @@ function sampleAt(av: Avatar, target: number) {
 export function updateRemoteSkaters(dt: number, time: number) {
   if (!avatars.size) return;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const target = now - 110;
+  const target = now - INTERP_DELAY;
 
   for (const av of avatars.values()) {
     if (av.bubble && now > av.bubbleUntil) {

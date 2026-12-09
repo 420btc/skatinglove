@@ -12,8 +12,7 @@ girl.add(pivot);
 pivot.add(body);
 pivot.position.y = 1.2;
 body.position.y = -1.2;
-const coat = mat(0x2b59ff),
-  teal = mat(0x7df9ff),
+const teal = mat(0x7df9ff),
   skin = mat(0xf1b996),
   hair = mat(0x4a2b18),
   steel = mat(0xdfeaff);
@@ -22,51 +21,72 @@ const pantsBlk = mat(0x15161c),
   bootWhite = mat(0xf7f6ff),
   pink = mat(0xff8fc7),
   eye = mat(0x241a12),
-  pocketM = mat(0x1f46d6),
   cordM = mat(0xdfe8ff);
 
-// abrigo azul eléctrico con una "A" pintada en la espalda:
+const DEFAULT_COAT = '#2b59ff';
+const DEFAULT_ACCENT = '#f2f7ff';
+
+// sudadera propia de cada jugador: color base + distintivo en la espalda.
 // en el cilindro, el centro del UV (u = 0.5) cae en la espalda (z negativa)
-function coatTexture() {
+function hoodieTexture(base: string, accent: string, badge: string) {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const x = c.getContext('2d');
-  x.fillStyle = '#2b59ff';
-  x.fillRect(0, 0, 512, 512);
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.font = '700 170px "Segoe UI", Arial, sans-serif';
-  x.lineWidth = 10;
-  x.strokeStyle = 'rgba(9, 18, 70, 0.55)';
-  x.fillStyle = '#f2f7ff';
-  x.strokeText('A', 256, 225);
-  x.fillText('A', 256, 225);
+  if (x) {
+    x.fillStyle = base;
+    x.fillRect(0, 0, 512, 512);
+    // bajo ribeteado algo más oscuro
+    x.fillStyle = 'rgba(0, 0, 0, 0.14)';
+    x.fillRect(0, 480, 512, 32);
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = '700 170px "Segoe UI", Arial, sans-serif';
+    x.lineWidth = 10;
+    x.strokeStyle = 'rgba(9, 18, 70, 0.55)';
+    x.fillStyle = accent;
+    x.strokeText(badge, 256, 225);
+    x.fillText(badge, 256, 225);
+  }
   const t = new T.CanvasTexture(c);
   t.anisotropy = 4;
   return t;
 }
-const torsoMat = new T.MeshLambertMaterial({ map: coatTexture(), color: 0xffffff });
 
 const cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
   ball = new T.SphereGeometry(1, 16, 12),
   box = new T.BoxGeometry(1, 1, 1);
 
+type HoodieOptions = {
+  color?: string;
+  accent?: string;
+  badge?: string;
+  beanie?: boolean;
+};
+
 // ——— la patinadora: chica lowpoly con codos, rodillas y manos ———
-export function buildModern() {
+export function buildModern(options: HoodieOptions = {}) {
   const g = new T.Group();
   const knees = [],
     feet = [];
+  const base = options.color || DEFAULT_COAT;
+  const accent = options.accent || DEFAULT_ACCENT;
+  const badge = String(options.badge || 'A').slice(0, 2);
+  const hoodieMat = mat(base);
+  const pocketMat = mat(new T.Color(base).multiplyScalar(0.72).getHex());
+  const texture = hoodieTexture(base, accent, badge);
+  const torsoMat = new T.MeshLambertMaterial({ map: texture });
+  const ownMats = [hoodieMat, pocketMat, torsoMat];
 
   // cadera / pantalón negro
   mesh(cyl(0.19, 0.2, 0.2), pantsBlk, g, 0, 0.87, 0);
-  // sudadera azul eléctrico (la "A" queda en la espalda)
+  // sudadera con el color y el distintivo del jugador (el número queda en la espalda)
   mesh(cyl(0.25, 0.21, 0.6, 24), torsoMat, g, 0, 1.2, 0);
   // bolsillo canguro y cordones delanteros
-  mesh(box, pocketM, g, 0, 1.02, 0.185, 0.24, 0.14, 0.06);
+  mesh(box, pocketMat, g, 0, 1.02, 0.185, 0.24, 0.14, 0.06);
   mesh(cyl(0.012, 0.012, 0.16), cordM, g, -0.07, 1.31, 0.245);
   mesh(cyl(0.012, 0.012, 0.16), cordM, g, 0.07, 1.31, 0.245);
   // capucha caída detrás del cuello
-  mesh(ball, coat, g, 0, 1.5, -0.13, 0.23, 0.14, 0.13);
+  mesh(ball, hoodieMat, g, 0, 1.5, -0.13, 0.23, 0.14, 0.13);
   // cuello y cabeza de piel
   mesh(cyl(0.065, 0.07, 0.12), skin, g, 0, 1.55, 0);
   mesh(ball, skin, g, 0, 1.78, 0, 0.25);
@@ -77,22 +97,31 @@ export function buildModern() {
   mesh(ball, hair, g, 0, 1.85, -0.07, 0.27, 0.26, 0.25);
   mesh(ball, hair, g, 0, 1.93, 0.03, 0.235, 0.13, 0.18);
   mesh(ball, hair, g, 0, 1.68, -0.16, 0.24, 0.3, 0.15);
-  // la coleta termina por encima de la "A" para no taparla
+  // la coleta termina por encima del distintivo para no taparlo
   mesh(ball, hair, g, 0, 1.5, -0.2, 0.16, 0.16, 0.11);
   mesh(ball, hair, g, -0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
   mesh(ball, hair, g, 0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
+  // gorro de lana a juego: solo para los avatares de los demás jugadores
+  if (options.beanie) {
+    const beanieMat = mat(base);
+    const trimMat = mat(accent);
+    ownMats.push(beanieMat, trimMat);
+    mesh(ball, beanieMat, g, 0, 2.0, -0.01, 0.27, 0.14, 0.27);
+    mesh(cyl(0.275, 0.27, 0.06), trimMat, g, 0, 1.925, -0.01);
+    mesh(ball, trimMat, g, 0, 2.14, -0.01, 0.065);
+  }
 
   // brazos: hombro + codo + antebrazo + mano de piel
   const arms = [-1, 1].map((s) => {
     const sh = new T.Group();
     sh.position.set(s * 0.27, 1.46, 0);
-    mesh(ball, coat, sh, 0, 0, 0, 0.1);
-    mesh(cyl(0.085, 0.075, 0.3), coat, sh, 0, -0.15, 0);
+    mesh(ball, hoodieMat, sh, 0, 0, 0, 0.1);
+    mesh(cyl(0.085, 0.075, 0.3), hoodieMat, sh, 0, -0.15, 0);
     const fore = new T.Group();
     fore.position.set(0, -0.3, 0);
     fore.rotation.x = -0.25; // flexión natural del codo
-    mesh(ball, coat, fore, 0, 0, 0, 0.075);
-    mesh(cyl(0.07, 0.06, 0.26), coat, fore, 0, -0.13, 0);
+    mesh(ball, hoodieMat, fore, 0, 0, 0, 0.075);
+    mesh(cyl(0.07, 0.06, 0.26), hoodieMat, fore, 0, -0.13, 0);
     mesh(cyl(0.062, 0.062, 0.045), bootWhite, fore, 0, -0.27, 0);
     mesh(ball, skin, fore, 0, -0.325, 0, 0.058, 0.072, 0.062);
     sh.add(fore);
@@ -131,7 +160,14 @@ export function buildModern() {
     return hip;
   });
 
-  return { group: g, arms, legs, knees, feet };
+  return {
+    group: g,
+    arms,
+    legs,
+    knees,
+    feet,
+    hoodie: { mats: ownMats, texture },
+  };
 }
 
 const model = buildModern();
