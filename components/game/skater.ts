@@ -16,9 +16,14 @@ const coat = mat(0x2b59ff),
   teal = mat(0x7df9ff),
   skin = mat(0xf1b996),
   hair = mat(0x4a2b18),
-  pants = mat(0x1a2f8f),
-  white = mat(0xfff5ea),
   steel = mat(0xdfeaff);
+// materiales de la versión nueva
+const pantsBlk = mat(0x15161c),
+  bootWhite = mat(0xf7f6ff),
+  purple = mat(0x8b5cf6),
+  eye = mat(0x241a12),
+  pocketM = mat(0x1f46d6),
+  cordM = mat(0xdfe8ff);
 
 // abrigo azul eléctrico con una "A" pintada en la espalda:
 // en el cilindro, el centro del UV (u = 0.5) cae en la espalda (z negativa)
@@ -45,35 +50,84 @@ const torsoMat = new T.MeshLambertMaterial({ map: coatTexture(), color: 0xffffff
 const cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
   ball = new T.SphereGeometry(1, 16, 12),
   box = new T.BoxGeometry(1, 1, 1);
-mesh(new T.CylinderGeometry(0.22, 0.34, 0.8, 24), torsoMat, body, 0, 1.12, 0);
-mesh(cyl(0.35, 0.36, 0.1), white, body, 0, 0.76, 0);
-mesh(ball, skin, body, 0, 1.78, 0, 0.25);
-// pelo castaño oscuro, largo y cayendo por la espalda
-mesh(ball, hair, body, 0, 1.84, -0.06, 0.285);
-mesh(ball, hair, body, 0, 1.92, 0.04, 0.24, 0.14, 0.19);
-mesh(ball, hair, body, 0, 1.62, -0.17, 0.25, 0.4, 0.16);
-mesh(ball, hair, body, 0, 1.4, -0.2, 0.17, 0.22, 0.12);
-mesh(ball, hair, body, -0.19, 1.6, -0.11, 0.08, 0.3, 0.08);
-mesh(ball, hair, body, 0.19, 1.6, -0.11, 0.08, 0.3, 0.08);
-mesh(cyl(0.22, 0.22, 0.15), teal, body, 0, 1.52, 0);
-const limb = (x, y, m, len, r) => {
-  const j = new T.Group();
-  j.position.set(x, y, 0);
-  mesh(cyl(r, r * 0.85, len), m, j, 0, -len / 2, 0);
-  body.add(j);
-  return j;
-};
-const arms = [-1, 1].map((s) => {
-  const a = limb(s * 0.26, 1.45, coat, 0.6, 0.09);
-  mesh(ball, teal, a, 0, -0.65, 0, 0.1);
-  return a;
-});
-const legs = [-1, 1].map((s) => {
-  const l = limb(s * 0.17, 0.82, pants, 0.66, 0.1);
-  mesh(box, white, l, 0, -0.66, 0.06, 0.2, 0.18, 0.36);
-  mesh(box, steel, l, 0, -0.79, 0.07, 0.04, 0.08, 0.48);
-  return l;
-});
+
+// ——— la patinadora: chica lowpoly con codos, rodillas y manos ———
+function buildModern() {
+  const g = new T.Group();
+
+  // cadera / pantalón negro
+  mesh(cyl(0.19, 0.2, 0.2), pantsBlk, g, 0, 0.87, 0);
+  // sudadera azul eléctrico (la "A" queda en la espalda)
+  mesh(cyl(0.25, 0.21, 0.6, 24), torsoMat, g, 0, 1.2, 0);
+  // bolsillo canguro y cordones delanteros
+  mesh(box, pocketM, g, 0, 1.02, 0.185, 0.24, 0.14, 0.06);
+  mesh(cyl(0.012, 0.012, 0.16), cordM, g, -0.07, 1.31, 0.245);
+  mesh(cyl(0.012, 0.012, 0.16), cordM, g, 0.07, 1.31, 0.245);
+  // capucha caída detrás del cuello
+  mesh(ball, coat, g, 0, 1.5, -0.13, 0.23, 0.14, 0.13);
+  // cuello y cabeza de piel
+  mesh(cyl(0.065, 0.07, 0.12), skin, g, 0, 1.55, 0);
+  mesh(ball, skin, g, 0, 1.78, 0, 0.25);
+  // ojos mínimos sobre la cara (mira hacia +Z)
+  mesh(ball, eye, g, -0.085, 1.8, 0.228, 0.03, 0.035, 0.025);
+  mesh(ball, eye, g, 0.085, 1.8, 0.228, 0.03, 0.035, 0.025);
+  // pelo moreno castaño
+  mesh(ball, hair, g, 0, 1.85, -0.07, 0.27, 0.26, 0.25);
+  mesh(ball, hair, g, 0, 1.93, 0.03, 0.235, 0.13, 0.18);
+  mesh(ball, hair, g, 0, 1.64, -0.16, 0.24, 0.34, 0.15);
+  mesh(ball, hair, g, 0, 1.4, -0.2, 0.16, 0.22, 0.11);
+  mesh(ball, hair, g, -0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
+  mesh(ball, hair, g, 0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
+
+  // brazos: hombro + codo + antebrazo + mano de piel
+  const arms = [-1, 1].map((s) => {
+    const sh = new T.Group();
+    sh.position.set(s * 0.27, 1.46, 0);
+    mesh(ball, coat, sh, 0, 0, 0, 0.1);
+    mesh(cyl(0.085, 0.075, 0.3), coat, sh, 0, -0.15, 0);
+    const fore = new T.Group();
+    fore.position.set(0, -0.3, 0);
+    fore.rotation.x = -0.25; // flexión natural del codo
+    mesh(ball, coat, fore, 0, 0, 0, 0.075);
+    mesh(cyl(0.07, 0.06, 0.26), coat, fore, 0, -0.13, 0);
+    mesh(cyl(0.062, 0.062, 0.045), bootWhite, fore, 0, -0.27, 0);
+    mesh(ball, skin, fore, 0, -0.325, 0, 0.058, 0.072, 0.062);
+    sh.add(fore);
+    g.add(sh);
+    return sh;
+  });
+
+  // piernas: muslo + rodilla + pantorrilla + bota blanca con toque morado
+  const legs = [-1, 1].map((s) => {
+    const hip = new T.Group();
+    hip.position.set(s * 0.13, 0.8, 0);
+    mesh(cyl(0.105, 0.095, 0.34), pantsBlk, hip, 0, -0.17, 0);
+    const knee = new T.Group();
+    knee.position.set(0, -0.34, 0);
+    mesh(ball, pantsBlk, knee, 0, 0, 0, 0.09);
+    mesh(cyl(0.09, 0.075, 0.3), pantsBlk, knee, 0, -0.15, 0);
+    // bota blanca redondeada: cuerpo bajo + puntera y talón curvos
+    mesh(box, bootWhite, knee, 0, -0.3, 0.02, 0.19, 0.17, 0.24);
+    mesh(ball, bootWhite, knee, 0, -0.305, 0.16, 0.095, 0.082, 0.115);
+    mesh(ball, bootWhite, knee, 0, -0.305, -0.06, 0.095, 0.082, 0.08);
+    // toques morados diminutos: puntera curva y talón
+    mesh(ball, purple, knee, 0, -0.315, 0.245, 0.062, 0.032, 0.045);
+    mesh(ball, purple, knee, 0, -0.27, -0.125, 0.05, 0.025, 0.025);
+    // cuchilla con la punta delantera levantada
+    mesh(box, steel, knee, 0, -0.415, 0.05, 0.035, 0.06, 0.42);
+    const tip = mesh(box, steel, knee, 0, -0.395, 0.27, 0.035, 0.05, 0.1);
+    tip.rotation.x = -0.5;
+    hip.add(knee);
+    g.add(hip);
+    return hip;
+  });
+
+  return { group: g, arms, legs };
+}
+
+const model = buildModern();
+body.add(model.group);
+
 const neck = new T.Object3D();
 neck.position.set(0, 1.52, -0.2);
 body.add(neck);
@@ -90,9 +144,34 @@ scene.add(mirror);
 const parts = [],
   mparts = [];
 girl.traverse((o) => parts.push(o));
+const mirrorOf = new Map();
 mirror.traverse((o) => {
+  mirrorOf.set(parts[mparts.length], o);
   mparts.push(o);
   o.castShadow = false;
 });
 
-export { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts };
+// las animaciones usan estos mismos grupos de hombro y cadera
+export const arms = model.arms,
+  legs = model.legs;
+let figureVisible = true;
+
+const meshes = [];
+model.group.traverse((o) => {
+  if (o.isMesh) meshes.push(o);
+});
+const mirrorMeshes = meshes.map((m) => mirrorOf.get(m));
+
+function refreshVisibility() {
+  for (const m of meshes) m.visible = figureVisible;
+  for (const m of mirrorMeshes) if (m) m.visible = figureVisible;
+  mirror.visible = figureVisible;
+}
+
+export function setFigureVisible(on: boolean) {
+  figureVisible = !!on;
+  refreshVisibility();
+}
+refreshVisibility();
+
+export { girl, pivot, body, scarf, neck, mirror, parts, mparts };

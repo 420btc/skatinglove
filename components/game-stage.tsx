@@ -190,8 +190,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             </span>
           </label>
           <div className="ice-title">Personaje</div>
-          <button type="button" data-c="classic" className="on">
-            Clásica
+          <button type="button" data-c="modern" className="on">
+            Nueva
           </button>
           {!endless && (
             <button id="teleport" type="button">

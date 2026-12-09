@@ -1,14 +1,14 @@
 // @ts-nocheck
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { body, parts, scarf, mirror, getScarf } from './skater';
+import { body, scarf, getScarf, setFigureVisible } from './skater';
 import { mat } from './core';
 
-// modelos: la patinadora procedural original y una patinadora 3D riggeada
+// modelos: la patinadora procedural y una patinadora 3D riggeada
 // (Quaternius "Animated Woman", CC0) animada a mano para patinar sobre hielo
-type Mode = 'classic' | 'ice';
+type Mode = 'modern' | 'ice';
 
-let mode: Mode = 'classic',
+let mode: Mode = 'modern',
   avatar: T.Group | null = null,
   loading = false,
   pending = false,
@@ -16,8 +16,6 @@ let mode: Mode = 'classic',
   amp = 0, // amplitud del impulso
   airBlend = 0, // mezcla a postura aérea
   crouch = 0.045;
-
-const classicMeshes = (parts as any[]).filter((o) => o.isMesh) as T.Object3D[];
 
 // — huesos y ejes de control (rotaciones en ejes del mundo, no del hueso) —
 const BONES = {
@@ -64,11 +62,10 @@ function setBone(k: Joint, x: number, y: number, z: number) {
 }
 
 function apply() {
-  const classic = mode === 'classic';
-  for (const o of classicMeshes) o.visible = classic;
-  for (const o of scarf) o.visible = classic && getScarf();
-  mirror.visible = classic;
-  if (avatar) avatar.visible = !classic;
+  const proc = mode !== 'ice';
+  setFigureVisible(proc);
+  for (const o of scarf) o.visible = proc && getScarf();
+  if (avatar) avatar.visible = !proc;
 }
 
 // — patines: bota y cuchilla ancladas al hueso del pie —
@@ -172,10 +169,10 @@ function load() {
     () => {
       loading = false;
       pending = false;
-      mode = 'classic';
+      mode = 'modern';
       apply();
       if (btn) btn.textContent = 'Menu';
-      markActive('classic');
+      markActive('modern');
     },
   );
 }
@@ -197,7 +194,8 @@ export function setMode(m: Mode) {
   markActive(m);
 }
 
-export const isClassic = () => mode === 'classic';
+// la animación manual de brazos/piernas aplica a las dos variantes procedurales
+export const isClassic = () => mode !== 'ice';
 
 export interface SkateCtx {
   sp: number;
