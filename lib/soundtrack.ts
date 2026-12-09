@@ -1,19 +1,20 @@
 // Banda sonora principal: arranca al pulsar "Empezar a…" en el menú principal,
 // suena al 75% y se apaga con fundido al entrar al restaurante o al terminar.
 // Mundo finito: Copos de Nieve → coposnieve2 → coposnieve3 → coposdenieve4 (bucle).
-// Mundo infinito: coposnieve2 → coposnieve3 → coposdenieve4 (bucle).
+// Mundo infinito: coposnieve2 → coposnieve3 → coposdenieve4 → coposdenieve5 (bucle).
 // El menú del juego permite pausar, reanudar, reiniciar y ajustar el volumen.
 
-type TrackName = 'main' | 'second' | 'third' | 'fourth';
+type TrackName = 'main' | 'second' | 'third' | 'fourth' | 'fifth';
 
 const SRC: Record<TrackName, string> = {
   main: '/Copos%20de%20Nieve.mp3',
   second: '/coposnieve2.mp3',
   third: '/coposnieve3.mp3',
   fourth: '/coposdenieve4.mp3',
+  fifth: '/coposdenieve5.mp3',
 };
 const FINITE_TRACKS: TrackName[] = ['main', 'second', 'third', 'fourth'];
-const ENDLESS_TRACKS: TrackName[] = ['second', 'third', 'fourth'];
+const ENDLESS_TRACKS: TrackName[] = ['second', 'third', 'fourth', 'fifth'];
 const DEFAULT_VOLUME = 0.75;
 const END_FADE = 8; // segundos de fundido largo antes del final del tema
 const STORAGE_KEY = 'rio:music';
