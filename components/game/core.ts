@@ -31,7 +31,13 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
-const mat = (c: number, o?: object) => new T.MeshLambertMaterial(Object.assign({ color: c }, o));
+// MeshLambertMaterial de three r128 no admite flatShading: se descarta para
+// no llenar la consola de avisos (el material lo ignoraba de todas formas)
+const mat = (c: number, o?: object) => {
+  const opts: any = Object.assign({ color: c }, o);
+  delete opts.flatShading;
+  return new T.MeshLambertMaterial(opts);
+};
 // forma original del río (la que usa toda la experiencia normal)
 const defaultCx = (z) => Math.sin(z * 0.022) * 13 + Math.sin(z * 0.009) * 9,
   defaultHw = (z) => 15 + Math.sin(z * 0.04) * 4 + Math.sin(z * 0.17) * 1.2;

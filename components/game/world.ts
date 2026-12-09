@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, scene, mat, mesh, cx, hw } from './core';
 import { iceMat, plane, iceLayers } from './ice';
 import { GOAL } from './journey';
-import { pineModels, bushModels, loadNature } from './vegetation';
+import { pineModels, bushModels, rockModels, loadNature } from './vegetation';
 import { biomeAtZ } from './endless';
 import { planStory, planEndless, buildStory, islandCabin } from './props';
 import { buildEndlessPark, dropPark } from './skatepark';
@@ -100,6 +100,76 @@ const chunks = new Map(),
   islands = [],
   TAU = Math.PI * 2;
 const disc = new T.CylinderGeometry(0.8, 1, 1, 24);
+// roca clásica del mundo: dodecaedro de pizarra con su capa de nieve/hielo
+function iceRock(p, x, z, h) {
+  const r = h * 0.55,
+    // la nieve de la orilla está a 0.7: la roca asoma por encima y queda asentada
+    y = 0.7 + r * 0.3;
+  mesh(rock, rockM, p, x, y, z, r);
+  mesh(rock, snowM, p, x, y + r * 0.5, z, r * 0.75, r * 0.4, r * 0.75);
+}
+// roca suelta: se combinan las low poly del pack con las de hielo de siempre
+function rockPiece(p, x, z, h) {
+  if (rockModels.length && R() < 0.5) {
+    const t = rockModels[(R() * rockModels.length) | 0],
+      o = t.root.clone(),
+      sc = h / t.h,
+      sy = sc * rnd(0.78, 1.02);
+    o.position.set(x, 0.7 - rnd(0.01, 0.05) + t.baseY * sy, z);
+    o.scale.set(sc, sy, sc);
+    o.rotation.y = R() * TAU;
+    p.add(o);
+    return;
+  }
+  iceRock(p, x, z, h);
+}
+// grupo de rocas del borde: piezas distintas, hundidas y giradas, siempre en
+// tierra firme (el conjunto se separa del hielo por su propio tamaño)
+function shoreRocks(p, z, s) {
+  const shore = cx(z) + s * hw(z),
+    n = 2 + ((R() * 2) | 0),
+    parts = [];
+  let ext = 0.4;
+  for (let i = 0; i < n; i++) {
+    const ox = rnd(-0.75, 0.75),
+      oz = rnd(-0.95, 0.95);
+    if (rockModels.length && R() < 0.6) {
+      const t = rockModels[(R() * rockModels.length) | 0],
+        h = i === 0 ? rnd(0.5, 1.3) : rnd(0.3, 0.85),
+        sc = h / t.h;
+      parts.push({
+        glb: t,
+        sc,
+        ox,
+        oz,
+        yaw: R() * TAU,
+        flat: rnd(0.72, 1),
+        sink: rnd(0.02, 0.16),
+      });
+      ext = Math.max(ext, Math.hypot(ox, oz) + t.r * sc);
+    } else {
+      const r = rnd(0.2, 0.55);
+      parts.push({ r, ox, oz, yaw: R() * TAU });
+      ext = Math.max(ext, Math.hypot(ox, oz) + r);
+    }
+  }
+  const base = shore + s * (ext + rnd(0.2, 0.8));
+  // base de nieve pisada que asienta el conjunto en la orilla (nivel 0.7)
+  mesh(disc, snowM, p, base, 0.81, z, ext * 0.95, 0.22, ext * 0.95);
+  for (const q of parts) {
+    if (q.glb) {
+      const o = q.glb.root.clone(),
+        sy = q.sc * q.flat;
+      o.position.set(base + q.ox, 0.7 - q.sink + q.glb.baseY * sy, z + q.oz);
+      o.scale.set(q.sc, sy, q.sc);
+      o.rotation.y = q.yaw;
+      p.add(o);
+    } else {
+      // roca de hielo de siempre, aplastada y medio hundida en la nieve
+      iceRock(p, base + q.ox, z + q.oz, q.r / 0.55);
+    }
+  }
+}
 function makeChunk(i) {
   const G = new T.Group(),
     z0 = i * L,
@@ -242,11 +312,28 @@ function makeChunk(i) {
   const rockCount = biome ? Math.max(2, Math.round(16 * biome.rock)) : 16;
   for (let k = 0; k < rockCount; k++) {
     const z = z0 + R() * L,
-      s = R() < 0.5 ? -1 : 1,
-      r = rnd(0.2, 0.7),
-      px = cx(z) + s * (hw(z) + rnd(0, 1));
-    mesh(rock, rockM, G, px, 0.5, z, r);
-    mesh(rock, snowM, G, px, 0.5 + r * 0.6, z, r * 0.8, r * 0.45, r * 0.8);
+      s = R() < 0.5 ? -1 : 1;
+    // deja libre el hueco de las cabañas, como los pinos
+    if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
+    // tierra firme y con margen: ninguna roca llega al filo del río
+    rockPiece(G, cx(z) + s * (hw(z) + rnd(3.5, 14)), z, rnd(0.35, 1.15));
+  }
+  // rocas de siempre junto a la orilla: a 1–2 m del filo, con toda la base en tierra
+  const shoreRockCount = biome ? Math.max(3, Math.round(10 * biome.rock)) : 10;
+  for (let k = 0; k < shoreRockCount; k++) {
+    const z = z0 + R() * L,
+      s = R() < 0.5 ? -1 : 1;
+    if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
+    const h = rnd(0.3, 0.9),
+      r = h * 0.55;
+    iceRock(G, cx(z) + s * (hw(z) + r + rnd(1, 2.2)), z, h);
+  }
+  // algunos conjuntos al borde: piezas nuevas y variadas, no copias de las de tierra
+  for (const side of [-1, 1]) {
+    const z = z0 + rnd(3, L - 3);
+    if (decor && decor.cabins.some((c) => c.s === side && Math.abs(c.z - z) < 4.6)) continue;
+    const chance = Math.min(0.9, 0.35 + (biome ? biome.rock * 0.25 : 0.25));
+    if (R() < chance) shoreRocks(G, z, side);
   }
   // cristales de hielo en los biomas de aurora y ventisca
   if (biome && biome.crystal > 0) {
