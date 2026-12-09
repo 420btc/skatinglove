@@ -3,3 +3,7 @@ Fauna models · /public/models/animals
 deer.glb, stag.glb, polar-bear.glb
   Quaternius — Animals Pack (CC0, public domain)
   https://quaternius.com
+
+golden-retriever.glb
+  Quaternius — Dog (CC0, public domain), vía Poly Pizza
+  https://poly.pizza/m/2kUk0QqpCg

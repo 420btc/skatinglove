@@ -36,7 +36,7 @@ import {
   updateSnow,
   celebrateTrail,
 } from './effects';
-import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo } from './journey';
+import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo, updateRestaurantDog } from './journey';
 import {
   ENDLESS_START,
   endlessCenter,
@@ -1858,6 +1858,7 @@ function tick() {
   }
   // fauna viva del río: ciervos y oso polar
   updateFauna(dt, x, z);
+  updateRestaurantDog(dt, x, z);
   // hora, sol, luna y emisión nocturna del hielo
   updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;

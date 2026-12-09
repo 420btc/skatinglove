@@ -25,7 +25,7 @@ Todo está pensado como un recorrido emocional: la estela luminosa marca el cami
 - **Recorrido**: patina, gira, frena, salta y encadena trucos sobre el hielo.
 - **Coleccionables**: 13 corazones azules y las letras **B E S O** repartidas por el río.
 - **Recuerdos**: carteles con fotos reales que se pueden "ver" con una pequeña cinemática.
-- **Final**: al llegar a la puerta del restaurante, la cámara entra en un menú privado.
+- **Final**: al llegar a la puerta del restaurante, un golden retriever espera en la entrada y la cámara entra en un menú privado.
 - **Mundo infinito / abierto**: un segundo recorrido sin meta (`/seguir`) con biomas, misiones, turbo, guardado y un skatepark low-poly para hacer grinds.
 - **Multijugador**: salas privadas con contraseña en el mundo infinito para patinar acompañado en tiempo real.
 
