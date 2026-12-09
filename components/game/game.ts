@@ -394,6 +394,7 @@ function spawnBesideHost(spawn) {
   air = null;
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -420,6 +421,7 @@ function applyEndlessState(saved) {
   air = null;
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -444,6 +446,7 @@ function resetEndlessState() {
   air = null;
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -525,7 +528,8 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
-  if (stopped || arriving || photoCine || y !== 0 || fallen) return;
+  // en la rampa no se salta: el salto ocurre al llegar al labio del quarter
+  if (stopped || arriving || photoCine || y !== 0 || fallen || ramp) return;
   spiral = -1;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
@@ -543,6 +547,7 @@ function grindJump() {
   vy = 6.4 + sp * 0.12;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
   grind = null;
+  spiral = -1;
   sound();
 }
 function trick(k) {
@@ -652,6 +657,8 @@ addEventListener('keydown', (e) => {
   if (isTypingTarget(e)) return;
   // con el panel de salas abierto el juego está en pausa: no se salta ni se hacen trucos
   if (document.getElementById('mp-overlay')) return;
+  // el menú de partida del modo infinito también congela la acción
+  if (document.getElementById('endless-menu')) return;
   if (stopped) return;
   keys[e.code] = 1;
   sound();
@@ -851,7 +858,7 @@ function tick() {
     burst(x, z, 0, 0, 12, 2);
   }
   // ——— skatepark: engancharse a una barra, grindar y salir despedida ———
-  if (!grind && !fallen && !arriving && !photoCine && !menuOpen) {
+  if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.2) {
       const g = findGrind(x, z, vx / sp, vz / sp);
@@ -865,6 +872,7 @@ function tick() {
         vx = g.rail.dx * g.dir * grind.speed;
         vz = g.rail.dz * g.dir * grind.speed;
         air = null;
+        spiral = -1;
         points += 150;
         if (endlessMode) endlessTricks++;
         burst(x, z, 0, 0, 10, 1.4, y);
@@ -908,6 +916,7 @@ function tick() {
       const q = findLaunch(x, z, vx / sp, vz / sp);
       if (q) {
         ramp = { q, u: 0, speed: Math.max(3.4, sp) };
+        spiral = -1;
         y = 0;
       }
     }
@@ -1179,9 +1188,16 @@ function tick() {
     py = p.y;
     pz = p.z;
   });
+  // en la espiral arabesque solo apoya el pie izquierdo: la estela debe ser de una sola cuchilla
+  const spiralOn = isClassic() && spiral >= 0 && y === 0 && !fallen && !grind && !ramp;
   [-1, 1].forEach((s, i) => {
-    const lift = Math.max(0, sw * s) > 0.5,
-      w = 0.18 + Math.max(0, sw * s) * 0.45,
+    // el pie libre (derecho) va levantado: no deja marca ni arrastra el trazo anterior
+    if (spiralOn && i === 1) {
+      feet[1] = null;
+      return;
+    }
+    const lift = spiralOn ? false : Math.max(0, sw * s) > 0.5,
+      w = spiralOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45,
       p = [x + fz * s * w, z - fx * s * w];
     if (y === 0 && !lift && !fallen && sp > 0.3) {
       const q = feet[i];
@@ -1288,6 +1304,7 @@ function tick() {
     arriving = true;
     arriveT = 0;
     arriveSent = false;
+    spiral = -1;
     arriveFrom.copy(cam.position);
     arriveLook.copy(look);
     playHallVideo();
@@ -1475,6 +1492,7 @@ function startPhotoView(view) {
   air = null;
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -1499,6 +1517,7 @@ export function teleportToRestaurant() {
   air = null;
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -1714,6 +1733,7 @@ export function stopGame() {
   stopWind(0.25);
   grind = null;
   ramp = null;
+  spiral = -1;
   tilt = 0;
   gyaw = 0;
   hideClouds();
