@@ -356,6 +356,9 @@ const GROUND_SPINS = {
 // repetir la sentada suma segundos a la pirueta en curso
 const SPIN_EXTRA = 3;
 let groundSpin = null;
+// acumuladores del rastro de nieve propio de la camel
+let camelFx = 0,
+  camelSparkFx = 0;
 // estado del grind: barra, avance sobre ella y chispas
 let grind = null,
   // estado del quarter: recorrido sobre la curva y ángulo de inclinación
@@ -969,6 +972,30 @@ function tick() {
     );
     groundSpin.w += (target - groundSpin.w) * Math.min(1, dt * 16);
     groundSpin.angle += cfg.speed * Math.max(0, groundSpin.w) * dt;
+    // nieve de la camel: un anillo de copos y chispas que dibuja el giro,
+    // distinto al abanico lateral que levantan las curvas
+    if (groundSpin.kind === 'camel' && y === 0 && !fallen && groundSpin.w > 0.25) {
+      camelFx += dt;
+      while (camelFx >= 0.05) {
+        camelFx -= 0.05;
+        const a = groundSpin.angle + Math.PI + Math.sin(t * 4) * 0.12,
+          r = 0.85 + Math.sin(t * 2.6) * 0.12,
+          px = x + Math.cos(a) * r,
+          pz = z + Math.sin(a) * r;
+        flakes.add(px, pz);
+        if (R() < 0.55)
+          burst(px, pz, -Math.sin(a) * 0.7, Math.cos(a) * 0.7, 1, 0.3, 0.06);
+      }
+      camelSparkFx += dt;
+      if (camelSparkFx > 0.14) {
+        camelSparkFx = 0;
+        const a = groundSpin.angle + Math.PI + rnd(-0.5, 0.5);
+        glints[0].add(x + Math.cos(a) * 1.05, z + Math.sin(a) * 1.05);
+      }
+    } else {
+      camelFx = 0;
+      camelSparkFx = 0;
+    }
     if (groundSpin.t >= groundSpin.dur) finishGroundSpin();
   }
   // el turbo dura hasta que el jugador lo desactive (otros 6 clics o frenando)
