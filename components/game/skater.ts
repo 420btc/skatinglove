@@ -20,7 +20,7 @@ const coat = mat(0x2b59ff),
 // materiales de la versión nueva
 const pantsBlk = mat(0x15161c),
   bootWhite = mat(0xf7f6ff),
-  purple = mat(0x8b5cf6),
+  pink = mat(0xff8fc7),
   eye = mat(0x241a12),
   pocketM = mat(0x1f46d6),
   cordM = mat(0xdfe8ff);
@@ -35,12 +35,12 @@ function coatTexture() {
   x.fillRect(0, 0, 512, 512);
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.font = '700 140px "Segoe UI", Arial, sans-serif';
-  x.lineWidth = 8;
+  x.font = '700 170px "Segoe UI", Arial, sans-serif';
+  x.lineWidth = 10;
   x.strokeStyle = 'rgba(9, 18, 70, 0.55)';
   x.fillStyle = '#f2f7ff';
-  x.strokeText('A', 256, 235);
-  x.fillText('A', 256, 235);
+  x.strokeText('A', 256, 225);
+  x.fillText('A', 256, 225);
   const t = new T.CanvasTexture(c);
   t.anisotropy = 4;
   return t;
@@ -54,6 +54,8 @@ const cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
 // ——— la patinadora: chica lowpoly con codos, rodillas y manos ———
 function buildModern() {
   const g = new T.Group();
+  const knees = [],
+    feet = [];
 
   // cadera / pantalón negro
   mesh(cyl(0.19, 0.2, 0.2), pantsBlk, g, 0, 0.87, 0);
@@ -74,8 +76,9 @@ function buildModern() {
   // pelo moreno castaño
   mesh(ball, hair, g, 0, 1.85, -0.07, 0.27, 0.26, 0.25);
   mesh(ball, hair, g, 0, 1.93, 0.03, 0.235, 0.13, 0.18);
-  mesh(ball, hair, g, 0, 1.64, -0.16, 0.24, 0.34, 0.15);
-  mesh(ball, hair, g, 0, 1.4, -0.2, 0.16, 0.22, 0.11);
+  mesh(ball, hair, g, 0, 1.68, -0.16, 0.24, 0.3, 0.15);
+  // la coleta termina por encima de la "A" para no taparla
+  mesh(ball, hair, g, 0, 1.5, -0.2, 0.16, 0.16, 0.11);
   mesh(ball, hair, g, -0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
   mesh(ball, hair, g, 0.19, 1.62, -0.1, 0.075, 0.28, 0.075);
 
@@ -104,25 +107,31 @@ function buildModern() {
     mesh(cyl(0.105, 0.095, 0.34), pantsBlk, hip, 0, -0.17, 0);
     const knee = new T.Group();
     knee.position.set(0, -0.34, 0);
+    knees.push(knee);
     mesh(ball, pantsBlk, knee, 0, 0, 0, 0.09);
     mesh(cyl(0.09, 0.075, 0.3), pantsBlk, knee, 0, -0.15, 0);
+    // tobillo: permite mantener el patín plano al flexionar la rodilla
+    const foot = new T.Group();
+    foot.position.set(0, -0.3, 0);
+    feet.push(foot);
     // bota blanca redondeada: cuerpo bajo + puntera y talón curvos
-    mesh(box, bootWhite, knee, 0, -0.3, 0.02, 0.19, 0.17, 0.24);
-    mesh(ball, bootWhite, knee, 0, -0.305, 0.16, 0.095, 0.082, 0.115);
-    mesh(ball, bootWhite, knee, 0, -0.305, -0.06, 0.095, 0.082, 0.08);
-    // toques morados diminutos: puntera curva y talón
-    mesh(ball, purple, knee, 0, -0.315, 0.245, 0.062, 0.032, 0.045);
-    mesh(ball, purple, knee, 0, -0.27, -0.125, 0.05, 0.025, 0.025);
+    mesh(box, bootWhite, foot, 0, 0, 0.02, 0.19, 0.17, 0.24);
+    mesh(ball, bootWhite, foot, 0, -0.005, 0.16, 0.095, 0.082, 0.115);
+    mesh(ball, bootWhite, foot, 0, -0.005, -0.06, 0.095, 0.082, 0.08);
+    // toques rosas diminutos: puntera curva y talón
+    mesh(ball, pink, foot, 0, -0.015, 0.245, 0.062, 0.032, 0.045);
+    mesh(ball, pink, foot, 0, 0.03, -0.125, 0.05, 0.025, 0.025);
     // cuchilla con la punta delantera levantada
-    mesh(box, steel, knee, 0, -0.415, 0.05, 0.035, 0.06, 0.42);
-    const tip = mesh(box, steel, knee, 0, -0.395, 0.27, 0.035, 0.05, 0.1);
+    mesh(box, steel, foot, 0, -0.115, 0.05, 0.035, 0.06, 0.42);
+    const tip = mesh(box, steel, foot, 0, -0.095, 0.27, 0.035, 0.05, 0.1);
     tip.rotation.x = -0.5;
+    knee.add(foot);
     hip.add(knee);
     g.add(hip);
     return hip;
   });
 
-  return { group: g, arms, legs };
+  return { group: g, arms, legs, knees, feet };
 }
 
 const model = buildModern();
@@ -151,9 +160,11 @@ mirror.traverse((o) => {
   o.castShadow = false;
 });
 
-// las animaciones usan estos mismos grupos de hombro y cadera
+// las animaciones usan estos mismos grupos de hombro, cadera, rodilla y tobillo
 export const arms = model.arms,
-  legs = model.legs;
+  legs = model.legs,
+  knees = model.knees,
+  feet = model.feet;
 let figureVisible = true;
 
 const meshes = [];

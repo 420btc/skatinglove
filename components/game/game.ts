@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
-import { girl, pivot, body, arms, legs, scarf, neck, mirror, parts, mparts } from './skater';
+import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, bindCharUi } from './characters';
 import { initSteps, skateSteps } from './audio';
 import { bindIceUi } from './ice';
@@ -126,6 +126,7 @@ const TRICKS = [
   { key: 'KeyR', label: 'Estrella' },
   { key: 'KeyF', label: 'Biellmann' },
   { key: 'ArrowUp', label: 'Mortal' },
+  { key: 'KeyG', label: 'Espiral' },
   { spawn: 'rail', label: 'Barra de grind', endless: true },
   { spawn: 'quarter', label: 'Quarter', endless: true },
 ];
@@ -263,7 +264,11 @@ const POSE: Record<string, [string, number]> = {
   };
 let air = null,
   points = 0,
-  fallen = 0;
+  fallen = 0,
+  // flexión actual de cada rodilla (se suaviza con ~70 ms de transición)
+  kneeBend = [0.12, 0.12];
+// espiral: truco de suelo sobre una sola pierna (-1 = inactivo)
+let spiral = -1;
 // estado del grind: barra, avance sobre ella y chispas
 let grind = null,
   // estado del quarter: recorrido sobre la curva y ángulo de inclinación
@@ -456,6 +461,7 @@ addEventListener('rio:play', () => {
 });
 function jump(v?: number) {
   if (stopped || arriving || photoCine || y !== 0 || fallen) return;
+  spiral = -1;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
   air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {} };
@@ -476,6 +482,11 @@ function grindJump() {
 }
 function trick(k) {
   if (stopped || arriving || introActive || photoCine) return;
+  // espiral arabesque: solo en el suelo, deslizando sobre una pierna
+  if (k === 'KeyG') {
+    if (y === 0 && !fallen && !grind && !ramp) spiral = 0;
+    return;
+  }
   if (!air) jump();
   if (!air) return;
   if (k === 'Spin') air.goal += TAU;
@@ -570,7 +581,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     if (grind) grindJump();
     else jump();
-  } else if (air || POSE[e.code]) trick(e.code);
+  } else if (e.code === 'KeyG' || air || POSE[e.code]) trick(e.code);
 });
 addEventListener('keyup', (e) => (keys[e.code] = 0));
 addEventListener('blur', () => {
@@ -914,11 +925,23 @@ function tick() {
   pivot.position.y = fallen ? 0.45 : 1.2;
   body.rotation.set(Math.min(sp * 0.03, 0.3), 0, steer * Math.min(sp * 0.07, 0.48));
   if (isClassic()) {
-    const pump = turbo ? 1.35 : 1;
+    const pump = turbo ? 1.35 : 1,
+      spN = Math.min(sp / 8, 1),
+      braking = !!(keys.ArrowDown || keys.KeyS),
+      // flexión base algo más marcada al deslizar; crece al girar o frenar
+      bendBase = 0.2 + spN * 0.1 + Math.abs(steer) * 0.12,
+      kT = [bendBase, bendBase];
     legs.forEach((l, i) => {
       const s = i ? 1 : -1;
-      l.rotation.set(sw * s * 0.45 * pump, 0, s * Math.max(0, sw * s) * 0.3 * pump);
+      // apenas abrimos las piernas a los lados: el balanceo es adelante/atrás
+      l.rotation.set(sw * s * 0.45 * pump, 0, s * Math.max(0, sw * s) * 0.1 * pump);
+      // al llevar la pierna atrás se cierra la rodilla (talón sube) y al
+      // recogerla vuelve a flexionarse: el eje siempre es adelante/atrás
+      const drive = sw * s;
+      kT[i] = Math.max(0.08, bendBase + Math.max(0, drive) * 0.36 + Math.max(0, -drive) * 0.12);
     });
+    if (braking) kT[0] = kT[1] = 0.5 + spN * 0.15;
+    if (air) kT[0] = kT[1] = 0.5;
     arms.forEach((a, i) => {
       const s = i ? 1 : -1;
       a.rotation.set(
@@ -936,22 +959,28 @@ function tick() {
         l1.rotation.set(1.5, 0, 0);
         a0.rotation.z = -1.7;
         a1.rotation.z = 1.7;
+        kT[0] = kT[1] = 0.1;
       }
       if (P === 'KeyE') {
         l0.rotation.x = -0.7;
         l1.rotation.x = 1.9;
         a1.rotation.set(1.3, 0, 0.2);
+        kT[0] = 0.3;
+        kT[1] = 0.95;
       }
       if (P === 'KeyR') {
         l0.rotation.z = -0.9;
         l1.rotation.z = 0.9;
         a0.rotation.z = -2.4;
         a1.rotation.z = 2.4;
+        kT[0] = kT[1] = 0.1;
       }
       if (P === 'KeyF') {
         l1.rotation.set(2.6, 0, 0);
         a0.rotation.set(2.8, 0, -0.2);
         a1.rotation.set(2.8, 0, 0.2);
+        kT[0] = 0.25;
+        kT[1] = 1.15;
       }
       burst(x, z, 0, 0, 2, 1, y + 1);
     }
@@ -967,6 +996,8 @@ function tick() {
         a0.rotation.set(0.2, 0, -1.5 - wob);
         a1.rotation.set(0.1, 0, 1.3 + wob);
         body.rotation.set(0.1, 0, -0.08);
+        kT[0] = 0.72;
+        kT[1] = 0.3;
       } else if (grind.style === 2) {
         // de lado: rodillas cerradas y cuerpo girado sobre la barra
         l0.rotation.set(-0.7, 0.5, -0.2 + wob);
@@ -974,15 +1005,62 @@ function tick() {
         a0.rotation.set(0.2, 0, -1.7 - wob);
         a1.rotation.set(-0.1, 0, 0.75 + wob);
         body.rotation.set(0.2, 0, -0.3 + wob * 0.5);
+        kT[0] = 0.7;
+        kT[1] = 0.62;
       } else {
         l0.rotation.set(-0.5, 0.18, -0.12 + wob);
         l1.rotation.set(-0.5, -0.18, 0.12 + wob);
         a0.rotation.set(0.3, 0, -1.35 - wob);
         a1.rotation.set(-0.2, 0, 1.35 + wob);
         body.rotation.set(0.14, 0, -0.16 + wob * 0.5);
+        kT[0] = kT[1] = 0.58;
       }
     }
-  } else
+    if (fallen) kT[0] = kT[1] = 0.4;
+    // ——— espiral arabesque: equilibrio sobre una pierna, la otra estirada atrás
+    if (spiral >= 0) {
+      spiral += dt;
+      const DUR = 3,
+        FADE = 0.4;
+      if (spiral >= DUR) spiral = -1;
+      else {
+        const w = Math.min(1, Math.min(spiral / FADE, (DUR - spiral) / FADE)),
+          e = w * w * (3 - 2 * w);
+        if (e > 0.001 && y === 0 && !fallen && !grind && !ramp) {
+          const [l0, l1] = legs,
+            [a0, a1] = arms;
+          // apoyo: pierna izquierda casi recta bajo el cuerpo
+          l0.rotation.x += (0.04 - l0.rotation.x) * e;
+          l0.rotation.y += (0 - l0.rotation.y) * e;
+          l0.rotation.z += (0.04 - l0.rotation.z) * e;
+          // libre: pierna derecha estirada hacia atrás por encima de la cadera
+          l1.rotation.x += (1.55 - l1.rotation.x) * e;
+          l1.rotation.y += (0.08 - l1.rotation.y) * e;
+          l1.rotation.z += (0.06 - l1.rotation.z) * e;
+          // brazos abiertos y tronco adelantado para el equilibrio
+          a0.rotation.x += (0.18 - a0.rotation.x) * e;
+          a0.rotation.z += (-1.35 - a0.rotation.z) * e;
+          a1.rotation.x += (-0.05 - a1.rotation.x) * e;
+          a1.rotation.z += (1.45 - a1.rotation.z) * e;
+          body.rotation.x += (0.32 - body.rotation.x) * e;
+          kT[0] = kT[0] * (1 - e) + 0.14 * e;
+          kT[1] = kT[1] * (1 - e) + 0.1 * e;
+        }
+      }
+    }
+    // flexión suave (~70 ms) y tobillo que mantiene el patín plano
+    const kk = 1 - Math.exp(-14 * dt);
+    kneeBend[0] += (kT[0] - kneeBend[0]) * kk;
+    kneeBend[1] += (kT[1] - kneeBend[1]) * kk;
+    knees.forEach((kn, i) => (kn.rotation.x = kneeBend[i]));
+    ankles.forEach((f, i) => (f.rotation.x = -kneeBend[i] * 0.9));
+    // baja el cuerpo lo justo para que la pierna de apoyo no se separe del hielo
+    const hipX = [legs[0].rotation.x, legs[1].rotation.x],
+      support =
+        Math.abs(hipX[0]) * 0.8 + kneeBend[0] <= Math.abs(hipX[1]) * 0.8 + kneeBend[1] ? 0 : 1,
+      drop = 0.44 * (1 - Math.cos(kneeBend[support]));
+    body.position.y = -1.2 - drop;
+  } else {
     charUpdate({
       sp,
       push: go ? 1 : 0,
@@ -996,6 +1074,8 @@ function tick() {
       grind: grind ? 1 : 0,
       grindStyle: grind ? grind.style : 0,
     });
+    body.position.y = -1.2;
+  }
   parts.forEach((o, i) => {
     const m = mparts[i];
     m.position.copy(o.position);
