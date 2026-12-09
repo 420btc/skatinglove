@@ -1079,7 +1079,10 @@ function buildCompanion() {
     stoppedT: 0,
     iceK: 0,
     iceT: 0,
-    sideT: rnd(90, 150),
+    // el primer cruce llega pronto (33 s) para que se vea el resbalón;
+    // después los cambios de orilla siguen siendo espaciados
+    sideT: 33,
+    firstCross: true,
     thoughtT: rnd(12, 20),
     lookT: 0,
     heartT: 0,
@@ -1114,7 +1117,7 @@ function placeCompanion(px: number, pz: number) {
   c.iceT = 0;
   c.root.position.y = 0;
   c.root.rotation.set(0, 0, 0);
-  c.sideT = rnd(90, 150);
+  c.sideT = c.firstCross ? 33 : rnd(90, 150);
   c.thoughtT = rnd(12, 20);
   c.lastPx = px;
   c.lastPz = pz;
@@ -1215,6 +1218,7 @@ function updateCompanion(dt: number, px: number, pz: number) {
       if (c.sideT <= 0) {
         c.sideT = rnd(100, 160);
         c.sideTarget = -c.sideTarget;
+        c.firstCross = false;
       }
     }
     const targetZ = resting ? restZ : crossing ? pz - 0.8 : pz - 1.8;
