@@ -7,6 +7,7 @@ import MenuExperience from '@/components/menu-experience'
 import Snowfall from '@/components/snowfall'
 import { startSoundtrack, fadeOutSoundtrack } from '@/lib/soundtrack'
 import { primeWind } from '@/components/game/audio'
+import { useTouchUI } from '@/lib/use-touch-ui'
 
 type Phase = 'start' | 'blade' | 'skate' | 'menu'
 
@@ -15,14 +16,19 @@ function StartScreen({
   blade,
   leaving,
   onBladeDone,
+  mobile,
 }: {
   onStart: () => void
   blade: boolean
   leaving: boolean
   onBladeDone: () => void
+  mobile: boolean
 }) {
   return (
-    <main className={`start-screen${leaving ? ' start-leaving' : ''}`}>
+    <main
+      className={`start-screen${leaving ? ' start-leaving' : ''}${mobile ? ' mobile-start' : ''}`}
+    >
+      {mobile && <img className="start-bg-blur" src="/proyecto2.jpeg" alt="" aria-hidden="true" />}
       <img className="start-bg" src="/proyecto2.jpeg" alt="¿Qué hay para cenar?" />
       <div className="start-veil" />
       <Snowfall />
@@ -51,6 +57,7 @@ export default function Experience() {
   const [phase, setPhase] = useState<Phase>('start')
   const [revealing, setRevealing] = useState(false)
   const [fading, setFading] = useState(false)
+  const touchUI = useTouchUI()
 
   const begin = useCallback(() => {
     // la banda sonora arranca con el gesto del botón (autoplay permitido);
@@ -92,6 +99,7 @@ export default function Experience() {
           blade={phase === 'blade'}
           leaving={revealing}
           onBladeDone={bladeDone}
+          mobile={touchUI}
         />
       )}
       {fading && <div className="arrive-fade" />}

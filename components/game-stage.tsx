@@ -1,6 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowUp, Pause, Sparkles, X } from 'lucide-react'
+import { useTouchUI } from '@/lib/use-touch-ui'
+
+const MOBILE_TRICKS = [
+  { action: 'KeyQ', label: 'Spagat' },
+  { action: 'KeyE', label: 'Agarre' },
+  { action: 'KeyR', label: 'Estrella' },
+  { action: 'KeyF', label: 'Biellmann' },
+  { action: 'ArrowUp', label: 'Mortal' },
+  { action: 'KeyG', label: 'Espiral' },
+]
 
 export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
   const gameRef = useRef<any>(null)
@@ -9,6 +20,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const [meters, setMeters] = useState(0)
   const [hasSave, setHasSave] = useState(false)
   const [saveStatus, setSaveStatus] = useState('')
+  const touchUI = useTouchUI()
+  const [tricksOpen, setTricksOpen] = useState(false)
+  const [mobileHint, setMobileHint] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -34,6 +48,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       const next = typeof open === 'boolean' ? open : !menuOpenRef.current
       menuOpenRef.current = next
       setMenuOpen(next)
+      if (next) setTricksOpen(false)
       gameRef.current?.setEndlessPaused(next)
       if (next) {
         setMeters(gameRef.current?.getEndlessMeters() ?? 0)
@@ -62,6 +77,34 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     return () => window.clearInterval(id)
   }, [menuOpen])
 
+  // en móvil el panel de ajustes se cierra al tocar fuera de él
+  useEffect(() => {
+    if (!touchUI) return
+    const onPointerDown = (event: PointerEvent) => {
+      const list = document.getElementById('charList')
+      if (!list?.classList.contains('open')) return
+      const zone = document.getElementById('chars')
+      if (zone && event.target instanceof Node && zone.contains(event.target)) return
+      list.classList.remove('open')
+      document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+      zone?.classList.remove('show')
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [touchUI])
+
+  // pista táctil breve: tras la cinemática de entrada o al arrancar el infinito
+  useEffect(() => {
+    if (!touchUI) return
+    const delay = endless ? 300 : 8600
+    const show = window.setTimeout(() => setMobileHint(true), delay)
+    const hide = window.setTimeout(() => setMobileHint(false), delay + 6000)
+    return () => {
+      window.clearTimeout(show)
+      window.clearTimeout(hide)
+    }
+  }, [touchUI, endless])
+
   function saveNow() {
     const m = gameRef.current?.saveEndlessCheckpoint() ?? 0
     setMeters(m)
@@ -86,9 +129,16 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     if (window.history.length > 1) window.history.back()
     else window.location.href = '/'
   }
+  function runMobileAction(action: string) {
+    gameRef.current?.triggerMobileAction(action)
+    setTricksOpen(false)
+  }
 
   return (
-    <div id="game-stage" className={endless ? 'game-root endless' : 'game-root'}>
+    <div
+      id="game-stage"
+      className={`${endless ? 'game-root endless' : 'game-root'}${touchUI ? ' game-mobile' : ''}`}
+    >
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
       <div id="cine-fade" aria-hidden="true" />
@@ -366,6 +416,85 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             {saveStatus && <p className="endless-status">{saveStatus}</p>}
           </div>
         </div>
+      )}
+      {touchUI && (
+        <>
+          <div className="mobile-actions" role="group" aria-label="Controles táctiles">
+            <button
+              type="button"
+              className="ma-btn"
+              onClick={() => setTricksOpen(true)}
+              aria-label="Abrir trucos"
+            >
+              <Sparkles aria-hidden="true" />
+              <span>Trucos</span>
+            </button>
+            {endless && (
+              <button
+                type="button"
+                className="ma-btn"
+                onClick={() => toggleMenu(true)}
+                aria-label="Abrir menú de partida"
+              >
+                <Pause aria-hidden="true" />
+                <span>Pausa</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="ma-btn ma-jump"
+              onClick={() => runMobileAction('jump')}
+              aria-label="Saltar"
+            >
+              <ArrowUp aria-hidden="true" />
+              <span>Salto</span>
+            </button>
+          </div>
+          {mobileHint && !tricksOpen && (
+            <div className="mobile-hint" role="status">
+              Arrastra el dedo para patinar
+            </div>
+          )}
+          {tricksOpen && (
+            <div
+              id="mobile-tricks"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Trucos"
+              onClick={() => setTricksOpen(false)}
+            >
+              <div className="mts-panel" onClick={(event) => event.stopPropagation()}>
+                <p className="mts-eyebrow">En el aire</p>
+                <h2 className="mts-title">Elige una figura</h2>
+                <p className="mts-sub">Toca un truco y se ejecuta al saltar.</p>
+                <div className="mts-grid">
+                  {MOBILE_TRICKS.map((item) => (
+                    <button
+                      key={item.action}
+                      type="button"
+                      onClick={() => runMobileAction(`trick:${item.action}`)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  {endless && (
+                    <>
+                      <button type="button" onClick={() => runMobileAction('spawn:rail')}>
+                        Barra de grind
+                      </button>
+                      <button type="button" onClick={() => runMobileAction('spawn:quarter')}>
+                        Quarter
+                      </button>
+                    </>
+                  )}
+                </div>
+                <button type="button" className="mts-close" onClick={() => setTricksOpen(false)}>
+                  <X aria-hidden="true" /> Cerrar
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

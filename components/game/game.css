@@ -1230,3 +1230,595 @@
 .game-root.endless #charList.open {
   transform: none;
 }
+
+/* ============================================================
+   INTERFAZ TÁCTIL (MÓVILES Y TABLETS)
+   Todos los estilos están limitados por las clases mobile-start,
+   menu-mobile y game-mobile, que solo se añaden tras detectar una
+   pantalla táctil. La versión de escritorio permanece intacta.
+   ============================================================ */
+
+/* ——— portada de inicio ——— */
+.start-screen.mobile-start {
+  place-items: end center;
+  padding-bottom: calc(11vh + env(safe-area-inset-bottom, 0px));
+  touch-action: manipulation;
+}
+.mobile-start .start-bg {
+  object-fit: contain;
+}
+.mobile-start .start-bg-blur {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  height: calc(100% + 60px);
+  object-fit: cover;
+  filter: blur(26px) saturate(1.1) brightness(0.55);
+  transform: translateZ(0);
+  pointer-events: none;
+}
+.mobile-start .start-veil {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(6, 4, 18, 0.22) 0%,
+      rgba(6, 4, 18, 0) 32%,
+      rgba(6, 4, 18, 0.55) 72%,
+      rgba(6, 4, 18, 0.9) 100%
+    ),
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+}
+.mobile-start .start-content {
+  width: 100%;
+  max-width: 520px;
+  padding: 0 20px;
+}
+.mobile-start .start-action {
+  width: min(86vw, 420px);
+  height: 66px;
+}
+.mobile-start .start-btn {
+  min-height: 64px;
+  font-size: 24px;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-start .start-blade-word {
+  font-size: 24px;
+}
+.mobile-start .start-credit {
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 14px;
+}
+
+/* ——— HUD compacto: información arriba, controles abajo ——— */
+.game-root.game-mobile {
+  /* el lienzo conserva touch-action:none; el resto permite gestos y scroll */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+.game-root.game-mobile #hud {
+  left: 50%;
+  right: auto;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  transform-origin: top center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 12px;
+  width: min(68vw, 300px);
+  padding: 8px 15px 9px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(40, 32, 80, 0.55), rgba(22, 16, 48, 0.32));
+}
+.game-root.game-mobile #hud h1,
+.game-root.game-mobile #fps {
+  display: none;
+}
+.game-root.game-mobile #hearts {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+.game-root.game-mobile #score {
+  margin: 0;
+  gap: 8px;
+  font-size: 14px;
+}
+.game-root.game-mobile #score-dist {
+  opacity: 0.92;
+}
+.game-root.game-mobile #beso {
+  font-size: 16px;
+}
+.game-root.game-mobile #progress {
+  flex-basis: 100%;
+  width: 100%;
+  height: 3px;
+  margin-top: 3px;
+}
+.game-root.game-mobile #biome {
+  margin-top: 0;
+  font-size: 10px;
+}
+.game-root.game-mobile #mission {
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: 3px;
+}
+.game-root.game-mobile #mission .mission-row {
+  font-size: 10px;
+}
+.game-root.game-mobile #mission .mission-bar {
+  height: 3px;
+  margin-top: 4px;
+}
+.game-root.game-mobile #toast {
+  top: calc(96px + env(safe-area-inset-top, 0px));
+  font-size: clamp(20px, 6vw, 28px);
+}
+.game-root.game-mobile #toast.big {
+  top: 42%;
+  font-size: clamp(30px, 9vw, 44px);
+}
+/* el tutorial del clic derecho y el antiguo menú contextual no aplican en táctil */
+.game-root.game-mobile #tut-mouse,
+.game-root.game-mobile #trick-menu {
+  display: none;
+}
+
+/* ——— acciones táctiles (pulgar derecho) ——— */
+.game-root.game-mobile .mobile-actions {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.2s ease;
+}
+/* con los ajustes abiertos, los controles de juego no deben estorbar */
+.game-root.game-mobile #chars.show ~ .mobile-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+.game-root.game-mobile #chars.show ~ .mobile-hint {
+  display: none;
+}
+.game-root.game-mobile .ma-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 58px;
+  height: 58px;
+  min-height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, rgba(48, 38, 94, 0.78), rgba(22, 16, 48, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 12px 30px rgba(6, 4, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  color: #f5edff;
+  font: 600 9px/1 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent;
+}
+.game-root.game-mobile .ma-btn svg {
+  width: 21px;
+  height: 21px;
+}
+.game-root.game-mobile .ma-jump {
+  width: 72px;
+  height: 72px;
+  min-height: 72px;
+  background: linear-gradient(150deg, #bfefff, #c9b6ff);
+  border-color: rgba(255, 255, 255, 0.8);
+  color: #241c46;
+  font-size: 10px;
+  box-shadow: 0 16px 38px rgba(120, 180, 255, 0.4), 0 8px 20px rgba(6, 4, 20, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.game-root.game-mobile .ma-jump svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */
+.game-root.game-mobile #chars {
+  top: auto;
+  right: auto;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  padding: 0;
+  align-items: flex-start;
+  opacity: 1;
+  z-index: 7;
+}
+.game-root.game-mobile #chars button#charBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  min-height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, rgba(48, 38, 94, 0.78), rgba(22, 16, 48, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 12px 30px rgba(6, 4, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  font: 600 9px/1 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent;
+}
+.game-root.game-mobile #charList {
+  position: fixed;
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  top: auto;
+  width: auto;
+  max-height: min(66vh, 540px);
+  padding: 14px;
+  gap: 10px;
+  align-items: stretch;
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(40, 32, 80, 0.94), rgba(22, 16, 48, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 24px 64px rgba(6, 4, 20, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  transform: translateY(10px);
+  scrollbar-width: none;
+}
+.game-root.game-mobile #charList.open {
+  transform: none;
+}
+/* en táctil el panel solo se abre con el botón, no con :hover/:focus */
+.game-root.game-mobile #chars:hover #charList:not(.open),
+.game-root.game-mobile #chars:focus-within #charList:not(.open) {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+.game-root.game-mobile #charList > .ice-title,
+.game-root.game-mobile #charList > .ice-row,
+.game-root.game-mobile #charList .music-actions,
+.game-root.game-mobile #charList #atmo-editor,
+.game-root.game-mobile #charList #ice-editor {
+  width: 100%;
+}
+.game-root.game-mobile #charList button {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 15px;
+  opacity: 1;
+}
+.game-root.game-mobile .ice-row {
+  min-height: 48px;
+  font-size: 14px;
+}
+.game-root.game-mobile .ice-title {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.game-root.game-mobile .ice-row input[type='checkbox'] {
+  flex: none;
+  width: 48px;
+  height: 28px;
+}
+.game-root.game-mobile .ice-row input[type='checkbox']::after {
+  width: 22px;
+  height: 22px;
+}
+.game-root.game-mobile .ice-row input[type='checkbox']:checked::after {
+  transform: translateX(20px);
+}
+.game-root.game-mobile #chars input[type='range'] {
+  width: min(46vw, 190px);
+  height: 44px;
+}
+.game-root.game-mobile #chars input[type='range']::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+}
+.game-root.game-mobile #chars input[type='range']::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+}
+.game-root.game-mobile .ice-row input[type='color'] {
+  flex: none;
+  width: 54px;
+  height: 36px;
+}
+
+/* ——— menú de partida del modo infinito ——— */
+.game-root.game-mobile #endless-menu-btn {
+  display: none;
+}
+.game-root.game-mobile #endless-menu {
+  align-items: flex-end;
+  overflow-y: auto;
+  padding: 14px calc(12px + env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+}
+.game-root.game-mobile .endless-panel {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-radius: 26px;
+  scrollbar-width: none;
+  animation: sheet-up 0.26s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+.game-root.game-mobile .endless-panel::-webkit-scrollbar {
+  display: none;
+}
+.game-root.game-mobile .endless-title {
+  font-size: 30px;
+}
+.game-root.game-mobile .endless-meters {
+  font-size: 15px;
+}
+.game-root.game-mobile .endless-actions button {
+  min-height: 52px;
+  font-size: 15px;
+}
+
+/* ——— pista táctil inicial ——— */
+.game-root.game-mobile .mobile-hint {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  max-width: calc(100vw - 170px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(18, 13, 40, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 600 12px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  color: #e8ddff;
+  animation: hint-life 6s ease forwards;
+}
+@keyframes hint-life {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ——— hoja de trucos táctil ——— */
+#mobile-tricks {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 14px calc(10px + env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+  background: rgba(8, 6, 20, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+#mobile-tricks .mts-panel {
+  width: 100%;
+  max-width: 480px;
+  padding: 20px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(165deg, rgba(44, 35, 88, 0.98), rgba(20, 15, 44, 0.97));
+  box-shadow: 0 28px 80px rgba(4, 2, 14, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: sheet-up 0.26s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+#mobile-tricks .mts-eyebrow {
+  margin: 0;
+  font: 600 10px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #c9b6e8;
+}
+#mobile-tricks .mts-title {
+  margin: 6px 0 0;
+  font: italic 600 28px/1.1 'Cormorant Garamond', Georgia, serif;
+  color: #fdf5ff;
+}
+#mobile-tricks .mts-sub {
+  margin: 6px 0 14px;
+  font: 400 13px/1.4 'Segoe UI', system-ui, sans-serif;
+  color: #cbbfe4;
+}
+#mobile-tricks .mts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  max-height: 46vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+#mobile-tricks .mts-grid::-webkit-scrollbar {
+  display: none;
+}
+#mobile-tricks .mts-grid button {
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5edff;
+  font: 600 15px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#mobile-tricks .mts-grid button:active {
+  background: rgba(159, 227, 255, 0.24);
+  transform: scale(0.98);
+}
+#mobile-tricks .mts-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e9e0ff;
+  font: 600 14px 'Segoe UI', system-ui, sans-serif;
+}
+#mobile-tricks .mts-close svg {
+  width: 17px;
+  height: 17px;
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ——— menús del restaurante y panel de configuración ——— */
+.menu-mobile {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  touch-action: manipulation;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.menu-mobile button {
+  min-height: 48px;
+  touch-action: manipulation;
+}
+.menu-mobile input,
+.menu-mobile textarea,
+.menu-mobile select {
+  font-size: 16px;
+}
+.menu-mobile header {
+  padding-top: calc(1.1rem + env(safe-area-inset-top, 0px));
+}
+.menu-mobile header button[aria-label] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+.menu-mobile .start-action {
+  width: min(86vw, 420px);
+  height: 64px;
+}
+.menu-mobile .start-btn {
+  min-height: 62px;
+  font-size: 22px;
+}
+.menu-mobile.menu-cover {
+  padding-bottom: calc(11vh + env(safe-area-inset-bottom, 0px));
+}
+.menu-mobile.menu-cover .menu-cover-bg {
+  object-fit: contain;
+}
+.menu-mobile.menu-cover .menu-cover-bg-blur {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  height: calc(100% + 60px);
+  object-fit: cover;
+  filter: blur(26px) saturate(1.1) brightness(0.5);
+  transform: translateZ(0);
+  pointer-events: none;
+}
+.menu-mobile.menu-cover .menu-cover-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.18) 0%,
+    transparent 36%,
+    rgba(0, 0, 0, 0.6) 78%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
+}
+.menu-mobile a[href='/seguir'] {
+  min-height: 48px;
+}
+.menu-mobile .menu-cta-row {
+  width: 100%;
+}
+.menu-mobile .menu-cta-row > button {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .menu-mobile section h1.text-5xl {
+    font-size: clamp(2rem, 8.8vw, 2.7rem);
+    line-height: 1.06;
+  }
+  .menu-mobile section h2.text-5xl {
+    font-size: clamp(1.9rem, 8.4vw, 2.6rem);
+    line-height: 1.05;
+  }
+}
+
+/* ——— pantallas bajas (móvil en horizontal) ——— */
+@media (max-height: 480px) {
+  .game-root.game-mobile .mobile-actions {
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+  }
+  .game-root.game-mobile .ma-btn {
+    width: 50px;
+    height: 50px;
+    min-height: 50px;
+    font-size: 8px;
+  }
+  .game-root.game-mobile .ma-jump {
+    width: 60px;
+    height: 60px;
+    min-height: 60px;
+  }
+  .game-root.game-mobile #chars button#charBtn {
+    width: 50px;
+    height: 50px;
+    min-height: 50px;
+  }
+  .game-root.game-mobile #charList {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-height: 72vh;
+  }
+}

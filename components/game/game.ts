@@ -1599,6 +1599,23 @@ export function restartEndlessRun() {
   say('Empezamos de nuevo', 3, true);
 }
 
+// ——— acciones de los controles táctiles (salto, trucos y piezas) ———
+export function triggerMobileAction(action) {
+  if (stopped || arriving || introActive || photoCine || menuOpen) return;
+  if (action === 'jump') {
+    if (grind) grindJump();
+    else jump();
+    sound();
+    return;
+  }
+  if (typeof action === 'string' && action.startsWith('trick:')) {
+    trick(action.slice(6));
+    return;
+  }
+  if (action === 'spawn:rail') spawnParkAhead('rail');
+  else if (action === 'spawn:quarter') spawnParkAhead('quarter');
+}
+
 export function stopGame() {
   running = false;
   stopped = true;
