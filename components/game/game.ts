@@ -21,7 +21,9 @@ import {
 } from './audio';
 import { bindIceUi, iceMat } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
-import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus } from './fauna';
+import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus, hannaLoveBurst } from './fauna';
+import { initHannaCare, resetHannaCare, updateHannaCare, isHannaHungry, getHannaBones, feedHanna } from './hanna-care';
+import { updateHannaBones, resetHannaBones } from './hanna-bones';
 import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
@@ -569,6 +571,8 @@ function applyEndlessState(saved) {
   arriveSent = false;
   photoCine = null;
   setHannaFocus(false);
+  resetHannaCare();
+  resetHannaBones(x, z);
   placeEndlessCamera();
   syncEndlessBiome();
   primeEndlessChunks();
@@ -596,6 +600,8 @@ function resetEndlessState() {
   arriveSent = false;
   photoCine = null;
   setHannaFocus(false);
+  resetHannaCare();
+  resetHannaBones(x, z);
   placeEndlessCamera();
   syncEndlessBiome();
   primeEndlessChunks();
@@ -951,24 +957,23 @@ cv.onpointerdown = (e) => {
       return;
     }
   }
-  // triple clic sobre Hanna parada en tierra con corazones → vista pov de su cara
-  if (endlessMode && !arriving && !introActive && !photoCine) {
+  // Hanna: darle de comer si tiene hambre, o triple clic para la vista cercana
+  if (endlessMode && !arriving && !introActive && !photoCine && hannaScreenOn) {
+    const near = Math.hypot(e.clientX - hannaScreenX, e.clientY - hannaScreenY) < 62;
+    if (near && hannaFoodOn && feedHanna()) {
+      hannaClicks = [];
+      hannaLoveBurst(5);
+      return;
+    }
     const hanna = getHannaFaceInfo();
-    if (hanna && hanna.onShore && hanna.waiting) {
-      hannaP.set(hanna.x, hanna.y + 0.5, hanna.z).project(cam);
-      if (hannaP.z < 1) {
-        const sx = rect.left + (hannaP.x * 0.5 + 0.5) * rect.width,
-          sy = rect.top + (-hannaP.y * 0.5 + 0.5) * rect.height;
-        if (Math.hypot(e.clientX - sx, e.clientY - sy) < 62) {
-          const now = performance.now();
-          hannaClicks = hannaClicks.filter((c) => now - c < 1300);
-          hannaClicks.push(now);
-          if (hannaClicks.length >= 3) {
-            hannaClicks = [];
-            startHannaView(hanna);
-            return;
-          }
-        }
+    if (near && hanna && hanna.onShore && hanna.waiting) {
+      const now = performance.now();
+      hannaClicks = hannaClicks.filter((c) => now - c < 1300);
+      hannaClicks.push(now);
+      if (hannaClicks.length >= 3) {
+        hannaClicks = [];
+        startHannaView(hanna);
+        return;
       }
     }
   }
@@ -1033,7 +1038,6 @@ const ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0),
   hit = new T.Vector3(),
   look = new T.Vector3(x, 0, z - 3),
-  hannaP = new T.Vector3(),
   clock = new T.Clock();
 
 function tick() {
@@ -1905,6 +1909,16 @@ function tick() {
   // fauna viva del río: ciervos y oso polar
   updateFauna(dt, x, z);
   updateHannaRing();
+  if (endlessMode) {
+    // cuidado de Hanna y huesos que se recogen por el cauce
+    updateHannaCare(dt, Math.hypot(vx, vz));
+    const bone = updateHannaBones(dt, x, z);
+    if (bone) {
+      burst(bone.x, bone.z, 0, 0, 16, 1.3);
+      for (let j = 0; j < 8; j++)
+        glints[1].add(bone.x + rnd(-0.8, 0.8), bone.z + rnd(-0.8, 0.8));
+    }
+  }
   updateRestaurantDog(dt, x, z);
   // hora, sol, luna y emisión nocturna del hielo
   updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
@@ -1919,10 +1933,14 @@ function tick() {
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
 
-// anillo rosa intermitente sobre Hanna cuando se le puede pedir el primer plano
-// aparece en ráfagas cortas (un par de parpadeos) y no se queda en bucle:
+// indicadores sobre Hanna: anillo rosa de aviso y anillo ámbar de comida
 let hannaRingEl = null,
+  hannaFoodEl = null,
   hannaRingOn = false,
+  hannaFoodOn = false,
+  hannaScreenOn = false,
+  hannaScreenX = 0,
+  hannaScreenY = 0,
   hannaHintUntil = 0,
   hannaNextHint = 0;
 const hannaRingP = new T.Vector3();
@@ -1930,9 +1948,11 @@ const HANNA_HINT_MS = 4000; // dos parpadeos de aviso
 const HANNA_HINT_GAP_MS = 300000; // vuelve a avisar pasados unos minutos
 function updateHannaRing(forceHide = false) {
   if (!hannaRingEl) hannaRingEl = document.getElementById('hanna-ring');
-  if (!hannaRingEl) return;
+  if (!hannaFoodEl) hannaFoodEl = document.getElementById('hanna-food');
   const now = performance.now();
-  let show = false;
+  let showPink = false,
+    showFood = false;
+  hannaScreenOn = false;
   const info =
     !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !menuOpen && !parkOpen
       ? getHannaFaceInfo()
@@ -1940,19 +1960,39 @@ function updateHannaRing(forceHide = false) {
   if (info && info.onShore && info.waiting) {
     hannaRingP.set(info.x, info.y + 0.5, info.z).project(cam);
     if (hannaRingP.z < 1 && Math.abs(hannaRingP.x) < 1.1 && Math.abs(hannaRingP.y) < 1.1) {
-      hannaRingEl.style.left = ((hannaRingP.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
-      hannaRingEl.style.top = ((-hannaRingP.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
-      // si no le ha dado clic, el aviso vuelve pasado un rato en vez de repetirse sin fin
-      if (now >= hannaNextHint) {
-        hannaHintUntil = now + HANNA_HINT_MS;
-        hannaNextHint = hannaHintUntil + HANNA_HINT_GAP_MS;
+      hannaScreenX = (hannaRingP.x * 0.5 + 0.5) * window.innerWidth;
+      hannaScreenY = (-hannaRingP.y * 0.5 + 0.5) * window.innerHeight;
+      hannaScreenOn = true;
+      const px = hannaScreenX.toFixed(1) + 'px',
+        py = hannaScreenY.toFixed(1) + 'px';
+      if (hannaRingEl) {
+        hannaRingEl.style.left = px;
+        hannaRingEl.style.top = py;
       }
-      show = now < hannaHintUntil;
+      if (hannaFoodEl) {
+        hannaFoodEl.style.left = px;
+        hannaFoodEl.style.top = py;
+      }
+      // con hambre y huesos encima, el aviso pasa a ser el anillo de comida
+      if (isHannaHungry() && getHannaBones() > 0) {
+        showFood = true;
+      } else {
+        // si no le ha dado clic, el aviso rosa vuelve pasado un rato
+        if (now >= hannaNextHint) {
+          hannaHintUntil = now + HANNA_HINT_MS;
+          hannaNextHint = hannaHintUntil + HANNA_HINT_GAP_MS;
+        }
+        showPink = now < hannaHintUntil;
+      }
     }
   }
-  if (show !== hannaRingOn) {
-    hannaRingOn = show;
-    hannaRingEl.classList.toggle('on', show);
+  if (showPink !== hannaRingOn) {
+    hannaRingOn = showPink;
+    if (hannaRingEl) hannaRingEl.classList.toggle('on', showPink);
+  }
+  if (showFood !== hannaFoodOn) {
+    hannaFoodOn = showFood;
+    if (hannaFoodEl) hannaFoodEl.classList.toggle('on', showFood);
   }
 }
 
@@ -2118,6 +2158,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
     if (saved)
       window.setTimeout(() => say(`Partida recuperada · ${endlessMeters()} m`, 3.2, true), 900);
     else window.setTimeout(() => say('Río sin final', 3, true), 900);
+    initHannaCare();
   } else {
     distOffset = 0;
     setRiverShape();

@@ -1333,6 +1333,15 @@ export function getHannaFaceInfo() {
   };
 }
 
+// ráfaga de corazones al alimentarla
+export function hannaLoveBurst(count = 3) {
+  const c = companion;
+  if (!companionOn || !c || !c.g.visible) return;
+  c.heartBurst = true;
+  c.heartT = Math.max(c.heartT, 0.6);
+  emitHearts(c.x, c.y + 0.95, c.z, count);
+}
+
 export function setGoldenCompanion(on: boolean) {
   companionOn = !!on;
   if (!companion) return;

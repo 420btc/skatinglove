@@ -317,6 +317,54 @@
   }
 }
 
+/* ——— anillo ámbar con hueso: Hanna tiene hambre y puedes alimentarla ——— */
+.game-root #hanna-food {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 124px;
+  height: 124px;
+  margin-left: -62px;
+  margin-top: -62px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 196, 102, 0.95);
+  background: radial-gradient(circle, rgba(255, 190, 90, 0.14) 0%, rgba(255, 190, 90, 0) 68%);
+  box-shadow:
+    0 0 22px rgba(255, 170, 70, 0.7),
+    0 0 46px rgba(255, 170, 70, 0.3),
+    inset 0 0 18px rgba(255, 210, 140, 0.5);
+  pointer-events: none;
+  z-index: 7;
+  display: none;
+  opacity: 0;
+  will-change: left, top, opacity, transform;
+}
+.game-root #hanna-food.on {
+  display: block;
+  animation: hanna-food-pulse 1.7s ease-in-out infinite;
+}
+.game-root #hanna-food svg {
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 19px;
+  fill: #ffe4ad;
+  filter: drop-shadow(0 0 8px rgba(255, 200, 110, 0.9));
+}
+@keyframes hanna-food-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
 .game-root #toast {
   position: fixed;
   left: 16px;
@@ -884,6 +932,121 @@
   font: 600 18px 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
+}
+
+/* ——— insignias bajo el HUD: reloj + cuidado de Hanna ——— */
+.game-root #hud-badges {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 9px;
+}
+.game-root #hud-badges #sky-clock {
+  margin-top: 0;
+}
+.game-root #hanna-widget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px 6px 7px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg, rgba(48, 38, 92, 0.62), rgba(24, 18, 52, 0.42));
+  box-shadow: 0 8px 22px rgba(8, 4, 24, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: border-color 0.2s ease;
+}
+.game-root #hanna-face {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #f7d9a8, #8a5c33);
+  border: 1px solid rgba(255, 230, 190, 0.55);
+  box-shadow: 0 0 12px rgba(255, 210, 130, 0.28);
+}
+.game-root #hanna-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+.game-root #hanna-face img.ready {
+  display: block;
+}
+.game-root .hanna-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 66px;
+}
+.game-root #hanna-mood {
+  font: 600 8px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffd9a0;
+  opacity: 0.85;
+}
+.game-root .hanna-hunger {
+  width: 66px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.game-root .hanna-hunger i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ffb46b, #ffe0a3);
+  transition: width 0.35s ease;
+}
+.game-root #hanna-bones {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 11px 'Segoe UI', system-ui, sans-serif;
+  color: #f4ead9;
+}
+.game-root #hanna-bones b {
+  font-weight: 600;
+}
+.game-root #hanna-bones svg {
+  width: 18px;
+  height: 9px;
+  fill: #ffe0a3;
+  filter: drop-shadow(0 0 4px rgba(255, 210, 130, 0.6));
+}
+.game-root #hanna-widget.hungry {
+  border-color: rgba(255, 176, 100, 0.5);
+}
+.game-root #hanna-widget.hungry #hanna-mood {
+  color: #ffb08a;
+}
+.game-root #hanna-widget.hungry .hanna-hunger i {
+  background: linear-gradient(90deg, #ff7e5f, #ffb46b);
+}
+.game-root #hanna-widget.very {
+  border-color: rgba(255, 110, 90, 0.65);
+}
+.game-root #hanna-widget.very #hanna-face img {
+  filter: saturate(0.55) brightness(0.92);
+}
+.game-root #hanna-widget.fed {
+  border-color: rgba(255, 220, 150, 0.7);
+  animation: hanna-fed-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes hanna-fed-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* ——— panel de luz y hora ——— */
@@ -2739,12 +2902,19 @@
   }
 }
 
-/* ——— reloj y panel de luz en móvil ——— */
-.game-root.game-mobile #sky-clock {
+/* ——— reloj, Hanna y panel de luz en móvil ——— */
+.game-root.game-mobile #hud-badges {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
   top: calc(100% + 7px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+.game-root.game-mobile #sky-clock {
+  position: static;
+  transform: none;
   min-height: 24px;
   padding: 2px 9px;
   gap: 6px;
@@ -2766,6 +2936,35 @@
 }
 .game-root.game-mobile #sky-clock-time {
   font-size: 12px;
+}
+.game-root.game-mobile #hanna-widget {
+  min-height: 24px;
+  padding: 2px 8px 2px 3px;
+  gap: 5px;
+  border-radius: 999px;
+}
+.game-root.game-mobile #hanna-face {
+  width: 20px;
+  height: 20px;
+}
+.game-root.game-mobile .hanna-copy {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.game-root.game-mobile #hanna-mood {
+  display: none;
+}
+.game-root.game-mobile .hanna-hunger {
+  width: 34px;
+}
+.game-root.game-mobile #hanna-bones {
+  font-size: 10px;
+}
+.game-root.game-mobile #hanna-bones svg {
+  width: 15px;
+  height: 8px;
 }
 .game-root.game-mobile #light-panel {
   align-items: flex-end;

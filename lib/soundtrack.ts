@@ -1,7 +1,7 @@
 // Banda sonora principal: arranca al pulsar "Empezar a…" en el menú principal,
 // suena al 75% y se apaga con fundido al entrar al restaurante o al terminar.
-// Mundo finito: Copos de Nieve → coposnieve2 → coposnieve3 → coposdenieve4 (bucle).
-// Mundo infinito: coposnieve2 → coposnieve3 → coposdenieve4 → coposdenieve5 (bucle).
+// Mundo finito: Copos de Nieve → coposnieve2 → coposnieve3 → coposdenieve4 → vuelve a empezar.
+// Mundo infinito: coposnieve2 → coposnieve3 → coposdenieve4 → coposdenieve5 → vuelve a empezar.
 // El menú del juego permite pausar, reanudar, reiniciar y ajustar el volumen.
 
 type TrackName = 'main' | 'second' | 'third' | 'fourth' | 'fifth';
@@ -65,22 +65,22 @@ function tick() {
   }
 }
 
-// reproduce un tema concreto de la lista; el último de la lista queda en bucle
+// reproduce un tema concreto de la lista; solo con una única pista se repite sola
 function playTrack(name: TrackName) {
   if (!audio) return;
   track = name;
   audio.src = SRC[name];
-  audio.loop = playlist.indexOf(name) === playlist.length - 1;
+  audio.loop = playlist.length === 1;
   fadeDur = 0;
   audio.volume = master;
   audio.play().catch(() => {});
   warmNext();
 }
 
-// pasa al siguiente tema de la lista; si es el último, se queda sonando en bucle
+// pasa al siguiente tema de la lista y, tras el último, vuelve al primero
 function advanceTrack() {
   const i = playlist.indexOf(track);
-  const next = playlist[i + 1];
+  const next = playlist[(i + 1) % playlist.length];
   if (next) playTrack(next);
 }
 
@@ -100,8 +100,8 @@ export function prevSoundtrack() {
 // deja descargándose el siguiente tema mientras suena el actual
 function warmNext() {
   const i = playlist.indexOf(track);
-  const next = playlist[i + 1];
-  if (!next || warmers[next]) return;
+  const next = playlist[(i + 1) % playlist.length];
+  if (!next || next === track || warmers[next]) return;
   const warm = new Audio(SRC[next]);
   warm.preload = 'auto';
   warm.load();

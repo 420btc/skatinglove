@@ -208,17 +208,51 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           — FPS
         </div>
         {endless && (
-          <button id="sky-clock" type="button" aria-label="Cambiar la hora y la luz">
-            <span id="sky-clock-dot" aria-hidden="true" />
-            <span className="sky-clock-copy">
-              <span id="sky-clock-label">Hora</span>
-              <span id="sky-clock-time">08:29</span>
-            </span>
-          </button>
+          <div id="hud-badges">
+            <button id="sky-clock" type="button" aria-label="Cambiar la hora y la luz">
+              <span id="sky-clock-dot" aria-hidden="true" />
+              <span className="sky-clock-copy">
+                <span id="sky-clock-label">Hora</span>
+                <span id="sky-clock-time">08:29</span>
+              </span>
+            </button>
+            <div id="hanna-widget" aria-live="polite">
+              <span id="hanna-face" aria-hidden="true">
+                <img id="hanna-face-img" alt="" />
+              </span>
+              <span className="hanna-copy">
+                <span id="hanna-mood">Feliz</span>
+                <span className="hanna-hunger" aria-hidden="true">
+                  <i id="hanna-hunger-fill" />
+                </span>
+                <span id="hanna-bones" aria-label="Huesos para Hanna">
+                  <svg viewBox="0 0 32 16" aria-hidden="true">
+                    <circle cx="6" cy="5" r="4" />
+                    <circle cx="6" cy="11" r="4" />
+                    <circle cx="26" cy="5" r="4" />
+                    <circle cx="26" cy="11" r="4" />
+                    <rect x="6" y="5.5" width="20" height="5" rx="2.5" />
+                  </svg>
+                  <b id="hanna-bone-count">0</b>
+                </span>
+              </span>
+            </div>
+          </div>
         )}
       </div>
       <div id="toast" aria-live="polite" />
       {endless && <div id="hanna-ring" aria-hidden="true" />}
+      {endless && (
+        <div id="hanna-food" aria-hidden="true">
+          <svg viewBox="0 0 32 16">
+            <circle cx="6" cy="5" r="4" />
+            <circle cx="6" cy="11" r="4" />
+            <circle cx="26" cy="5" r="4" />
+            <circle cx="26" cy="11" r="4" />
+            <rect x="6" y="5.5" width="20" height="5" rx="2.5" />
+          </svg>
+        </div>
+      )}
       <div id="tut-mouse" aria-hidden="true">
         <svg viewBox="0 0 120 190" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect
