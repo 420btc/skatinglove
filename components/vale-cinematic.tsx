@@ -283,7 +283,6 @@ export default function ValeCinematic({ onContinue }: { onContinue: () => void }
         <span className="vale-beam vale-beam-left" />
         <span className="vale-beam vale-beam-right" />
         <span className="vale-halo" />
-        <span className="vale-halo-ring" />
       </div>
       <div ref={hostRef} className={`vale-canvas-host${ready ? ' is-ready' : ''}`} />
       <div className="vale-copy">

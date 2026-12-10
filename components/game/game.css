@@ -1747,32 +1747,6 @@
     transform: translate(-50%, -50%) scale(1.06);
   }
 }
-.vale-halo-ring {
-  position: absolute;
-  left: 50%;
-  top: 38%;
-  width: min(60vmin, 620px);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 1px solid rgba(200, 235, 255, 0.18);
-  box-shadow:
-    0 0 70px rgba(120, 200, 255, 0.22),
-    inset 0 0 80px rgba(160, 130, 255, 0.12);
-  animation: vale-halo-ring 7s ease-in-out infinite;
-}
-@keyframes vale-halo-ring {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translate(-50%, -50%) scale(0.96);
-  }
-  50% {
-    opacity: 0.8;
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-}
-
 .vale-canvas-host {
   position: relative;
   z-index: 1;
@@ -1889,6 +1863,7 @@
 @media (max-width: 640px) {
   .vale-copy {
     width: min(94vw, 560px);
+    margin-bottom: 8vh;
     padding: 2px 14px calc(16px + env(safe-area-inset-bottom, 0px));
   }
   .vale-kicker {
