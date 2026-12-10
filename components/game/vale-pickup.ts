@@ -6,8 +6,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { scene, cx } from './core';
 
 const VALE_Z = -600;
+const VALE_X = 3;
 const VALE_Y = 1.02;
-const VALE_W = 1.15;
+const VALE_W = 1.265;
 const PICK_R = 2.2;
 
 let group: any = null;
@@ -79,7 +80,7 @@ export function updateValePickup(dt: number, px: number, pz: number) {
         );
         halo.scale.set(2.6, 2.6, 1);
         group.add(halo);
-        group.position.set(cx(VALE_Z), VALE_Y, VALE_Z);
+        group.position.set(cx(VALE_Z) + VALE_X, VALE_Y, VALE_Z);
         scene.add(group);
       },
       undefined,
