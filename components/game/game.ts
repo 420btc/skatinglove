@@ -249,8 +249,6 @@ let menuOpen = false,
   wheelCenterX = 0,
   wheelCenterY = 0,
   menuFollowStamp = 0;
-// último instante con impulso activo: la rueda táctil se abre justo después
-let mobilePushAt = 0;
 const menuPoint = new T.Vector3();
 
 function wheelRows(menuId: string) {
@@ -1476,8 +1474,6 @@ function tick() {
     for (const a of pad.pressed) padAction(a, pad);
   }
   if (fallen || waterT > 0 || arriving || introActive || photoCine) turn = push = 0;
-  // recuerda el último impulso para abrir la rueda de trucos táctil
-  if (push) mobilePushAt = performance.now();
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {
@@ -2730,12 +2726,9 @@ export function restartEndlessRun() {
 }
 
 // ——— rueda radial de trucos en pantalla táctil ———
-// Se abre al pulsar Trucos mientras se impulsa o hasta 1,8 s después.
+// Se abre siempre al pulsar Trucos (finito e infinito).
 export function beginMobileTrickWheel() {
   if (stopped || arriving || introActive || photoCine || fallen || waterT > 0) return false;
-  // el impulso reciente solo se exige en el mundo infinito; en el finito
-  // la rueda se abre siempre
-  if (!menuOpen && endlessMode && performance.now() - mobilePushAt > 1800) return false;
   setTrickMenu(true);
   return menuOpen;
 }
