@@ -353,10 +353,21 @@ function ramp(r, start, count, a0, a1) {
 }
 
 // ——— destellos sueltos sobre el hielo ———
+// EXPERIMENTO (fácil de quitar): con GLINT_SPREAD en true cada destello nace
+// con una pequeña velocidad aleatoria y se mueve esparciéndose por el hielo.
+// Poniéndolo en false vuelve exactamente al comportamiento anterior (fijos).
+const GLINT_SPREAD = true;
+const GLINT_BURST = 5;
+// vida algo más corta que la estela: 9 s intacto y 6 s de fundido
+const GLINT_LIFE = 15;
+const GLINT_FADE = 6;
+
 function dots(n, size, color, opacity, blending = T.NormalBlending) {
   const a = new T.BufferAttribute(new Float32Array(n * 3).fill(-9), 3),
+    ca = new T.BufferAttribute(new Float32Array(n * 4).fill(1), 4),
     q = new T.BufferGeometry();
   q.setAttribute('position', a);
+  q.setAttribute('color', ca);
   const o = new T.Points(
     q,
     new T.PointsMaterial({
@@ -367,24 +378,84 @@ function dots(n, size, color, opacity, blending = T.NormalBlending) {
       blending,
       transparent: true,
       depthWrite: false,
+      vertexColors: true,
     }),
   );
   o.frustumCulled = false;
   o.renderOrder = 4;
   scene.add(o);
   let i = 0;
+
+  // estado del experimento: vida, velocidad, punto de origen y fase
+  const lf = new Float32Array(n),
+    vx = new Float32Array(n),
+    vz = new Float32Array(n),
+    hx = new Float32Array(n),
+    hz = new Float32Array(n),
+    ph = new Float32Array(n);
+
+  function spawn(k, x, z) {
+    const j = k * 3,
+      ang = R() * Math.PI * 2,
+      spd = rnd(0.35, 1.4);
+    a.array[j] = x;
+    a.array[j + 1] = 0.04;
+    a.array[j + 2] = z;
+    vx[k] = Math.cos(ang) * spd;
+    vz[k] = Math.sin(ang) * spd;
+    hx[k] = x;
+    hz[k] = z;
+    ph[k] = R() * 6.283;
+    lf[k] = GLINT_LIFE;
+    ca.array[k * 4 + 3] = 1;
+  }
+
   return {
     m: o.material,
     add(x, z) {
-      a.array.set([x, 0.04, z], i * 3);
-      i = (i + 1) % n;
+      if (GLINT_SPREAD) {
+        for (let k = 0; k < GLINT_BURST; k++) {
+          spawn(i, x + rnd(-0.18, 0.18), z + rnd(-0.18, 0.18));
+          i = (i + 1) % n;
+        }
+      } else {
+        a.array.set([x, 0.04, z], i * 3);
+        i = (i + 1) % n;
+      }
       a.needsUpdate = true;
+      ca.needsUpdate = true;
+    },
+    update(dt, t) {
+      if (!GLINT_SPREAD || dt <= 0) return;
+      for (let k = 0; k < n; k++) {
+        const j = k * 3;
+        if (a.array[j + 1] < 0) continue;
+        lf[k] -= dt;
+        if (lf[k] <= 0) {
+          // se apaga a la vez que el trazo del suelo
+          a.array[j + 1] = -9;
+          ca.array[k * 4 + 3] = 0;
+          continue;
+        }
+        const px = a.array[j],
+          pz = a.array[j + 2];
+        // deriva aleatoria amortiguada + muelle suave hacia su origen
+        vx[k] += (rnd(-1, 1) * 1.4 + (hx[k] - px) * 1.1 - vx[k] * 1.3) * dt;
+        vz[k] += (rnd(-1, 1) * 1.4 + (hz[k] - pz) * 1.1 - vz[k] * 1.3) * dt;
+        a.array[j] = px + vx[k] * dt;
+        a.array[j + 2] = pz + vz[k] * dt;
+        a.array[j + 1] = 0.05 + 0.035 * Math.sin(t * 2.6 + ph[k]);
+        // el último tramo de vida se funde igual que la estela
+        ca.array[k * 4 + 3] = Math.min(1, lf[k] / GLINT_FADE);
+      }
+      a.needsUpdate = true;
+      ca.needsUpdate = true;
     },
   };
 }
 const glints = [
-  dots(700, 0.34, 0xbfe8ff, 1, T.AdditiveBlending),
-  dots(700, 0.34, 0xffc8ec, 1, T.AdditiveBlending),
+  dots(1000, 0.34, 0xbfe8ff, 1, T.AdditiveBlending),
+  dots(1000, 0.34, 0xffc8ec, 1, T.AdditiveBlending),
 ];
 
 let ti = 0,
@@ -534,8 +605,13 @@ export function celebrateTrail() {
   shineWanted = true;
 }
 
+let glintTPrev = -1;
+
 function updateMarks(t) {
   fxNow = t;
+  const gdt = glintTPrev < 0 ? 0 : Math.min(0.05, Math.max(0, t - glintTPrev));
+  glintTPrev = t;
+  for (const g of glints) g.update(gdt, t);
   if (shineWanted) {
     if (shineStart < 0) shineStart = t;
     const k = Math.min(1, (t - shineStart) / 1.4),
