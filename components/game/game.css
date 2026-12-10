@@ -1967,12 +1967,26 @@
   top: 42%;
   font-size: clamp(30px, 9vw, 44px);
 }
-/* el tutorial del clic derecho y el antiguo menú contextual no aplican en táctil */
+/* el tutorial del clic derecho y el antiguo menú contextual no aplican en táctil;
+   la rueda de trucos sí se reutiliza, abierta con el botón Trucos */
 .game-root.game-mobile #tut-mouse,
-.game-root.game-mobile #trick-menu,
 .game-root.game-mobile #park-menu,
 .game-root.game-mobile #park-tut {
   display: none;
+}
+/* la rueda táctil es algo más compacta para que quepa entre los pulgares */
+.game-root.game-mobile #trick-menu .trick-row {
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.game-root .trick-hint .hint-touch {
+  display: none;
+}
+.game-root.game-mobile .trick-hint .hint-pc {
+  display: none;
+}
+.game-root.game-mobile .trick-hint .hint-touch {
+  display: inline;
 }
 
 /* ——— acciones táctiles (pulgar derecho) ——— */
@@ -2040,6 +2054,18 @@
 .game-root.game-mobile .ma-jump svg {
   width: 26px;
   height: 26px;
+}
+.game-root.game-mobile .ma-tricks {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.game-root.game-mobile .ma-tricks.holding {
+  background: linear-gradient(150deg, rgba(159, 227, 255, 0.55), rgba(255, 200, 236, 0.42));
+  border-color: rgba(159, 227, 255, 0.9);
+  color: #fff;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px rgba(159, 227, 255, 0.35), 0 16px 36px rgba(120, 180, 255, 0.45);
 }
 
 /* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */

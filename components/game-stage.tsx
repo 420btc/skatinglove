@@ -1,24 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ArrowUp, Check, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
 import GamepadPanel from '@/components/gamepad-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
-
-const MOBILE_TRICKS = [
-  { action: 'KeyQ', label: 'Spagat' },
-  { action: 'KeyE', label: 'Agarre' },
-  { action: 'KeyR', label: 'Estrella' },
-  { action: 'KeyF', label: 'Biellmann' },
-  { action: 'ArrowUp', label: 'Mortal' },
-  { action: 'KeyG', label: 'Espiral' },
-  { action: 'KeyC', label: 'Camel' },
-  { action: 'KeyX', label: 'Sentada' },
-  { action: 'Spin', label: 'Giro 360' },
-]
 
 export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
   const gameRef = useRef<any>(null)
@@ -28,8 +16,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const [hasSave, setHasSave] = useState(false)
   const [saveStatus, setSaveStatus] = useState('')
   const touchUI = useTouchUI()
-  const [tricksOpen, setTricksOpen] = useState(false)
   const [parkOpen, setParkOpen] = useState(false)
+  const [tricksHolding, setTricksHolding] = useState(false)
+  const tricksHoldRef = useRef<number | null>(null)
   const [mobileHint, setMobileHint] = useState(false)
   const [mpOpen, setMpOpen] = useState(false)
   const [padOpen, setPadOpen] = useState(false)
@@ -63,8 +52,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       menuOpenRef.current = next
       setMenuOpen(next)
       if (next) {
-        setTricksOpen(false)
         setParkOpen(false)
+        gameRef.current?.endMobileTrickWheel(false)
       }
       gameRef.current?.setEndlessPaused(next)
       if (next) {
@@ -79,7 +68,6 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const openMultiplayer = useCallback(() => {
     if (!endless) return
     toggleMenu(false)
-    setTricksOpen(false)
     setParkOpen(false)
     document.getElementById('charList')?.classList.remove('open')
     document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
@@ -182,8 +170,31 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   }
   function runMobileAction(action: string) {
     gameRef.current?.triggerMobileAction(action)
-    setTricksOpen(false)
     setParkOpen(false)
+  }
+  // rueda radial táctil: mantener Trucos, mover el dedo y soltar para hacerlo
+  function tricksDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (tricksHoldRef.current !== null) return
+    if (!gameRef.current?.beginMobileTrickWheel()) return
+    tricksHoldRef.current = e.pointerId
+    setTricksHolding(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function tricksMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (tricksHoldRef.current !== e.pointerId) return
+    gameRef.current?.moveMobileTrickWheel(e.clientX, e.clientY)
+  }
+  function tricksUp(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (tricksHoldRef.current !== e.pointerId) return
+    tricksHoldRef.current = null
+    setTricksHolding(false)
+    gameRef.current?.endMobileTrickWheel(true)
+  }
+  function tricksCancel(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (tricksHoldRef.current !== e.pointerId) return
+    tricksHoldRef.current = null
+    setTricksHolding(false)
+    gameRef.current?.endMobileTrickWheel(false)
   }
 
   return (
@@ -331,7 +342,11 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         <div className="trick-row">Mortal</div>
         <div className="trick-row">Camel</div>
         <div className="trick-row">Sentada</div>
-        <div className="trick-hint">Mueve el ratón · Clic izq.</div>
+        <div className="trick-row">Giro 360</div>
+        <div className="trick-hint">
+          <span className="hint-pc">Mueve el ratón · Clic izq.</span>
+          <span className="hint-touch">Arrastra y suelta</span>
+        </div>
       </div>
       {endless && (
         <div id="park-menu" aria-hidden="true">
@@ -718,20 +733,20 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       {touchUI && (
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
-            {endless && (
-              <div className="ma-row">
-                <button
-                  type="button"
-                  className="ma-btn"
-                  onClick={() => {
-                    setTricksOpen(false)
-                    setParkOpen(true)
-                  }}
-                  aria-label="Abrir skatepark"
-                >
-                  <Construction aria-hidden="true" />
-                  <span>Park</span>
-                </button>
+            <div className="ma-row">
+              <button
+                type="button"
+                className={`ma-btn ma-tricks${tricksHolding ? ' holding' : ''}`}
+                onPointerDown={tricksDown}
+                onPointerMove={tricksMove}
+                onPointerUp={tricksUp}
+                onPointerCancel={tricksCancel}
+                aria-label="Mantén pulsado para elegir truco"
+              >
+                <Sparkles aria-hidden="true" />
+                <span>Trucos</span>
+              </button>
+              {endless && (
                 <button
                   type="button"
                   className="ma-btn"
@@ -741,21 +756,23 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                   <Pause aria-hidden="true" />
                   <span>Pausa</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             <div className="ma-row">
-              <button
-                type="button"
-                className="ma-btn"
-                onClick={() => {
-                  setParkOpen(false)
-                  setTricksOpen(true)
-                }}
-                aria-label="Abrir trucos"
-              >
-                <Sparkles aria-hidden="true" />
-                <span>Trucos</span>
-              </button>
+              {endless && (
+                <button
+                  type="button"
+                  className="ma-btn"
+                  onClick={() => {
+                    gameRef.current?.endMobileTrickWheel(false)
+                    setParkOpen(true)
+                  }}
+                  aria-label="Abrir skatepark"
+                >
+                  <Construction aria-hidden="true" />
+                  <span>Park</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="ma-btn ma-jump"
@@ -767,38 +784,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               </button>
             </div>
           </div>
-          {mobileHint && !tricksOpen && !parkOpen && (
+          {mobileHint && !parkOpen && !tricksHolding && (
             <div className="mobile-hint" role="status">
-              Arrastra el dedo para patinar
-            </div>
-          )}
-          {tricksOpen && (
-            <div
-              id="mobile-tricks"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Trucos"
-              onClick={() => setTricksOpen(false)}
-            >
-              <div className="mts-panel" onClick={(event) => event.stopPropagation()}>
-                <p className="mts-eyebrow">Sobre el hielo</p>
-                <h2 className="mts-title">Elige una figura</h2>
-                <p className="mts-sub">Toca un truco y se ejecuta al instante.</p>
-                <div className="mts-grid">
-                  {MOBILE_TRICKS.map((item) => (
-                    <button
-                      key={item.action}
-                      type="button"
-                      onClick={() => runMobileAction(`trick:${item.action}`)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="mts-close" onClick={() => setTricksOpen(false)}>
-                  <X aria-hidden="true" /> Cerrar
-                </button>
-              </div>
+              Arrastra para patinar · mantén Trucos
             </div>
           )}
           {endless && parkOpen && (

@@ -235,6 +235,7 @@ const TRICKS = [
   { key: 'ArrowUp', label: 'Mortal' },
   { key: 'KeyC', label: 'Camel' },
   { key: 'KeyX', label: 'Sentada' },
+  { key: 'Spin', label: 'Giro 360' },
 ];
 // piezas del skatepark: rueda propia del mundo infinito, separada de los trucos
 const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
@@ -248,6 +249,8 @@ let menuOpen = false,
   wheelCenterX = 0,
   wheelCenterY = 0,
   menuFollowStamp = 0;
+// último instante con impulso activo: la rueda táctil se abre justo después
+let mobilePushAt = 0;
 const menuPoint = new T.Vector3();
 
 function wheelRows(menuId: string) {
@@ -1261,7 +1264,8 @@ function turboClick() {
 cv.onpointerdown = (e) => {
   if (stopped) return;
   if (menuOpen) {
-    if (e.button === 0) performTrickFromMenu();
+    // en táctil el truco se confirma al soltar el botón Trucos, no con un toque
+    if (e.button === 0 && e.pointerType !== 'touch') performTrickFromMenu();
     return;
   }
   if (parkOpen) {
@@ -1472,10 +1476,12 @@ function tick() {
     for (const a of pad.pressed) padAction(a, pad);
   }
   if (fallen || waterT > 0 || arriving || introActive || photoCine) turn = push = 0;
+  // recuerda el último impulso para abrir la rueda de trucos táctil
+  if (push) mobilePushAt = performance.now();
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {
-    if (push) turboIdle = 0;
+    if (push || menuOpen) turboIdle = 0;
     else turboIdle += dt;
     if (turboIdle > 0.99) {
       turbo = false;
@@ -1504,7 +1510,8 @@ function tick() {
     }
   }
   // el modo turbo sube el tope; al acabar, la velocidad baja suave
-  if (f > 9.9) f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
+  // (con la rueda de trucos abierta la velocidad queda congelada)
+  if (!menuOpen && f > 9.9) f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
   f = Math.max(-2.7, Math.min(20, f));
   vx = fx * f + fz * s;
   vz = fz * f - fx * s;
@@ -2720,6 +2727,27 @@ export function restartEndlessRun() {
   resetEndlessState();
   missionStamp = 0;
   say('Empezamos de nuevo', 3, true);
+}
+
+// ——— rueda radial de trucos en pantalla táctil ———
+// Se abre al pulsar Trucos mientras se impulsa o hasta 1,8 s después.
+export function beginMobileTrickWheel() {
+  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0) return false;
+  // el impulso reciente solo se exige en el mundo infinito; en el finito
+  // la rueda se abre siempre
+  if (!menuOpen && endlessMode && performance.now() - mobilePushAt > 1800) return false;
+  setTrickMenu(true);
+  return menuOpen;
+}
+// el dedo marca el truco moviéndose alrededor del círculo
+export function moveMobileTrickWheel(clientX: number, clientY: number) {
+  if (menuOpen) updateTrickMenuSelection(clientX, clientY);
+}
+// al soltar se ejecuta el truco marcado; cancelar simplemente cierra
+export function endMobileTrickWheel(commit: boolean) {
+  if (!menuOpen) return;
+  if (commit) performTrickFromMenu();
+  else setTrickMenu(false);
 }
 
 // ——— acciones de los controles táctiles (salto, trucos y piezas) ———
