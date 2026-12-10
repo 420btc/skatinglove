@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   description: 'Sigue patinando juntos, sin meta y sin reloj.',
 }
 
-export default function Page() {
-  return <GameStage endless />
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ sled?: string }>
+}) {
+  const sp = await searchParams
+  return <GameStage endless sled={sp?.sled === '1'} />
 }

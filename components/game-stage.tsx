@@ -8,13 +8,22 @@ import MultiplayerPanel from '@/components/multiplayer-panel'
 import GamepadPanel from '@/components/gamepad-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
 
-export default function GameStage({ onArrive, endless = false }: { onArrive?: () => void; endless?: boolean }) {
+export default function GameStage({
+  onArrive,
+  endless = false,
+  sled = false,
+}: {
+  onArrive?: () => void
+  endless?: boolean
+  sled?: boolean
+}) {
   const gameRef = useRef<any>(null)
   const menuOpenRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [meters, setMeters] = useState(0)
   const [hasSave, setHasSave] = useState(false)
   const [saveStatus, setSaveStatus] = useState('')
+  const [sledOn, setSledOn] = useState(sled)
   const touchUI = useTouchUI()
   const [parkOpen, setParkOpen] = useState(false)
   const [tricksHolding, setTricksHolding] = useState(false)
@@ -32,7 +41,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     import('./game/game').then((m) => {
       if (!alive) return
       gameRef.current = m
-      m.startGame({ endless })
+      m.startGame({ endless, sled })
       if (endless) setHasSave(m.hasEndlessCheckpoint())
     })
     const handler = () => onArrive?.()
@@ -43,7 +52,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       gameRef.current = null
       import('./game/game').then((m) => m.stopGame())
     }
-  }, [onArrive, endless])
+  }, [onArrive, endless, sled])
 
   const toggleMenu = useCallback(
     (open?: boolean) => {
@@ -59,6 +68,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
       if (next) {
         setMeters(gameRef.current?.getEndlessMeters() ?? 0)
         setHasSave(gameRef.current?.hasEndlessCheckpoint() ?? false)
+        setSledOn(gameRef.current?.isSledRiding() ?? false)
         setSaveStatus('')
       }
     },
@@ -224,7 +234,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             <div id="prog-fill" />
           </div>
         )}
-        {endless && <div id="biome">Bosque helado</div>}
+        {endless && <div id="biome">{sled ? 'Pendiente helada' : 'Bosque helado'}</div>}
         {endless && (
           <div id="mission">
             <div className="mission-row">
@@ -331,7 +341,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           <line className="mouse-wheel" x1="60" y1="32" x2="60" y2="58" pathLength="1" />
           <circle className="mouse-ripple" cx="82" cy="38" r="16" />
         </svg>
-        <div className="tut-label">Clic derecho · Trucos</div>
+        <div className="tut-label">{sled ? 'Clic derecho · Trineo' : 'Clic derecho · Trucos'}</div>
       </div>
       <div id="trick-menu" aria-hidden="true">
         <div className="trick-row on">Spagat</div>
@@ -399,12 +409,16 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             </span>
           </label>
           <div className="ice-title">Personaje</div>
-          <button type="button" data-c="modern">
-            Antigua
-          </button>
-          <button type="button" data-c="alejandra" className="on">
-            Alejandra 3D
-          </button>
+          {!sled && (
+            <button type="button" data-c="modern">
+              Antigua
+            </button>
+          )}
+          {!sled && (
+            <button type="button" data-c="alejandra" className="on">
+              Alejandra 3D
+            </button>
+          )}
           {!touchUI && (
             <button
               id="pad-open"
@@ -451,6 +465,17 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               }}
             >
               Mundo infinito
+            </button>
+          )}
+          {!endless && (
+            <button
+              id="sled-jump"
+              type="button"
+              onClick={() => {
+                window.location.href = '/seguir?sled=1'
+              }}
+            >
+              Bajar en trineo
             </button>
           )}
           <button id="light-open" type="button">
@@ -711,6 +736,21 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
               <button type="button" onClick={openMultiplayer}>
                 Multijugador · salas
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!sled) {
+                    window.location.href = '/seguir?sled=1'
+                    return
+                  }
+                  const next = !(gameRef.current?.isSledRiding() ?? false)
+                  gameRef.current?.setSledRide(next)
+                  setSledOn(next)
+                  toggleMenu(false)
+                }}
+              >
+                {!sled ? 'Bajar en trineo' : sledOn ? 'Bajarse del trineo' : 'Coger el trineo'}
+              </button>
               <button type="button" onClick={saveNow}>
                 Guardar partida
               </button>
@@ -741,10 +781,10 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 onPointerMove={tricksMove}
                 onPointerUp={tricksUp}
                 onPointerCancel={tricksCancel}
-                aria-label="Mantén pulsado para elegir truco"
+                aria-label={sled ? 'Mantén pulsado para elegir animación de trineo' : 'Mantén pulsado para elegir truco'}
               >
                 <Sparkles aria-hidden="true" />
-                <span>Trucos</span>
+                <span>{sled ? 'Trineo' : 'Trucos'}</span>
               </button>
               {endless && (
                 <button
@@ -786,7 +826,9 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </div>
           {mobileHint && !parkOpen && !tricksHolding && (
             <div className="mobile-hint" role="status">
-              Arrastra para patinar · mantén Trucos
+              {sled
+                ? 'Arrastra para bajar · mantén Trineo'
+                : 'Arrastra para patinar · mantén Trucos'}
             </div>
           )}
           {endless && parkOpen && (

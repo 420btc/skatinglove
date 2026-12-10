@@ -3,7 +3,8 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource } from './characters';
+import { loadSled, setSledVisible, getSledRails } from './sled';
 import { pollGamepad } from './gamepad';
 import {
   initSteps,
@@ -242,6 +243,23 @@ const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
   { spawn: 'rail', label: 'Barra de grind' },
   { spawn: 'quarter', label: 'Quarter' },
 ];
+// rueda del trineo: reutiliza la rueda de trucos para previsualizar sus clips
+const SLED_ACTIONS = [
+  { clip: 'sled_grab', label: 'Agarrar' },
+  { clip: 'sled_mount', label: 'Montar' },
+  { clip: 'sled_ride', label: 'Deslizar' },
+  { clip: 'sled_uphill', label: 'Subida' },
+  { clip: 'sled_downhill', label: 'Bajada' },
+  { clip: 'sled_dismount', label: 'Bajarse' },
+];
+const SLED_ACTION_T: Record<string, number> = {
+  sled_grab: 0.8,
+  sled_mount: 1.6,
+  sled_ride: 1.8,
+  sled_uphill: 1.6,
+  sled_downhill: 1.6,
+  sled_dismount: 1.8,
+};
 let menuOpen = false,
   menuIndex = 0,
   parkOpen = false,
@@ -267,6 +285,31 @@ function layoutWheel(menuId: string) {
     row.style.top = `${50 + Math.sin(a) * 44}%`;
   });
 }
+// la rueda muestra trucos o, en modo trineo, las animaciones del trineo
+const activeWheel = () => (sledMode ? SLED_ACTIONS : TRICKS);
+function refreshWheelRows() {
+  const items = activeWheel();
+  wheelRows('trick-menu').forEach((row, i) => {
+    const item = items[i];
+    row.style.display = item ? '' : 'none';
+    if (item) row.textContent = item.label;
+  });
+}
+// vista previa del clip elegido; montar/bajarse hacen la acción real
+function performSledFromMenu() {
+  const item = SLED_ACTIONS[menuIndex];
+  if (!item) return;
+  if (!sledRiding) {
+    setSledRide(true);
+    return;
+  }
+  if (item.clip === 'sled_dismount') {
+    setSledRide(false);
+    return;
+  }
+  sledDemo = { clip: item.clip, t: SLED_ACTION_T[item.clip] || 1.5 };
+  say(item.label, 1.4);
+}
 function setTrickMenu(open: boolean) {
   if (stopped || arriving) open = false;
   const menu = document.getElementById('trick-menu');
@@ -279,7 +322,8 @@ function setTrickMenu(open: boolean) {
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
   if (open) {
-    menuIndex = Math.min(menuIndex, TRICKS.length - 1);
+    if (sledMode) refreshWheelRows();
+    menuIndex = Math.min(menuIndex, activeWheel().length - 1);
     markWheelRows('trick-menu', menuIndex);
     layoutWheel('trick-menu');
     positionWheel('trick-menu');
@@ -315,7 +359,7 @@ function wheelSlot(clientX: number, clientY: number, n: number) {
 }
 function updateTrickMenuSelection(clientX: number, clientY: number) {
   if (!menuOpen) return;
-  const slot = wheelSlot(clientX, clientY, TRICKS.length);
+  const slot = wheelSlot(clientX, clientY, activeWheel().length);
   if (slot < 0 || slot === menuIndex) return;
   menuIndex = slot;
   markWheelRows('trick-menu', menuIndex);
@@ -351,6 +395,11 @@ function positionWheel(menuId: string) {
   wheelCenterY = top + size / 2;
 }
 function performTrickFromMenu() {
+  if (sledMode) {
+    performSledFromMenu();
+    setTrickMenu(false);
+    return;
+  }
   const t = TRICKS[menuIndex];
   if (t?.key) trick(t.key);
   setTrickMenu(false);
@@ -455,6 +504,20 @@ const GROUND_SPINS = {
 // repetir la sentada suma segundos a la pirueta en curso
 const SPIN_EXTRA = 3;
 let groundSpin = null;
+// ——— modo trineo: descenso infinito por balance (solo /seguir) ———
+const SLED_MOUNT_T = 1.6,
+  SLED_DISMOUNT_T = 1.8;
+let sledMode = false,
+  sledRiding = false,
+  sledPhase = '',
+  sledT = 0,
+  // clip elegido en la rueda del trineo (vista previa temporal)
+  sledDemo = null,
+  // acumulador de nieve levantada por las cuchillas del trineo
+  sledFx = 0,
+  // balanceo lateral con inercia del trineo (sensación de gravedad)
+  sledRoll = 0,
+  sledRollV = 0;
 // velocidad angular actual de la sentada y último puntero del ratón para
 // derivar la velocidad del arrastre (rápido = gira rápido, lento = gira lento)
 let sitSpinVel = 0,
@@ -747,6 +810,9 @@ function spawnBesideHost(spawn) {
   ramp = null;
   spiral = -1;
   groundSpin = null;
+  sledRiding = false;
+  sledPhase = '';
+  setSledVisible(false);
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -897,7 +963,7 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
-  if (stopped || arriving || photoCine || fallen || waterT > 0) return;
+  if (stopped || arriving || photoCine || fallen || waterT > 0 || sledRiding) return;
   if (duoLocked()) return;
   // en el quarter se puede saltar antes del labio: el impulso crece con la altura
   if (ramp) {
@@ -945,7 +1011,7 @@ function grindJump() {
   sound();
 }
 function trick(k) {
-  if (stopped || arriving || introActive || photoCine) return;
+  if (stopped || arriving || introActive || photoCine || sledRiding) return;
   if (duoLocked()) return;
   // espiral arabesque: solo en el suelo, deslizando sobre una pierna
   if (k === 'KeyG') {
@@ -1075,7 +1141,7 @@ function gestureEnd() {
   gesture = null;
 }
 function spin360(dir: number) {
-  if (stopped || arriving || introActive || photoCine) return;
+  if (stopped || arriving || introActive || photoCine || sledRiding) return;
   if (!air) jump();
   if (!air) return;
   air.goal += TAU * (dir >= 0 ? 1 : -1);
@@ -1155,6 +1221,12 @@ function startWaterFall() {
   fakie = false;
   fakieT = 0;
   fakieVis = 0;
+  // caer al agua hace soltar el trineo
+  if (sledRiding) {
+    sledRiding = false;
+    sledPhase = '';
+    setSledVisible(false);
+  }
   vx = vz = 0;
   endGroundSpin(true);
   spiral = -1;
@@ -1521,6 +1593,21 @@ function tick() {
     }
     if (groundSpin.t >= groundSpin.dur) finishGroundSpin();
   }
+  // fase del trineo: montar → deslizarse; bajarse devuelve a patinar
+  if (sledRiding) {
+    sledT -= dt;
+    if (sledPhase === 'mount' && sledT <= 0) sledPhase = 'ride';
+    else if (sledPhase === 'dismount' && sledT <= 0) {
+      sledRiding = false;
+      sledPhase = '';
+      setSledVisible(false);
+    }
+  }
+  // vista previa elegida en la rueda del trineo: dura lo que el clip
+  if (sledDemo) {
+    sledDemo.t -= dt;
+    if (sledDemo.t <= 0) sledDemo = null;
+  }
   // ——— mando de PC (Gamepad API) ———
   // Se consulta siempre para que los flancos no se acumulen, pero solo se
   // aplica al juego cuando no hay ningún panel abierto.
@@ -1586,10 +1673,20 @@ function tick() {
   if (y === 0) {
     if (!menuOpen) {
       // 10% menos de velocidad de patinaje; en fakie el impulso va hacia atrás
-      const fDir = fakie ? -1 : 1;
-      f += fDir * push * 7.2 * dt;
+      const fDir = fakie ? -1 : 1,
+        // montando o bajándose del trineo no se impulsa
+        canPush = !sledRiding || sledPhase === 'ride' ? 1 : 0;
+      f += fDir * push * 7.2 * dt * canPush;
       // en modo turbo acelera sola, pero solo mientras se impulse
-      if (turbo && push) f += fDir * 17 * dt;
+      if (turbo && push) f += fDir * 17 * dt * canPush;
+      // la pendiente del río cae siempre hacia el avance del recorrido (-z):
+      // a favor empuja sola y en contra frena como la gravedad, con deriva
+      // lateral si el trineo va cruzado
+      if (sledRiding && sledPhase === 'ride' && !fallen) {
+        const g = 4.2;
+        f += -g * fz * dt;
+        s += g * fx * dt;
+      }
       s *= Math.exp(-3.5 * dt);
       f *= Math.exp(-(keys.ArrowDown || keys.KeyS || padBrake ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
@@ -1608,9 +1705,13 @@ function tick() {
   } else fakieT = 0;
   // el modo turbo sube el tope; al acabar, la velocidad baja suave
   // (con la rueda de trucos abierta la velocidad queda congelada)
-  if (!menuOpen && f > 9.9) f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
-  // en fakie se conserva la inercia hacia atrás al aterrizar de espaldas
-  f = Math.max(fakie ? -9.9 : -2.7, Math.min(20, f));
+  if (!menuOpen && !sledRiding && f > 9.9)
+    f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
+  // en fakie se conserva la inercia hacia atrás al aterrizar de espaldas;
+  // el trineo admite deslizar de espaldas con la misma inercia de la pendiente
+  f = Math.max(sledRiding ? -12.5 : fakie ? -9.9 : -2.7, Math.min(20, f));
+  // el trineo tiene un tope propio más bajo: baja rápida pero controlable
+  if (sledRiding) f = Math.min(f, 12.5);
   vx = fx * f + fz * s;
   vz = fz * f - fx * s;
   if (arriving) {
@@ -1629,7 +1730,7 @@ function tick() {
     burst(x, z, 0, 0, 12, 2);
   }
   // ——— skatepark: engancharse a una barra, grindar y salir despedida ———
-  if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen) {
+  if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen && !sledRiding) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.2) {
       const g = findGrind(x, z, vx / sp, vz / sp);
@@ -1684,7 +1785,7 @@ function tick() {
     }
   }
   // quarter: se sube toda la curva y se salta desde el labio
-  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine) {
+  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine && !sledRiding) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.5) {
       const q = findLaunch(x, z, vx / sp, vz / sp);
@@ -1819,6 +1920,14 @@ function tick() {
       burst(x - fx * 1.15, z - fz * 1.15, -vx * 0.15, -vz * 0.15, 2, 1.2);
     }
   } else turboFx = 0;
+  // nieve levantada por los listones del trineo al bajar
+  if (sledRiding && y === 0 && !fallen && sp > 4) {
+    sledFx += dt;
+    if (sledFx > 0.07) {
+      sledFx = 0;
+      burst(x - fx * 1.25, z - fz * 1.25, -vx * 0.12, -vz * 0.12, 2, 1);
+    }
+  } else sledFx = 0;
   // pareja de la mano: si soy el seguidor me pego al que impulsa
   if (endlessMode && !photoCine && !arriving && !introActive) updateDuo(dt);
   // hundimiento en el agua: se hunde un par de metros antes de reaparecer
@@ -1836,6 +1945,20 @@ function tick() {
   const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
   tilt += (tiltTarget - tilt) * (1 - Math.exp(-14 * dt));
   girl.rotation.x = tilt;
+  // balanceo lateral del trineo: se inclina en las curvas con inercia y una
+  // leve oscilación para que se note la gravedad y el posible vuelco
+  if (sledRiding && !fallen) {
+    const bank =
+      steer * Math.min(0.3, 0.08 + sp * 0.02) * Math.min(1, sp / 5) +
+      Math.sin(t * 1.8) * 0.012;
+    sledRollV += (bank - sledRoll) * 30 * dt;
+    sledRollV *= Math.exp(-7 * dt);
+    sledRoll = Math.max(-0.45, Math.min(0.45, sledRoll + sledRollV * dt));
+  } else {
+    sledRoll *= Math.exp(-12 * dt);
+    sledRollV = 0;
+  }
+  girl.rotation.z = sledRoll;
   pivot.rotation.x =
     air && air.flip ? air.flip * Math.min(1, air.fp) * TAU : fallen && !isRigged() ? 1.4 : 0;
   pivot.position.y = fallen && !isRigged() ? 0.45 : 1.2;
@@ -1848,14 +1971,14 @@ function tick() {
         Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
         Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
       : 0;
-  // durante el Biellmann giratorio y las piruetas de suelo el cuerpo no se
-  // balancea hacia el lado: solo rota sobre sí mismo
-  const poseLean = (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin ? 0 : 1;
-  body.rotation.set(
-    Math.min(sp * 0.03, 0.3),
-    rigSway * 0.5,
-    (steer * Math.min(sp * 0.07, 0.48) + rigSway) * poseLean,
-  );
+  // durante el Biellmann giratorio, las piruetas de suelo y el trineo el
+  // cuerpo no se balancea hacia el lado: solo rota/inclina lo justo
+  const poseLean =
+    (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin || sledRiding ? 0 : 1;
+  // el trineo cuelga del cuerpo: con él montado no se inclina hacia delante
+  // para que los listones no se despeguen del hielo
+  const bodyLeanX = sledRiding ? 0 : Math.min(sp * 0.03, 0.3);
+  body.rotation.set(bodyLeanX, rigSway * 0.5, (steer * Math.min(sp * 0.07, 0.48) + rigSway) * poseLean);
   if (isClassic()) {
     const pump = turbo ? 1.35 : 1,
       spN = Math.min(sp / 8, 1),
@@ -2050,6 +2173,14 @@ function tick() {
       spiral: spiral >= 0,
       spin: groundSpin ? groundSpin.kind : null,
       rampU: ramp ? ramp.u || 0 : null,
+      sled: sledRiding
+        ? {
+            phase:
+              sledPhase === 'mount' ? 'mount' : sledPhase === 'dismount' ? 'dismount' : 'ride',
+            sp,
+            clip: sledDemo ? sledDemo.clip : null,
+          }
+        : null,
     });
     body.position.y = -1.2;
   }
@@ -2082,10 +2213,13 @@ function tick() {
   const spinOn = !!groundSpin;
   const oneFootOn = spiralOn || spinOn;
   const spin = groundSpin;
+  // montada en el trineo, las huellas salen de sus dos listones reales
+  const sledRails =
+    sledRiding && y === 0 && !fallen && !grind && !ramp ? getSledRails(rigBlades) : null;
   // con Alejandra 3D las marcas salen de las cuchillas reales de cada bota,
   // así el trazo sigue la animación de empuje (más lenta) pie a pie
   const blades =
-    isRigged() && !oneFootOn && y === 0 && !fallen && !grind && !ramp
+    !sledRails && isRigged() && !oneFootOn && y === 0 && !fallen && !grind && !ramp && !sledRiding
       ? getRigBlades(rigBlades)
       : null;
   const bladeLow = blades ? Math.min(blades[0][1], blades[1][1]) : 0;
@@ -2104,15 +2238,22 @@ function tick() {
       groundedNow[i] = diff <= (bladeGrounded[i] ? 0.1 : 0.05);
       lift = !groundedNow[i];
       p = [blades[i][0], blades[i][2]];
+    } else if (sledRails) {
+      // el listón deja huella mientras siga apoyado; al balancearse el trineo
+      // el lado que se levanta deja de marcar, como en la realidad
+      p = [sledRails[i][0], sledRails[i][2]];
+      lift = sledRails[i][1] > 0.08;
+      groundedNow[i] = !lift;
     } else if (spin) {
       // la cuchilla de apoyo pivota: deja un pequeño círculo en el hielo
       const r = 0.12;
       p = [x + Math.cos(spin.angle) * r, z + Math.sin(spin.angle) * r];
       lift = false;
     } else {
-      const w = oneFootOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45;
+      // el trineo deja dos surcos de listones, más separados que las cuchillas
+      const w = sledRiding ? 0.55 : oneFootOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45;
       p = [x + fz * s * w, z - fx * s * w];
-      lift = oneFootOn ? false : Math.max(0, sw * s) > 0.5;
+      lift = sledRiding ? false : oneFootOn ? false : Math.max(0, sw * s) > 0.5;
     }
     if (y === 0 && !lift && !fallen && (spinOn || sp > 0.3)) {
       const q = feet[i];
@@ -2466,7 +2607,8 @@ function tick() {
         }
       }
     } else {
-      cam.position.set(look.x + 12, 25, look.z + 25);
+      // en trineo la cámara baja un poco: se siente más la pendiente
+      cam.position.set(look.x + 12, sledRiding ? 22.5 : 25, look.z + (sledRiding ? 23 : 25));
       cam.lookAt(look);
     }
   }
@@ -2809,13 +2951,22 @@ function bindRangeFills() {
   });
 }
 
-export function startGame(opts: { endless?: boolean } = {}) {
+export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
   if (running) return;
-  endlessMode = !!opts.endless;
+  sledMode = !!opts.sled;
+  endlessMode = !!opts.endless || sledMode;
   stopped = false;
   fakie = false;
   fakieT = 0;
   fakieVis = 0;
+  // en trineo se usa el GLB con los clips sled_* (misma jerarquía de huesos);
+  // se elige antes de cualquier precarga del modelo
+  if (sledMode) setRigSource('/patinadora-trineo.glb');
+  // el trineo arranca ya montado, con la animación de montar
+  sledRiding = sledMode;
+  sledPhase = sledMode ? 'mount' : '';
+  sledT = sledMode ? SLED_MOUNT_T : 0;
+  if (!sledMode) setSledVisible(false);
   // la fauna se carga en segundo plano; aparece en cuanto los GLB están listos
   loadFauna();
   if (endlessMode) {
@@ -2836,7 +2987,7 @@ export function startGame(opts: { endless?: boolean } = {}) {
     else resetEndlessState();
     if (saved)
       window.setTimeout(() => say(`Partida recuperada · ${endlessMeters()} m`, 3.2, true), 900);
-    else window.setTimeout(() => say('Río sin final', 3, true), 900);
+    else window.setTimeout(() => say(sledMode ? 'Pendiente helada' : 'Río sin final', 3, true), 900);
     // el modelo 3D queda listo para el multijugador desde el principio
     preloadAlejandra();
     initHannaCare();
@@ -2852,9 +3003,15 @@ export function startGame(opts: { endless?: boolean } = {}) {
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
+  // en modo trineo la rueda muestra las animaciones del trineo
+  if (sledMode) refreshWheelRows();
   // siempre se arranca con Alejandra 3D, tanto en el recorrido normal como
   // en el mundo infinito (si el GLB aún carga, entra en cuanto está listo)
   setMode('alejandra');
+  if (sledMode) {
+    loadSled();
+    setSledVisible(true);
+  }
   bindIceUi();
   initLight(iceMat, endlessMode);
   bindAtmosphereUi();
@@ -2928,6 +3085,32 @@ export function setEndlessPaused(value) {
     stopRamp();
   }
   if (!endlessPaused) clock.getDelta();
+}
+
+// ——— API del trineo (menú de partida del mundo infinito) ———
+export function isSledMode() {
+  return sledMode;
+}
+export function isSledRiding() {
+  return sledRiding;
+}
+export function setSledRide(on: boolean) {
+  if (!sledMode || stopped) return;
+  if (on) {
+    if (sledRiding) return;
+    endGroundSpin(true);
+    spiral = -1;
+    sledRiding = true;
+    sledPhase = 'mount';
+    sledT = SLED_MOUNT_T;
+    loadSled();
+    setSledVisible(true);
+    say('Cogiendo el trineo', 1.8);
+  } else if (sledRiding) {
+    sledPhase = 'dismount';
+    sledT = SLED_DISMOUNT_T;
+    say('Bajándose del trineo', 1.8);
+  }
 }
 export function getEndlessMeters() {
   return endlessMeters();
@@ -3003,6 +3186,9 @@ export function stopGame() {
   ramp = null;
   spiral = -1;
   groundSpin = null;
+  sledRiding = false;
+  sledPhase = '';
+  setSledVisible(false);
   tilt = 0;
   gyaw = 0;
   hideClouds();

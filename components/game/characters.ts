@@ -21,7 +21,14 @@ let mode: Mode = 'modern',
 // modelo nuevo con clips de animación
 let alejandra: any = null,
   loadingA = false,
-  pendingA = false;
+  pendingA = false,
+  // GLB a cargar: el modo trineo usa la misma patinadora con los clips sled_*
+  rigUrl = '/models/AlejandraRig1.glb';
+
+// debe llamarse antes de cargar el modelo: elige el GLB del modo en curso
+export function setRigSource(url: string) {
+  if (!alejandra && !loadingA) rigUrl = url;
+}
 
 // — huesos y ejes de control (rotaciones en ejes del mundo, no del hueso) —
 const BONES = {
@@ -253,7 +260,7 @@ function loadAlejandra() {
   const btn = document.getElementById('charBtn');
   if (btn) btn.textContent = 'Cargando…';
   new GLTFLoader().load(
-    '/models/AlejandraRig1.glb',
+    rigUrl,
     (g) => {
       setupAlejandra(g);
       loadingA = false;
@@ -512,6 +519,9 @@ export interface SkateCtx {
   spiral?: boolean;
   spin?: 'camel' | 'sit' | null;
   rampU?: number | null;
+  // trineo: fase en curso y velocidad para elegir la pose de la bajada;
+  // clip fuerza una vista previa concreta desde la rueda del trineo
+  sled?: { phase: 'mount' | 'ride' | 'dismount'; sp: number; clip?: string | null } | null;
 }
 
 type Pose = Record<string, [number, number, number]>;
@@ -642,6 +652,22 @@ function updateRig(o: SkateCtx) {
     clip = 'fall';
     once = true;
     fade = 0.1;
+  } else if (o.sled) {
+    // trineo: montar, deslizarse (la pose cambia con la velocidad) y bajarse;
+    // un clip de la rueda manda como vista previa temporal
+    clip =
+      o.sled.clip ||
+      (o.sled.phase === 'mount'
+        ? 'sled_mount'
+        : o.sled.phase === 'dismount'
+          ? 'sled_dismount'
+          : o.sled.sp > 8
+            ? 'sled_downhill'
+            : o.sled.sp > 2.5
+              ? 'sled_ride'
+              : 'sled_uphill');
+    once = o.sled.clip ? true : o.sled.phase !== 'ride';
+    fade = 0.16;
   } else if (air) {
     const pose = air.pose && air.pt > 0 ? POSE_CLIP[air.pose] || null : null;
     if (air.flip && (air.fp || 0) < 0.999) {
