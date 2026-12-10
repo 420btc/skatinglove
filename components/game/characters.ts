@@ -1,6 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { body, scarf, getScarf, setFigureVisible } from './skater';
 import { mat } from './core';
 
@@ -153,6 +154,8 @@ function setup(g: any) {
   avatar = root;
   body.add(root);
   apply();
+  // si la sala pidió el tinte antes de que cargara el modelo, se aplica ahora
+  if (pendingTint != null) applyLocalTint(pendingTint);
 }
 
 function load() {
@@ -284,6 +287,191 @@ export const isClassic = () => mode === 'modern';
 // el modelo nuevo ya trae sus propios clips y no debe recibir las poses manuales
 export const isRigged = () => mode === 'alejandra';
 
+// ——— modelo nuevo para avatares remotos del multijugador ———
+export function preloadAlejandra() {
+  if (!alejandra) loadAlejandra();
+}
+export function isAlejandraReady() {
+  return !!alejandra;
+}
+
+// al entrar en una sala todo el mundo va con el modelo 3D; al salir se vuelve
+// al personaje que tuviera elegido
+let mpLookSaved: Mode | null = null;
+let pendingTint: number | null = null;
+let tintAppliedSlot: number | null = null;
+const localTintRecs: any[] = [];
+
+// tiñe el modelo local con el verde de su plaza (o lo restaura con null)
+function applyLocalTint(slot: number | null) {
+  if (!alejandra) {
+    pendingTint = slot;
+    return;
+  }
+  pendingTint = null;
+  if (slot === tintAppliedSlot) return;
+  tintAppliedSlot = slot;
+  for (const rec of localTintRecs) {
+    rec.mesh.material = rec.orig;
+    const list = Array.isArray(rec.tinted) ? rec.tinted : [rec.tinted];
+    for (const m of list) if (m && m.dispose) m.dispose();
+  }
+  localTintRecs.length = 0;
+  if (slot == null) return;
+  alejandra.root.traverse((o: any) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const tinted = mats.map((m: any) => tintRigMaterial(m, slot));
+    localTintRecs.push({
+      mesh: o,
+      orig: o.material,
+      tinted: Array.isArray(o.material) ? tinted : tinted[0],
+    });
+    o.material = Array.isArray(o.material) ? tinted : tinted[0];
+  });
+}
+
+export function setMultiplayerLook(on: boolean, slot = 0) {
+  if (on) {
+    if (mode !== 'alejandra') {
+      mpLookSaved = mode;
+      setMode('alejandra');
+    }
+    applyLocalTint(slot);
+  } else {
+    applyLocalTint(null);
+    if (mpLookSaved) {
+      const m = mpLookSaved;
+      mpLookSaved = null;
+      if (mode === 'alejandra') setMode(m);
+    }
+  }
+}
+
+// verdes distintos por plaza para distinguir a cada jugador
+const AVATAR_HUES = [142, 112, 92, 168];
+const avatarTexCache = new Map<number, T.Texture>();
+
+function hslToRgb(h: number, s: number, l: number) {
+  if (s <= 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s,
+    p = 2 * l - q;
+  const f = (t: number) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)];
+}
+
+// cambia los tonos azules/morados de la ropa por el verde de la plaza
+function shiftedTexture(tex: any, hueTarget: number) {
+  try {
+    const img = tex.image;
+    const w = img && (img.width || img.videoWidth);
+    const h = img && (img.height || img.videoHeight);
+    if (!w || !h) return null;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h);
+    const d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const r = d[i] / 255,
+        gg = d[i + 1] / 255,
+        b = d[i + 2] / 255;
+      const mx = Math.max(r, gg, b),
+        mn = Math.min(r, gg, b),
+        delta = mx - mn;
+      if (delta < 0.05) continue;
+      const l = (mx + mn) / 2,
+        s = delta / (1 - Math.abs(2 * l - 1) || 1);
+      let hue;
+      if (mx === r) hue = ((gg - b) / delta) % 6;
+      else if (mx === gg) hue = (b - r) / delta + 2;
+      else hue = (r - gg) / delta + 4;
+      hue *= 60;
+      if (hue < 0) hue += 360;
+      if (hue >= 165 && hue <= 305) {
+        const [nr, ng, nb] = hslToRgb(hueTarget / 360, Math.min(1, s * 1.05), l);
+        d[i] = nr * 255;
+        d[i + 1] = ng * 255;
+        d[i + 2] = nb * 255;
+      }
+    }
+    g.putImageData(data, 0, 0);
+    const out = new T.CanvasTexture(cv);
+    out.flipY = tex.flipY;
+    out.encoding = tex.encoding;
+    out.anisotropy = 4;
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function tintRigMaterial(m: any, slot: number) {
+  if (!m) return m;
+  const c = m.clone ? m.clone() : m;
+  const hue = AVATAR_HUES[Math.max(0, Math.min(AVATAR_HUES.length - 1, slot))];
+  if (m.map && m.map.image) {
+    let tex = avatarTexCache.get(slot);
+    if (!tex) {
+      const shifted = shiftedTexture(m.map, hue);
+      if (shifted) {
+        tex = shifted;
+        avatarTexCache.set(slot, tex);
+      }
+    }
+    if (tex) {
+      c.map = tex;
+      c.needsUpdate = true;
+    }
+  } else if (m.color) {
+    c.color = m.color.clone().lerp(new T.Color(0x7dffb0), 0.25);
+  }
+  return c;
+}
+
+// clona el modelo nuevo para un jugador remoto, con su mixer y tinte por plaza
+export function createAlejandraRig(slot = 0) {
+  if (!alejandra) return null;
+  const holder = new T.Group();
+  holder.rotation.order = 'YXZ';
+  const inner = SkeletonUtils.clone(alejandra.root);
+  inner.traverse((o: any) => {
+    if (o.isMesh) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const tinted = mats.map((m: any) => tintRigMaterial(m, slot));
+      o.material = Array.isArray(o.material) ? tinted : tinted[0];
+    }
+  });
+  holder.add(inner);
+  const mixer = new T.AnimationMixer(inner);
+  const actions: Record<string, any> = {};
+  for (const name of Object.keys(alejandra.actions))
+    actions[name] = mixer.clipAction(alejandra.actions[name].getClip());
+  return {
+    root: holder,
+    mixer,
+    actions,
+    current: '',
+    footL: inner.getObjectByName('foot.L') || null,
+    footR: inner.getObjectByName('foot.R') || null,
+  };
+}
+
 export interface SkateCtx {
   sp: number;
   push: number;
@@ -325,7 +513,7 @@ const _footUp = new T.Vector3(),
   _footAQ = new T.Quaternion(),
   _footWorldUp = new T.Vector3(),
   _footRot = new T.Quaternion();
-function alignRigFeet(r: any) {
+export function alignRigFeet(r: any) {
   if (!r.footL && !r.footR) return;
   r.root.updateWorldMatrix(true, true);
   const anchor = r.root.parent;

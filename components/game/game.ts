@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook } from './characters';
 import {
   initSteps,
   skateSteps,
@@ -133,6 +133,11 @@ const SUN_R = 26.3,
 mp.onPlayers((players, self) => {
   if (!endlessMode) return;
   applyMpPlayers(players, self);
+  // en sala todo el mundo va con el modelo 3D teñido de verde según su plaza;
+  // al salir se recupera el personaje elegido
+  const m = /^p([1-9])$/.exec(String(self || ''));
+  const slot = m ? Math.max(0, Math.min(3, Number(m[1]) - 1)) : 0;
+  setMultiplayerLook(Array.isArray(players) && players.length > 0 && !!self, slot);
 });
 mp.onStates((list) => {
   if (!endlessMode) return;
@@ -2158,6 +2163,8 @@ export function startGame(opts: { endless?: boolean } = {}) {
     if (saved)
       window.setTimeout(() => say(`Partida recuperada · ${endlessMeters()} m`, 3.2, true), 900);
     else window.setTimeout(() => say('Río sin final', 3, true), 900);
+    // el modelo 3D queda listo para el multijugador desde el principio
+    preloadAlejandra();
     initHannaCare();
   } else {
     distOffset = 0;

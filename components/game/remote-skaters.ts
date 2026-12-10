@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { scene } from './core';
 import { buildModern } from './skater';
+import { createAlejandraRig, isAlejandraReady, alignRigFeet } from './characters';
 import { markRemote } from './effects';
 
 type NetState = {
@@ -24,7 +25,9 @@ type Avatar = {
   name: string;
   online: boolean;
   root: T.Group;
-  model: ReturnType<typeof buildModern>;
+  // modelo 3D riggeado (preferido) y respaldo procedural mientras carga
+  rig: any;
+  model: ReturnType<typeof buildModern> | null;
   sprite: T.Sprite;
   bubble: T.Sprite | null;
   bubbleUntil: number;
@@ -32,14 +35,16 @@ type Avatar = {
   samples: Sample[];
   lastSeen: number;
   phase: number;
+  wasAir: boolean;
+  lockClip: string;
+  lockT: number;
 };
 
 const avatars = new Map<string, Avatar>();
 let selfId: string | null = null;
 const FALLBACK_COLOR = '#9fe3ff';
-// color de la sudadera de cada plaza: el 2.º jugador va de verde,
-// el 3.º de morado y el 4.º de naranja para distinguirlos de un vistazo
-const HOODIE_COLORS = ['#2b59ff', '#2ecc71', '#8b5cf6', '#f59e0b'];
+// verdes distintos por plaza (nada de azul), como los colores del personaje antiguo
+const HOODIE_COLORS = ['#2ecc71', '#27ae60', '#57d98a', '#0e9f6e'];
 // búfer de interpolación: con estados a 30 Hz basta con ~80 ms para suavizar
 // el jitter sin sumar latencia perceptible
 const INTERP_DELAY = 80;
@@ -188,23 +193,32 @@ function makeBubble(text: string) {
 function createAvatar(player: { id: string; name: string; color: string }) {
   const slot = slotIndex(player.id);
   const badge = slot >= 0 ? String(slot + 1) : String(player.name || '').charAt(0).toUpperCase() || 'A';
-  const model = buildModern({
-    color: HOODIE_COLORS[slot] || player.color || FALLBACK_COLOR,
-    badge,
-    beanie: true,
-  });
-  // los avatares remotos no proyectan sombras: mantiene el rendimiento en móvil
-  model.group.traverse((o: any) => {
-    if (o.isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
-    }
-  });
+  // todos los jugadores van con el modelo 3D; el procedural queda de respaldo
+  // solo mientras el GLB termina de cargar
+  const rig = createAlejandraRig(slot >= 0 ? slot : 0);
   const root = new T.Group();
   root.rotation.order = 'YXZ';
-  root.add(model.group);
+  let model: ReturnType<typeof buildModern> | null = null;
+  if (rig) {
+    root.add(rig.root);
+  } else {
+    model = buildModern({
+      color: HOODIE_COLORS[slot >= 0 ? slot : 0] || player.color || FALLBACK_COLOR,
+      badge,
+      beanie: true,
+    });
+    // los avatares remotos no proyectan sombras: mantiene el rendimiento en móvil
+    model.group.traverse((o: any) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    root.add(model.group);
+  }
 
   const sprite = makeLabel(player.name);
+  sprite.position.y = rig ? 3.15 : 2.5;
   root.add(sprite);
   root.visible = false;
   scene.add(root);
@@ -214,6 +228,7 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     name: player.name,
     online: true,
     root,
+    rig,
     model,
     sprite,
     bubble: null,
@@ -222,24 +237,79 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     samples: [],
     lastSeen: 0,
     phase: Math.random() * Math.PI * 2,
+    wasAir: false,
+    lockClip: '',
+    lockT: 0,
   } as Avatar;
 }
 
-function disposeAvatar(av: Avatar) {
-  scene.remove(av.root);
-  disposeSprite(av.sprite);
-  if (av.bubble) disposeSprite(av.bubble);
+function disposeModel(model: any) {
+  if (!model) return;
   // la sudadera y el gorro son materiales propios de este avatar
-  const hoodie = av.model.hoodie;
+  const hoodie = model.hoodie;
   if (hoodie) {
     hoodie.texture?.dispose();
     for (const material of hoodie.mats || []) material.dispose();
   }
   // el modelo comparte esferas y cajas con la patinadora principal:
   // solo se liberan los cilindros, que sí son exclusivos de este avatar
-  av.root.traverse((o: any) => {
+  model.group.traverse((o: any) => {
     if (o.isMesh && o.geometry && o.geometry.type === 'CylinderGeometry') o.geometry.dispose();
   });
+}
+
+function disposeAvatar(av: Avatar) {
+  scene.remove(av.root);
+  disposeSprite(av.sprite);
+  if (av.bubble) disposeSprite(av.bubble);
+  if (av.rig) {
+    av.root.remove(av.rig.root);
+    // materiales clonados por avatar; las texturas teñidas son caché compartida
+    av.rig.root.traverse((o: any) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m && m.dispose) m.dispose();
+    });
+    av.rig = null;
+  }
+  disposeModel(av.model);
+  av.model = null;
+}
+
+// cuando el GLB termina de cargar, sustituye el respaldo procedural sin cortes
+function ensureRig(av: Avatar) {
+  if (av.rig || !isAlejandraReady()) return;
+  const slot = slotIndex(av.id);
+  const rig = createAlejandraRig(slot >= 0 ? slot : 0);
+  if (!rig) return;
+  if (av.model) {
+    av.root.remove(av.model.group);
+    disposeModel(av.model);
+    av.model = null;
+  }
+  av.rig = rig;
+  av.root.add(rig.root);
+  av.sprite.position.y = 3.15;
+}
+
+function playRigClip(av: Avatar, name: string, fade: number, once: boolean, timeScale = 1) {
+  const rig = av.rig;
+  if (!rig) return;
+  const next = rig.actions[name];
+  if (!next) return;
+  if (rig.current === name) {
+    if (!once && Math.abs((next.timeScale || 1) - timeScale) > 0.01) next.timeScale = timeScale;
+    return;
+  }
+  const cur = rig.current ? rig.actions[rig.current] : null;
+  next.reset();
+  next.setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity);
+  next.clampWhenFinished = once;
+  next.timeScale = timeScale;
+  next.setEffectiveWeight(1);
+  next.fadeIn(fade).play();
+  if (cur && cur !== next) cur.fadeOut(fade);
+  rig.current = name;
 }
 
 // mensaje de chat flotando sobre la patinadora remota
@@ -428,14 +498,46 @@ export function updateRemoteSkaters(dt: number, time: number) {
     }
     // pirueta de suelo remota: 1 = camel, 2 = sentada
     const spinKind = a.r === 1 || a.r === 2 ? a.r : b.r === 1 || b.r === 2 ? b.r : 0;
-    const { legs, arms, knees, feet } = av.model;
-    av.model.group.rotation.x = 0;
-    av.model.group.position.y = 0;
-    if (spinKind === 1) av.model.group.rotation.x = 0.7;
-    else if (spinKind === 2) {
-      av.model.group.rotation.x = 0.22;
-      av.model.group.position.y = -0.26;
-    }
+    ensureRig(av);
+    if (av.rig) {
+      // despegues y aterrizajes puntuales
+      if (airborne && !av.wasAir) {
+        av.lockClip = 'jump_takeoff';
+        av.lockT = 0.16;
+      } else if (!airborne && av.wasAir) {
+        av.lockClip = 'jump_land';
+        av.lockT = 0.26;
+      }
+      av.lockT = Math.max(0, av.lockT - dt);
+      av.wasAir = airborne;
+      let clip = 'idle_glide',
+        once = false,
+        ts = 1,
+        fade = 0.18;
+      if (av.lockT > 0) {
+        clip = av.lockClip;
+        once = true;
+        fade = 0.12;
+      } else if (airborne) clip = 'jump_air';
+      else if (grinding) clip = 'grind_normal';
+      else if (spinKind === 1) clip = 'spin_camel';
+      else if (spinKind === 2) clip = 'spin_sit';
+      else if (sp > 0.5) {
+        clip = 'push';
+        ts = Math.min(1.5, Math.max(0.7, sp / 5));
+      }
+      playRigClip(av, clip, fade, once, ts);
+      av.rig.mixer.update(dt);
+      alignRigFeet(av.rig);
+    } else if (av.model) {
+      const { legs, arms, knees, feet } = av.model;
+      av.model.group.rotation.x = 0;
+      av.model.group.position.y = 0;
+      if (spinKind === 1) av.model.group.rotation.x = 0.7;
+      else if (spinKind === 2) {
+        av.model.group.rotation.x = 0.22;
+        av.model.group.position.y = -0.26;
+      }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
       if (spinKind === 1) {
@@ -481,6 +583,7 @@ export function updateRemoteSkaters(dt: number, time: number) {
         feet[i].rotation.x = -bend * 0.85;
         arms[i].rotation.set(-swing * s * 0.55, 0, s * (0.5 + Math.sin(time * 1.8 + i) * 0.04));
       }
+    }
     }
   }
 }
