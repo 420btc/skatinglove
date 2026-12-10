@@ -415,78 +415,70 @@ export default function GameStage({
             </span>
           </label>
           <div className="ice-title">Personaje</div>
-          {!sledActive && (
-            <button type="button" data-c="modern">
-              Antigua
+          <div className="menu-grid">
+            {!sledActive && (
+              <button type="button" data-c="modern">
+                Antigua
+              </button>
+            )}
+            {!sledActive && (
+              <button type="button" data-c="alejandra" className="on">
+                Alejandra 3D
+              </button>
+            )}
+            {!touchUI && (
+              <button
+                id="pad-open"
+                type="button"
+                onClick={() => {
+                  document.getElementById('charList')?.classList.remove('open')
+                  document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+                  document.getElementById('chars')?.classList.remove('show')
+                  setPadOpen(true)
+                }}
+              >
+                Mando
+              </button>
+            )}
+            {endless && (
+              <button
+                id="run-open"
+                type="button"
+                onClick={() => {
+                  document.getElementById('charList')?.classList.remove('open')
+                  document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+                  toggleMenu(true)
+                }}
+              >
+                Partida
+              </button>
+            )}
+            {endless && (
+              <button id="mp-open" type="button" onClick={openMultiplayer}>
+                Multijugador
+              </button>
+            )}
+            <button id="light-open" type="button">
+              {endless ? 'Luz y hora' : 'Luz'}
             </button>
-          )}
-          {!sledActive && (
-            <button type="button" data-c="alejandra" className="on">
-              Alejandra 3D
-            </button>
-          )}
-          {!touchUI && (
-            <button
-              id="pad-open"
-              type="button"
-              onClick={() => {
-                document.getElementById('charList')?.classList.remove('open')
-                document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
-                document.getElementById('chars')?.classList.remove('show')
-                setPadOpen(true)
-              }}
-            >
-              Mando
-            </button>
-          )}
-          {endless && (
-            <button
-              id="run-open"
-              type="button"
-              onClick={() => {
-                document.getElementById('charList')?.classList.remove('open')
-                document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
-                toggleMenu(true)
-              }}
-            >
-              Partida
-            </button>
-          )}
-          {endless && (
-            <button id="mp-open" type="button" onClick={openMultiplayer}>
-              Multijugador
-            </button>
-          )}
-          {!endless && (
-            <button id="teleport" type="button">
-              Ir al restaurante
-            </button>
-          )}
-          {!endless && (
-            <button
-              id="endless-jump"
-              type="button"
-              onClick={() => {
-                window.location.href = '/seguir'
-              }}
-            >
-              Mundo infinito
-            </button>
-          )}
-          {!endless && (
-            <button
-              id="sled-jump"
-              type="button"
-              onClick={() => {
-                window.location.href = '/seguir?sled=1'
-              }}
-            >
-              Bajar en trineo
-            </button>
-          )}
-          <button id="light-open" type="button">
-            {endless ? 'Luz y hora' : 'Luz'}
-          </button>
+            {!endless && (
+              <button id="teleport" type="button" className="menu-wide">
+                Ir al restaurante
+              </button>
+            )}
+            {!endless && (
+              <button
+                id="endless-jump"
+                type="button"
+                className="menu-wide"
+                onClick={() => {
+                  window.location.href = '/seguir'
+                }}
+              >
+                Mundo infinito
+              </button>
+            )}
+          </div>
           <div id="atmo-editor">
             <div className="ice-title">Niebla</div>
             <label className="ice-row">
