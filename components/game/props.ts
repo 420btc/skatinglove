@@ -319,6 +319,7 @@ export type StoryPlan = {
   logs: { s: number; z: number }[];
   snowmen: { s: number; z: number }[];
   trees: { s: number; z: number }[];
+  houses: { s: number; z: number; row: number }[];
   arch: number | null;
 };
 
@@ -353,21 +354,39 @@ export function planStory(z0: number): StoryPlan {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 6, 34) });
   }
   const arch = ARCHES.find((z) => z >= z0 && z < z0 + 40) ?? null;
-  return { cabins, lamps, logs, snowmen: [], trees: [], arch };
+  return { cabins, lamps, logs, snowmen: [], trees: [], houses: [], arch };
 }
 
 // decorado del mundo infinito: menos casas que en la historia y sin arcos,
-// pero con más troncos y muñecos de nieve sueltos por las orillas
-export function planEndless(z0: number): StoryPlan {
+// pero con más troncos y muñecos de nieve sueltos por las orillas. El bioma
+// decide cuántas casas de ciudad aparecen en cada tramo.
+export function planEndless(z0: number, biome?: any): StoryPlan {
   const rand = rngFor(Math.abs(z0) * 613 + 7);
+  const town = biome && Number.isFinite(biome.houses) ? biome.houses : 0;
   const cabins: { s: number; z: number }[] = [];
-  if (rand() < 0.42) cabins.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 8, 32) });
+  // en la ciudad las casas del bioma sustituyen a las cabañas sueltas
+  if (town === 0 && rand() < 0.42) cabins.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 8, 32) });
   const lamps: { s: number; z: number }[] = [];
   // una farola en cada orilla en todos los tramos: la noche del río infinito
   // queda alumbrada de forma continua de principio a fin
   lamps.push({ s: -1, z: z0 + rr(rand, 5, 15) });
   lamps.push({ s: 1, z: z0 + rr(rand, 22, 36) });
   if (rand() < 0.45) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 16, 24) });
+  // ciudad: hileras de casas en las dos orillas, repartidas a lo largo del
+  // tramo; la primera fila mira al río y la segunda queda detrás
+  const houses: { s: number; z: number; row: number }[] = [];
+  if (town > 0) {
+    const perSide = Math.ceil(town / 2);
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < perSide; k++) {
+        const z = Math.min(
+          z0 + L - 2.5,
+          Math.max(z0 + 2.5, z0 + ((k + 0.5) / perSide) * L + rr(rand, -2.2, 2.2)),
+        );
+        houses.push({ s, z, row: k % 2 });
+      }
+    }
+  }
   const logs: { s: number; z: number }[] = [];
   for (let k = 1 + ((rand() * 2) | 0); k--; ) {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
@@ -379,13 +398,65 @@ export function planEndless(z0: number): StoryPlan {
   }
   const trees: { s: number; z: number }[] = [];
   if (rand() < 0.4) trees.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 6, 34) });
-  return { cabins, lamps, logs, snowmen, trees, arch: null };
+  return { cabins, lamps, logs, snowmen, trees, houses, arch: null };
 }
 
 // cabaña suelta para islotes: sin patio aleatorio y con orientación libre
 const NO_YARD = () => 1;
 export function islandCabin(parent, x, y, z, ry = 0) {
   cabin(parent, x, z, 1, NO_YARD, ry, y);
+}
+
+// ——— casa compacta de ciudad ———
+// Versión ligera de la cabaña (unas 10 mallas) para poder poblar una ciudad
+// sin cargar la escena: cuerpo, tejado, nieve, ventanas, puerta y farolillo.
+function townHouse(parent, x, z, s, rand, chunk = -1) {
+  const g = new T.Group();
+  g.position.set(x, 0.7, z);
+  // la fachada (+Z local) mira siempre al río
+  g.rotation.y = (-s * Math.PI) / 2;
+  parent.add(g);
+  const W = rr(rand, 3, 4.3),
+    D = rr(rand, 2.5, 3.3),
+    H = rr(rand, 2.1, 3.5),
+    RH = rr(rand, 0.9, 1.25),
+    wall = rand() < 0.5 ? woodM : woodL;
+  part(g, BOX, trimM, 0, 0.14, 0, W + 0.18, 0.28, D + 0.18);
+  part(g, BOX, wall, 0, H / 2 + 0.25, 0, W, H, D);
+  part(g, ROOF, roofM, 0, H + 0.25, 0, W + 0.55, RH, D + 0.55);
+  soft(part(g, BOX, snowM, 0, H + 0.25 + RH, 0, W + 0.16, 0.09, D + 0.16));
+  // ventanas cálidas: una o dos plantas según la altura
+  const wy = H > 2.8 ? 1.35 : 1.5;
+  part(g, BOX, trimM, -W * 0.24, wy, D / 2 + 0.03, 1.02, 0.9, 0.08);
+  part(g, BOX, glassM, -W * 0.24, wy, D / 2 + 0.075, 0.84, 0.72, 0.08);
+  if (H > 2.8) {
+    part(g, BOX, trimM, -W * 0.24, H - 0.35, D / 2 + 0.03, 1.02, 0.8, 0.08);
+    part(g, BOX, glassM, -W * 0.24, H - 0.35, D / 2 + 0.075, 0.84, 0.62, 0.08);
+  }
+  // puerta y farolillo de la entrada
+  part(g, BOX, trimM, W * 0.28, 1.15, D / 2 + 0.03, 0.84, 1.9, 0.08);
+  part(g, BOX, woodD, W * 0.28, 1.13, D / 2 + 0.075, 0.7, 1.74, 0.08);
+  soft(part(g, BOX, glassM, W * 0.28, 2.16, D / 2 + 0.14, 0.18, 0.24, 0.14));
+  // chimenea con su capa de nieve
+  part(g, BOX, woodD, W * 0.22, H + 0.6, -D * 0.22, 0.46, 1.4, 0.46);
+  soft(part(g, BOX, snowM, W * 0.22, H + 1.32, -D * 0.22, 0.56, 0.08, 0.56));
+  // guirnalda corta en la fachada (una sola malla instanciada; no en todas)
+  if (rand() < 0.5)
+    stringLights(g, -W / 2 + 0.1, H + 0.18, D / 2 + 0.05, W / 2 - 0.1, H + 0.18, D / 2 + 0.05, 0.1, 6, 0.045);
+  // la ventana de la casa alimenta el pool de luces cálidas de la noche
+  registerLamp(chunk, x - s * 2, 2.2, z);
+  addObstacle(chunk, x, z, 2.1);
+}
+
+// construye las casas de un tramo de ciudad en su propio grupo (para poder
+// ocultarlas por distancia sin tocar el resto del tramo)
+export function buildTown(parent, houses, chunk = -1) {
+  for (const h of houses) {
+    const rand = rngFor(Math.abs(h.z * 563 + h.s * 97 + h.row * 31) | 0);
+    const off = h.row ? rr(rand, 11, 15.5) : rr(rand, 5, 7.6);
+    const x = cx(h.z) + h.s * (hw(h.z) + off);
+    townHouse(parent, x, h.z, h.s, rand, chunk);
+  }
 }
 
 export function buildStory(parent, plan: StoryPlan, chunk = -1) {

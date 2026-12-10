@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
-import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld } from './world';
+import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook } from './characters';
 import {
@@ -347,7 +347,7 @@ function spawnParkAhead(kind: 'rail' | 'quarter') {
   if (!endlessMode) return;
   const fx = Math.sin(h),
     fz = Math.cos(h);
-  // ningún tramo de la pieza puede caer sobre un islote
+  // ningún tramo de la pieza puede caer sobre un islote ni sobre agua abierta
   const blocked = (ax, az, bx, bz, pad) => {
     for (const a of islands) {
       const ex = bx - ax,
@@ -355,6 +355,10 @@ function spawnParkAhead(kind: 'rail' | 'quarter') {
         l2 = ex * ex + ez * ez || 1,
         u = Math.max(0, Math.min(1, ((a.x - ax) * ex + (a.z - az) * ez) / l2));
       if (Math.hypot(a.x - (ax + ex * u), a.z - (az + ez * u)) < a.r + pad) return true;
+    }
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6;
+      if (waterAt(ax + (bx - ax) * u, az + (bz - az) * u)) return true;
     }
     return false;
   };
@@ -403,6 +407,13 @@ let air = null,
   fallen = 0,
   // flexión actual de cada rodilla (se suaviza con ~70 ms de transición)
   kneeBend = [0.12, 0.12];
+// caída al agua del hielo roto: temporizador de hundimiento y último punto
+// seguro sobre el que reaparecer (el río infinito lo actualiza a cada paso)
+const WATER_FALL = 0.9;
+let waterT = 0,
+  safeX = 0,
+  safeZ = 0,
+  safeH = Math.PI;
 // espiral: truco de suelo sobre una sola pierna (-1 = inactivo)
 let spiral = -1;
 // repetir la espiral suma segundos a la duración en curso, sin reiniciar la pose
@@ -716,6 +727,7 @@ function spawnBesideHost(spawn) {
   setTrickMenu(false);
   setParkMenu(false);
   placeEndlessCamera();
+  resetWaterFall();
   syncEndlessBiome();
   primeEndlessChunks();
   clock.getDelta();
@@ -750,6 +762,7 @@ function applyEndlessState(saved) {
   resetHannaCare();
   resetHannaBones(x, z);
   placeEndlessCamera();
+  resetWaterFall();
   syncEndlessBiome();
   primeEndlessChunks();
 }
@@ -780,6 +793,7 @@ function resetEndlessState() {
   resetHannaCare();
   resetHannaBones(x, z);
   placeEndlessCamera();
+  resetWaterFall();
   syncEndlessBiome();
   primeEndlessChunks();
 }
@@ -792,8 +806,9 @@ function updateEndless(dt, t) {
     if (el) el.textContent = b.name;
     say(b.name, 3.2, true);
   }
-  // niebla y temperatura de color por bioma, suavizadas
-  const k = 1 - Math.exp(-0.7 * dt);
+  // niebla y temperatura de color por bioma, suavizadas: las zonas ahora son
+  // más cortas, así que el cambio llega algo antes que con el ritmo anterior
+  const k = 1 - Math.exp(-1.1 * dt);
   endlessFogNear += (b.fogNear - endlessFogNear) * k;
   endlessFogFar += (b.fogFar - endlessFogFar) * k;
   endlessFogColor.lerp(endlessFogTarget.setHex(b.fogColor), k);
@@ -852,7 +867,7 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
-  if (stopped || arriving || photoCine || fallen) return;
+  if (stopped || arriving || photoCine || fallen || waterT > 0) return;
   if (duoLocked()) return;
   // en el quarter se puede saltar antes del labio: el impulso crece con la altura
   if (ramp) {
@@ -1007,6 +1022,63 @@ function land(impact = 0.5) {
   }
   for (let j = 0; j < 10; j++) glints[j % 2].add(x + rnd(-1, 1), z + rnd(-1, 1));
   air = null;
+}
+// ——— caída al agua del hielo roto ———
+function startWaterFall() {
+  if (waterT > 0) return;
+  waterT = WATER_FALL;
+  vx = vz = 0;
+  endGroundSpin(true);
+  spiral = -1;
+  // la pose de caída acompaña al hundimiento
+  fallen = Math.max(fallen, WATER_FALL);
+  // salpicón de nieve y hielo en el punto de entrada
+  burst(x, z, 0, 0, 30, 2.2);
+  for (let j = 0; j < 24; j++) {
+    const a = R() * TAU,
+      d = rnd(0.3, 1.4);
+    flakes.add(x + Math.cos(a) * d, z + Math.sin(a) * d);
+  }
+  say('¡Al agua!', 2.2);
+}
+function resetWaterFall() {
+  waterT = 0;
+  safeX = x;
+  safeZ = z;
+  safeH = h;
+}
+function respawnFromWater() {
+  // si el punto seguro quedó dentro del agua (p. ej. al cargar una partida),
+  // busca hielo firme cerca para no caer en bucle
+  let rx = safeX,
+    rz = safeZ;
+  if (waterAt(rx, rz)) {
+    outer: for (let r = 1.5; r <= 16; r += 1.5) {
+      for (let a = 0; a < TAU; a += Math.PI / 4) {
+        const nx = safeX + Math.cos(a) * r,
+          nz = safeZ + Math.sin(a) * r,
+          lim = hw(nz) - 0.9;
+        if (Math.abs(nx - cx(nz)) > lim) continue;
+        if (!waterAt(nx, nz)) {
+          rx = nx;
+          rz = nz;
+          break outer;
+        }
+      }
+    }
+  }
+  x = rx;
+  z = rz;
+  h = safeH;
+  vx = vz = y = vy = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  spiral = -1;
+  groundSpin = null;
+  tilt = 0;
+  gyaw = 0;
+  girl.position.set(x, 0, z);
 }
 // ——— piruetas de suelo (camel y sentada) ———
 function startGroundSpin(kind) {
@@ -1299,7 +1371,7 @@ function tick() {
       push = Math.hypot(hit.x - x, hit.z - z) > 1.5 ? 1 : 0;
     }
   }
-  if (fallen || arriving || introActive || photoCine) turn = push = 0;
+  if (fallen || waterT > 0 || arriving || introActive || photoCine) turn = push = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {
@@ -1524,7 +1596,9 @@ function tick() {
   } else turboFx = 0;
   // pareja de la mano: si soy el seguidor me pego al que impulsa
   if (endlessMode && !photoCine && !arriving && !introActive) updateDuo(dt);
-  girl.position.set(x, y, z);
+  // hundimiento en el agua: se hunde un par de metros antes de reaparecer
+  const sink = waterT > 0 ? (1 - waterT / WATER_FALL) * 1.7 : 0;
+  girl.position.set(x, y - sink, z);
   // el grind de lado gira el cuerpo cruzado sobre la barra
   const yawTarget = grind && grind.style === 2 ? -0.95 : 0;
   gyaw += (yawTarget - gyaw) * (1 - Math.exp(-10 * dt));
@@ -1833,6 +1907,8 @@ function tick() {
   }
   // el descarte respeta la precarga: no se borra lo que acaba de crearse
   for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
+  // las casas de ciudad se ocultan cuando el tramo queda lejos
+  updateTownCulling(x, z);
   for (const a of islands) {
     const dx = x - a.x,
       dz = z - a.z,
@@ -1847,6 +1923,23 @@ function tick() {
       z = a.z + nz * a.r;
       vx -= 1.4 * vn * nx;
       vz -= 1.4 * vn * nz;
+    }
+  }
+  // hielo roto: pisar el agua hace caer a la patinadora; el resto del río se
+  // comporta como siempre. El respawn devuelve al último punto seguro.
+  if (endlessMode && waterT <= 0 && y === 0 && !fallen && !grind && !ramp && !arriving && !photoCine) {
+    if (waterAt(x, z)) startWaterFall();
+    else {
+      safeX = x;
+      safeZ = z;
+      safeH = h;
+    }
+  }
+  if (waterT > 0) {
+    waterT -= dt;
+    if (waterT <= 0) {
+      waterT = 0;
+      respawnFromWater();
     }
   }
   fallen = Math.max(0, fallen - dt);

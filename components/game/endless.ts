@@ -6,7 +6,6 @@ import { defaultCx, defaultHw } from './core';
 export const ENDLESS_START = -1100;
 const RAMP_START = 200; // a partir de aquí empiezan las curvas fuertes
 const RAMP_END = 1400;
-const ZONE_LENGTH = 500; // cada 500 m cambia el bioma
 
 const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -42,6 +41,10 @@ export type Biome = {
   rock: number;
   reed: number;
   crystal: number;
+  houses: number; // casas de ciudad por tramo de 40 m
+  island: number; // densidad de islotes dentro del cauce
+  breakup: number; // rotura del hielo: 0 = intacto, 1 = agua abierta y témpanos
+  meters: number; // duración exacta de la zona en metros
   fogNear: number;
   fogFar: number;
   fogColor: number;
@@ -49,17 +52,23 @@ export type Biome = {
   exposure: number;
 };
 
+// biomas con perfiles bien distintos: bosque cerrado, cañón de roca, ciudad,
+// aurora, archipiélago, niebla, hielo roto, atardecer y ventisca
 export const BIOMES: Biome[] = [
   {
     id: 'bosque',
     name: 'Bosque helado',
-    tree: 1,
-    bush: 1,
-    rock: 1,
+    tree: 1.25,
+    bush: 1.1,
+    rock: 0.8,
     reed: 1,
     crystal: 0,
-    fogNear: 65,
-    fogFar: 130,
+    houses: 0,
+    island: 1,
+    breakup: 0,
+    meters: 360,
+    fogNear: 55,
+    fogFar: 120,
     fogColor: 0x7d93b8,
     sun: 0xffe9cf,
     exposure: 1,
@@ -67,80 +76,194 @@ export const BIOMES: Biome[] = [
   {
     id: 'canon',
     name: 'Cañón de hielo',
-    tree: 0.35,
-    bush: 0.5,
-    rock: 1.9,
-    reed: 0.4,
-    crystal: 0.5,
-    fogNear: 58,
-    fogFar: 118,
+    tree: 0.2,
+    bush: 0.4,
+    rock: 2.4,
+    reed: 0.3,
+    crystal: 0.9,
+    houses: 0,
+    island: 0.6,
+    breakup: 0,
+    meters: 280,
+    fogNear: 46,
+    fogFar: 102,
     fogColor: 0x8fa8c8,
     sun: 0xdfe8ff,
-    exposure: 0.96,
+    exposure: 0.92,
+  },
+  {
+    id: 'ciudad',
+    name: 'Ciudad nevada',
+    tree: 0.3,
+    bush: 0.4,
+    rock: 0.3,
+    reed: 0.4,
+    crystal: 0,
+    houses: 8,
+    island: 0.4,
+    breakup: 0,
+    meters: 400,
+    fogNear: 72,
+    fogFar: 168,
+    fogColor: 0x8b9cba,
+    sun: 0xffd8ae,
+    exposure: 1.06,
   },
   {
     id: 'aurora',
     name: 'Cielo de aurora',
     tree: 0.7,
-    bush: 0.8,
-    rock: 0.6,
-    reed: 1.2,
-    crystal: 1.2,
-    fogNear: 46,
-    fogFar: 108,
-    fogColor: 0x5f7fa8,
-    sun: 0xbfffe8,
-    exposure: 1.1,
+    bush: 0.9,
+    rock: 0.5,
+    reed: 1.3,
+    crystal: 1.8,
+    houses: 0,
+    island: 0.8,
+    breakup: 0,
+    meters: 300,
+    fogNear: 36,
+    fogFar: 96,
+    fogColor: 0x4f7099,
+    sun: 0xb9ffe6,
+    exposure: 1.16,
+  },
+  {
+    id: 'islas',
+    name: 'Archipiélago helado',
+    tree: 1.5,
+    bush: 1.3,
+    rock: 0.7,
+    reed: 1.5,
+    crystal: 0.3,
+    houses: 0,
+    island: 2.3,
+    breakup: 0,
+    meters: 340,
+    fogNear: 48,
+    fogFar: 126,
+    fogColor: 0x6f8fb5,
+    sun: 0xd6ffe8,
+    exposure: 1.06,
   },
   {
     id: 'niebla',
     name: 'Niebla densa',
-    tree: 0.8,
-    bush: 0.9,
+    tree: 0.75,
+    bush: 1,
     rock: 0.7,
-    reed: 1.1,
-    crystal: 0.2,
-    fogNear: 18,
-    fogFar: 68,
-    fogColor: 0xb8c6dc,
+    reed: 1.2,
+    crystal: 0.1,
+    houses: 0,
+    island: 1.1,
+    breakup: 0,
+    meters: 250,
+    fogNear: 10,
+    fogFar: 46,
+    fogColor: 0xc3d0e2,
     sun: 0xf2f4ff,
-    exposure: 0.9,
+    exposure: 0.88,
+  },
+  {
+    id: 'rotos',
+    name: 'Hielo quebrado',
+    tree: 0.3,
+    bush: 0.4,
+    rock: 0.8,
+    reed: 0.5,
+    crystal: 0.4,
+    houses: 0,
+    island: 0.7,
+    breakup: 1,
+    meters: 310,
+    fogNear: 42,
+    fogFar: 98,
+    fogColor: 0x9db6cf,
+    sun: 0xcfe6ff,
+    exposure: 0.95,
   },
   {
     id: 'atardecer',
     name: 'Atardecer',
     tree: 0.6,
-    bush: 0.7,
+    bush: 0.8,
     rock: 0.9,
-    reed: 1,
+    reed: 0.9,
     crystal: 0,
-    fogNear: 52,
-    fogFar: 150,
-    fogColor: 0xd39a8a,
-    sun: 0xffc08a,
-    exposure: 1.08,
+    houses: 0,
+    island: 0.9,
+    breakup: 0,
+    meters: 300,
+    fogNear: 62,
+    fogFar: 172,
+    fogColor: 0xd3907f,
+    sun: 0xffb37a,
+    exposure: 1.14,
   },
   {
     id: 'ventisca',
     name: 'Ventisca',
-    tree: 0.5,
-    bush: 0.6,
-    rock: 1,
-    reed: 0.7,
-    crystal: 0.3,
-    fogNear: 26,
-    fogFar: 84,
-    fogColor: 0xc7d6ea,
-    sun: 0xeaf0ff,
-    exposure: 0.85,
+    tree: 0.35,
+    bush: 0.5,
+    rock: 1.2,
+    reed: 0.5,
+    crystal: 0.2,
+    houses: 0,
+    island: 0.6,
+    breakup: 0,
+    meters: 260,
+    fogNear: 16,
+    fogFar: 60,
+    fogColor: 0xd6e2f2,
+    sun: 0xe6eeff,
+    exposure: 0.72,
   },
 ];
+
+// ——— agenda de zonas ———
+// Cada bioma dura exactamente sus metros; al completar una vuelta el orden
+// rota para que el río no repita siempre la misma secuencia. Los primeros
+// 200 m (salida) son siempre bosque.
+const BIOME_ORDER = [
+  'canon',
+  'ciudad',
+  'aurora',
+  'islas',
+  'niebla',
+  'rotos',
+  'atardecer',
+  'ventisca',
+  'bosque',
+];
+const ZONE_LIMIT = 500000; // agenda precalculada de sobra para una partida
+const ZONES: { start: number; biome: Biome }[] = (() => {
+  const byId = new Map(BIOMES.map((b) => [b.id, b]));
+  const out: { start: number; biome: Biome }[] = [];
+  let d = RAMP_START;
+  let lap = 0;
+  while (d < ZONE_LIMIT) {
+    const shift = (lap * 4) % BIOME_ORDER.length;
+    for (let k = 0; k < BIOME_ORDER.length && d < ZONE_LIMIT; k++) {
+      const b = byId.get(BIOME_ORDER[(k + shift) % BIOME_ORDER.length]);
+      if (!b) continue;
+      out.push({ start: d, biome: b });
+      d += b.meters;
+    }
+    lap++;
+  }
+  return out;
+})();
 
 export function biomeAtDistance(distance) {
   const d = Math.max(0, distance);
   if (d < RAMP_START) return BIOMES[0];
-  const index = (Math.floor((d - RAMP_START) / ZONE_LENGTH) + 1) % BIOMES.length;
-  return BIOMES[index];
+  let lo = 0,
+    hi = ZONES.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ZONES[mid].start <= d) lo = mid;
+    else hi = mid - 1;
+  }
+  return ZONES[lo].biome;
 }
 export function biomeAtZ(z) {
   return biomeAtDistance(endlessDistance(z));
