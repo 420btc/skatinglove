@@ -48,8 +48,9 @@ type Avatar = {
 const avatars = new Map<string, Avatar>();
 let selfId: string | null = null;
 const FALLBACK_COLOR = '#9fe3ff';
-// verdes distintos por plaza (nada de azul), como los colores del personaje antiguo
-const HOODIE_COLORS = ['#2ecc71', '#27ae60', '#57d98a', '#0e9f6e'];
+// un color distinto por plaza: verde, azul, violeta y ámbar; así nunca hay dos
+// jugadores del mismo color en la sala
+const HOODIE_COLORS = ['#2ecc71', '#2b59ff', '#8b5cf6', '#f59e0b'];
 // búfer de interpolación: con estados a 30 Hz basta con ~80 ms para suavizar
 // el jitter sin sumar latencia perceptible
 const INTERP_DELAY = 80;

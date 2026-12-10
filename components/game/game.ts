@@ -628,7 +628,15 @@ function updateDuo(dt: number) {
     return;
   }
   // sin pareja: hay que estar cerca un rato, los dos casi parados
-  const near = info && !info.a && info.sp < 4 && info.dist < DUO_NEAR && y === 0 && !fallen;
+  const mySpeed = Math.hypot(vx, vz);
+  const near =
+    info &&
+    !info.a &&
+    info.sp < 4 &&
+    mySpeed < 3 &&
+    info.dist < DUO_NEAR &&
+    y === 0 &&
+    !fallen;
   if (!near) {
     duoPairT = Math.max(0, duoPairT - dt * 2);
     showDuoRing(false);

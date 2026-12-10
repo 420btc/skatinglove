@@ -302,7 +302,7 @@ let pendingTint: number | null = null;
 let tintAppliedSlot: number | null = null;
 const localTintRecs: any[] = [];
 
-// tiñe el modelo local con el verde de su plaza (o lo restaura con null)
+// tiñe el modelo local con el color de su plaza (o lo restaura con null)
 function applyLocalTint(slot: number | null) {
   if (!alejandra) {
     pendingTint = slot;
@@ -348,8 +348,9 @@ export function setMultiplayerLook(on: boolean, slot = 0) {
   }
 }
 
-// verdes distintos por plaza para distinguir a cada jugador
-const AVATAR_HUES = [142, 112, 92, 168];
+// un color distinto por plaza: verde, azul, violeta y ámbar, para que nunca
+// haya dos jugadores del mismo color en la sala
+const AVATAR_HUES = [142, 215, 275, 30];
 const avatarTexCache = new Map<number, T.Texture>();
 
 function hslToRgb(h: number, s: number, l: number) {
@@ -447,8 +448,12 @@ export function createAlejandraRig(slot = 0) {
   const holder = new T.Group();
   holder.rotation.order = 'YXZ';
   const inner = SkeletonUtils.clone(alejandra.root);
+  // el clon hereda la visibilidad del modelo local: si aún estaba oculto,
+  // el avatar remoto quedaría invisible; se fuerza visible siempre
+  inner.visible = true;
   inner.traverse((o: any) => {
     if (o.isMesh) {
+      o.visible = true;
       o.castShadow = false;
       o.receiveShadow = false;
       o.frustumCulled = false;
