@@ -455,6 +455,11 @@ const GROUND_SPINS = {
 // repetir la sentada suma segundos a la pirueta en curso
 const SPIN_EXTRA = 3;
 let groundSpin = null;
+// velocidad angular actual de la sentada y último puntero del ratón para
+// derivar la velocidad del arrastre (rápido = gira rápido, lento = gira lento)
+let sitSpinVel = 0,
+  sitPtrX = 0,
+  sitPtrOn = false;
 // acumuladores del rastro de nieve propio de la camel
 let camelFx = 0,
   camelSparkFx = 0;
@@ -1214,7 +1219,9 @@ function startGroundSpin(kind) {
   }
   endGroundSpin(true);
   spiral = -1;
-  groundSpin = { kind, t: 0, angle: 0, dur: GROUND_SPINS[kind].duration, w: 0 };
+  sitSpinVel = 0;
+  sitPtrOn = false;
+  groundSpin = { kind, t: 0, angle: 0, dur: GROUND_SPINS[kind].duration, w: 0, dir: 1 };
   steer = 0;
   feet = [null, null];
   burst(x, z, 0, 0, 18, 1.6);
@@ -1457,13 +1464,37 @@ function tick() {
   if (groundSpin) {
     const cfg = GROUND_SPINS[groundSpin.kind];
     groundSpin.t += dt;
+    // la sentada gira despacio y se modula arrastrando el ratón o el dedo:
+    // gesto rápido = algo más de vueltas, gesto lento = apenas gira
+    if (groundSpin.kind === 'sit') {
+      // giro base lento continuo; el ratón manda como sobre el hielo: mantener
+      // el cursor a un lado gira sin parar y el arrastre rápido suma velocidad
+      let vel = 0.7 * groundSpin.dir;
+      if (ptr) {
+        ray.setFromCamera(ptr, cam);
+        if (ray.ray.intersectPlane(floor, hit)) {
+          const a = Math.atan2(hit.x - x, hit.z - z) - h,
+            err = Math.atan2(Math.sin(a), Math.cos(a)),
+            turnLike = Math.abs(err) < 0.06 ? 0 : Math.max(-1, Math.min(1, err * 2.2)),
+            dx = sitPtrOn ? ptr.x - sitPtrX : 0,
+            drag = Math.max(-1, Math.min(1, -(dx / Math.max(0.001, dt)) * 0.3)),
+            v = turnLike * 2.2 + drag;
+          if (Math.abs(v) > 0.12) vel = Math.max(-2.6, Math.min(2.6, v));
+        }
+      }
+      sitPtrX = ptr ? ptr.x : 0;
+      sitPtrOn = !!ptr;
+      if (Math.abs(vel) > 0.01) groundSpin.dir = Math.sign(vel);
+      sitSpinVel += (vel - sitSpinVel) * (1 - Math.exp(-8 * dt));
+    } else sitSpinVel = 0;
     // envolvente con peso suavizado: al sumar segundos no hay corte ni reinicio
     const target = Math.min(
       1,
       Math.min(groundSpin.t / 0.35, Math.max(0, (groundSpin.dur - groundSpin.t) / 0.3)),
     );
     groundSpin.w += (target - groundSpin.w) * Math.min(1, dt * 16);
-    groundSpin.angle += cfg.speed * Math.max(0, groundSpin.w) * dt;
+    const rate = groundSpin.kind === 'sit' ? sitSpinVel : cfg.speed * groundSpin.dir;
+    groundSpin.angle += rate * Math.max(0, groundSpin.w) * dt;
     // nieve de la camel: un anillo de copos y chispas que dibuja el giro,
     // distinto al abanico lateral que levantan las curvas
     if (groundSpin.kind === 'camel' && y === 0 && !fallen && groundSpin.w > 0.25) {
@@ -1546,7 +1577,8 @@ function tick() {
   // suavizado del giro: entra rápido y se suelta algo más lento
   const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
   steer += (turn - steer) * steerK;
-  h += y ? 0 : steer * dt * 4.5;
+  // durante las piruetas de suelo el rumbo no se gira: el giro lo marca la pirueta
+  h += y || groundSpin ? 0 : steer * dt * 4.5;
   const fx = Math.sin(h),
     fz = Math.cos(h);
   let f = vx * fx + vz * fz,
@@ -1816,8 +1848,9 @@ function tick() {
         Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
         Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
       : 0;
-  // durante el Biellmann giratorio el cuerpo no se balancea hacia el lado
-  const poseLean = air && air.pose === 'KeyF' && air.pt > 0 ? 0 : 1;
+  // durante el Biellmann giratorio y las piruetas de suelo el cuerpo no se
+  // balancea hacia el lado: solo rota sobre sí mismo
+  const poseLean = (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin ? 0 : 1;
   body.rotation.set(
     Math.min(sp * 0.03, 0.3),
     rigSway * 0.5,
