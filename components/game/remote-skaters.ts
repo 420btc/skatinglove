@@ -4,8 +4,9 @@
 import * as T from 'three';
 import { scene } from './core';
 import { buildModern } from './skater';
-import { createAlejandraRig, isAlejandraReady, alignRigFeet } from './characters';
+import { createAlejandraRig, isAlejandraReady, alignRigFeet, ensureSledClips } from './characters';
 import { markRemote } from './effects';
+import { createSledInstance } from './sled';
 
 type NetState = {
   x: number;
@@ -18,6 +19,8 @@ type NetState = {
   r: number;
   l?: string;
   c?: number;
+  // trineo: 0 sin montar, 1 montando, 2 deslizándose, 3 bajándose
+  sl?: number;
 };
 
 type Sample = NetState & { t: number };
@@ -27,9 +30,15 @@ type Avatar = {
   name: string;
   online: boolean;
   root: T.Group;
+  // el balanceo lateral del trineo inclina modelo y trineo, no la etiqueta
+  lean: T.Group;
   // modelo 3D riggeado (preferido) y respaldo procedural mientras carga
   rig: any;
   model: ReturnType<typeof buildModern> | null;
+  // trineo propio de este avatar, visible cuando publica sl > 0
+  sled: ReturnType<typeof createSledInstance> | null;
+  roll: number;
+  wasSled: boolean;
   sprite: T.Sprite;
   bubble: T.Sprite | null;
   bubbleUntil: number;
@@ -204,9 +213,12 @@ function createAvatar(player: { id: string; name: string; color: string }) {
   const rig = createAlejandraRig(slot >= 0 ? slot : 0);
   const root = new T.Group();
   root.rotation.order = 'YXZ';
+  const lean = new T.Group();
+  lean.rotation.order = 'YXZ';
+  root.add(lean);
   let model: ReturnType<typeof buildModern> | null = null;
   if (rig) {
-    root.add(rig.root);
+    lean.add(rig.root);
   } else {
     model = buildModern({
       color: HOODIE_COLORS[slot >= 0 ? slot : 0] || player.color || FALLBACK_COLOR,
@@ -220,7 +232,7 @@ function createAvatar(player: { id: string; name: string; color: string }) {
         o.receiveShadow = false;
       }
     });
-    root.add(model.group);
+    lean.add(model.group);
   }
 
   const sprite = makeLabel(player.name);
@@ -234,8 +246,12 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     name: player.name,
     online: true,
     root,
+    lean,
     rig,
     model,
+    sled: null,
+    roll: 0,
+    wasSled: false,
     sprite,
     bubble: null,
     bubbleUntil: 0,
@@ -271,7 +287,7 @@ function disposeAvatar(av: Avatar) {
   disposeSprite(av.sprite);
   if (av.bubble) disposeSprite(av.bubble);
   if (av.rig) {
-    av.root.remove(av.rig.root);
+    av.lean.remove(av.rig.root);
     // materiales clonados por avatar; las texturas teñidas son caché compartida
     av.rig.root.traverse((o: any) => {
       if (!o.isMesh) return;
@@ -279,6 +295,11 @@ function disposeAvatar(av: Avatar) {
       for (const m of mats) if (m && m.dispose) m.dispose();
     });
     av.rig = null;
+  }
+  if (av.sled) {
+    // las geometrías y materiales del trineo son compartidos por los clones
+    av.lean.remove(av.sled.root);
+    av.sled = null;
   }
   disposeModel(av.model);
   av.model = null;
@@ -296,7 +317,7 @@ function ensureRig(av: Avatar) {
     av.model = null;
   }
   av.rig = rig;
-  av.root.add(rig.root);
+  av.lean.add(rig.root);
   av.sprite.position.y = 3.15;
 }
 
@@ -376,6 +397,7 @@ export function applyMpStates(list) {
     if (!av) continue;
     av.link = typeof s.l === 'string' ? s.l : '';
     av.circle = Number(s.c) || 0;
+    const sl = s.sl === 1 || s.sl === 2 || s.sl === 3 ? s.sl : 0;
     const last = av.samples[av.samples.length - 1];
     if (
       last &&
@@ -385,7 +407,8 @@ export function applyMpStates(list) {
       Math.abs(last.h - s.h) < 0.0001 &&
       last.a === s.a &&
       last.g === s.g &&
-      last.r === (s.r === 1 || s.r === 2 ? s.r : 0)
+      last.r === (s.r === 1 || s.r === 2 ? s.r : 0) &&
+      last.sl === sl
     ) {
       av.lastSeen = now;
       av.online = true;
@@ -403,6 +426,7 @@ export function applyMpStates(list) {
       r: s.r === 1 || s.r === 2 ? s.r : 0,
       l: av.link,
       c: av.circle,
+      sl,
     });
     if (av.samples.length > 8) av.samples.splice(0, av.samples.length - 8);
     av.lastSeen = now;
@@ -443,12 +467,14 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const stale = now - av.lastSeen;
     if (stale > 15000) {
       av.root.visible = false;
+      av.sled?.setVisible(false);
       av.trail.left = null;
       av.trail.right = null;
       continue;
     }
     if (!av.online && stale > 5000) {
       av.root.visible = false;
+      av.sled?.setVisible(false);
       av.trail.left = null;
       av.trail.right = null;
       continue;
@@ -456,6 +482,17 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const sample = sampleAt(av, target);
     if (!sample) continue;
     const { a, b, u } = sample;
+    const latest = av.samples[av.samples.length - 1];
+    const sledPhase = latest.sl || 0;
+    const sledOn = sledPhase > 0;
+    if (sledOn !== av.wasSled) {
+      av.wasSled = sledOn;
+      av.trail.left = null;
+      av.trail.right = null;
+    }
+    // el trineo se crea la primera vez que este jugador lo usa, para no
+    // cargar el GLB ni clonarlo si nadie de la sala baja en trineo
+    if (sledOn && !av.sled) av.sled = createSledInstance(av.lean, { shadows: false });
     const lerp = (p: number, q: number) => p + (q - p) * u;
     const x = lerp(a.x, b.x);
     const z = lerp(a.z, b.z);
@@ -468,6 +505,14 @@ export function updateRemoteSkaters(dt: number, time: number) {
     av.root.visible = true;
     av.root.position.set(x, y, z);
     av.root.rotation.y = h;
+    // el estado remoto no trae el balanceo: se deriva de la velocidad de giro
+    const span = (b.t - a.t) / 1000;
+    const targetRoll = sledOn
+      ? Math.max(-0.35, Math.min(0.35, (span > 0.001 ? dh / span : 0) * 0.22))
+      : 0;
+    av.roll += (targetRoll - av.roll) * (1 - Math.exp(-8 * dt));
+    av.lean.rotation.z = av.roll;
+    av.sled?.setVisible(sledOn);
 
     // ——— animación de patinaje del avatar remoto ———
     av.phase += dt * (1.8 + sp * 1.15);
@@ -477,20 +522,28 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const airborne = a.a === 1 || b.a === 1;
     // huellas sobre el hielo: dos líneas paralelas, solo en el suelo y en marcha.
     // Se generan con la posición interpolada, así que coinciden con el avatar.
+    // En trineo se separan como los listones y salen algo retrasadas, bajo la
+    // cola del trineo.
     const spinning = a.r === 1 || a.r === 2 || b.r === 1 || b.r === 2;
-    const grounded = !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning);
+    const grounded = !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning || sledOn);
     if (!grounded) {
       av.trail.left = null;
       av.trail.right = null;
     } else {
+      // al inclinarse fuerte, el listón que se levanta deja de marcar
+      if (sledOn && av.roll > 0.3) av.trail.right = null;
+      else if (sledOn && av.roll < -0.3) av.trail.left = null;
       const fx = Math.sin(h),
         fz = Math.cos(h),
-        half = 0.16,
-        step = 0.16;
-      const rx = x + fz * half,
-        rz = z - fx * half;
-      const lx = x - fz * half,
-        lz = z + fx * half;
+        half = sledOn ? 0.275 : 0.16,
+        back = sledOn ? 0.9 : 0,
+        step = sledOn ? 0.22 : 0.16;
+      const bx = x - fx * back,
+        bz = z - fz * back;
+      const rx = bx + fz * half,
+        rz = bz - fx * half;
+      const lx = bx - fz * half,
+        lz = bz + fx * half;
       const right = av.trail.right;
       if (right) {
         const d = Math.hypot(rx - right[0], rz - right[1]);
@@ -512,48 +565,76 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const spinKind = a.r === 1 || a.r === 2 ? a.r : b.r === 1 || b.r === 2 ? b.r : 0;
     ensureRig(av);
     if (av.rig) {
-      // despegues y aterrizajes puntuales
-      if (airborne && !av.wasAir) {
-        av.lockClip = 'jump_takeoff';
-        av.lockT = 0.16;
-      } else if (!airborne && av.wasAir) {
-        av.lockClip = 'jump_land';
-        av.lockT = 0.26;
+      if (sledOn) {
+        // trineo remoto: mismas poses que el jugador local (montar, deslizar
+        // según la velocidad y bajarse)
+        ensureSledClips(av.rig);
+        const clip =
+          sledPhase === 1
+            ? 'sled_mount'
+            : sledPhase === 3
+              ? 'sled_dismount'
+              : sp > 8
+                ? 'sled_downhill'
+                : sp > 2.5
+                  ? 'sled_ride'
+                  : 'sled_uphill';
+        playRigClip(av, clip, 0.16, sledPhase !== 2);
+        av.lockT = 0;
+        av.wasAir = airborne;
+      } else {
+        // despegues y aterrizajes puntuales
+        if (airborne && !av.wasAir) {
+          av.lockClip = 'jump_takeoff';
+          av.lockT = 0.16;
+        } else if (!airborne && av.wasAir) {
+          av.lockClip = 'jump_land';
+          av.lockT = 0.26;
+        }
+        av.lockT = Math.max(0, av.lockT - dt);
+        av.wasAir = airborne;
+        let clip = 'idle_glide',
+          once = false,
+          ts = 1,
+          fade = 0.18;
+        if (av.lockT > 0) {
+          clip = av.lockClip;
+          once = true;
+          fade = 0.12;
+        } else if (airborne) clip = 'jump_air';
+        else if (grinding) clip = 'grind_normal';
+        else if (spinKind === 1) clip = 'spin_camel';
+        else if (spinKind === 2) clip = 'spin_sit';
+        else if (sp > 0.5) {
+          clip = 'push';
+          // misma cadencia pausada que el modelo local de Alejandra
+          ts = Math.min(0.7, Math.max(0.4, sp / 12));
+        }
+        playRigClip(av, clip, fade, once, ts);
       }
-      av.lockT = Math.max(0, av.lockT - dt);
-      av.wasAir = airborne;
-      let clip = 'idle_glide',
-        once = false,
-        ts = 1,
-        fade = 0.18;
-      if (av.lockT > 0) {
-        clip = av.lockClip;
-        once = true;
-        fade = 0.12;
-      } else if (airborne) clip = 'jump_air';
-      else if (grinding) clip = 'grind_normal';
-      else if (spinKind === 1) clip = 'spin_camel';
-      else if (spinKind === 2) clip = 'spin_sit';
-      else if (sp > 0.5) {
-        clip = 'push';
-        // misma cadencia pausada que el modelo local de Alejandra
-        ts = Math.min(0.7, Math.max(0.4, sp / 12));
-      }
-      playRigClip(av, clip, fade, once, ts);
       av.rig.mixer.update(dt);
       alignRigFeet(av.rig);
     } else if (av.model) {
       const { legs, arms, knees, feet } = av.model;
       av.model.group.rotation.x = 0;
       av.model.group.position.y = 0;
-      if (spinKind === 1) av.model.group.rotation.x = 0.7;
+      if (sledOn) {
+        // postura sentada mientras llega el modelo riggeado
+        av.model.group.rotation.x = 0.16;
+        av.model.group.position.y = -0.2;
+      } else if (spinKind === 1) av.model.group.rotation.x = 0.7;
       else if (spinKind === 2) {
         av.model.group.rotation.x = 0.22;
         av.model.group.position.y = -0.26;
       }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
-      if (spinKind === 1) {
+      if (sledOn) {
+        legs[i].rotation.set(-1.15, 0, s * 0.12);
+        knees[i].rotation.x = 1.25;
+        feet[i].rotation.x = -0.35;
+        arms[i].rotation.set(0.25, 0, s * 0.85);
+      } else if (spinKind === 1) {
         // camel: apoyo izquierdo recto y pierna derecha extendida atrás
         if (i === 0) {
           legs[0].rotation.set(0.04, 0, 0.04);

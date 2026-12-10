@@ -55,6 +55,8 @@ export type MpLocalState = {
   // pareja de la mano (id del otro jugador) y tiempo de giros para soltarse
   l?: string;
   c?: number;
+  // trineo: 0 sin montar, 1 montando, 2 deslizándose, 3 bajándose
+  sl?: number;
 };
 
 export type MpSpawn = { x: number; z: number; h: number };
@@ -183,6 +185,7 @@ function sanitizeState(s: any): MpLocalState | null {
     r: s.r === 1 || s.r === 2 ? s.r : 0,
     l: typeof s.l === 'string' && /^p[1-9]$/.test(s.l) ? s.l : '',
     c: num(s.c, 0, 30),
+    sl: s.sl === 1 || s.sl === 2 || s.sl === 3 ? s.sl : 0,
   };
 }
 function parseMsg(raw: any) {

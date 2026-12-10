@@ -236,6 +236,8 @@ function setupAlejandra(g: any) {
     mixer,
     actions,
     current: '',
+    // el GLB de trineo ya trae los clips sled_*; el normal los recibe aparte
+    sledReady: !!actions.sled_ride,
     wasAir: false,
     wasFallen: false,
     lock: '',
@@ -494,9 +496,52 @@ export function createAlejandraRig(slot = 0) {
     mixer,
     actions,
     current: '',
+    sledReady: !!actions.sled_ride,
     footL: inner.getObjectByName('foot.L') || null,
     footR: inner.getObjectByName('foot.R') || null,
   };
+}
+
+// ——— clips del trineo para cualquier rig ———
+// ambos GLB comparten la misma jerarquía de huesos, así que los clips sled_*
+// del modelo de trineo se pueden añadir al mixer del rig que los necesite
+// (el jugador local si monta en mitad de una partida, o un avatar remoto)
+let sledClips: any[] | null = null,
+  loadingSledClips = false,
+  sledClipWaiters: ((clips: any[]) => void)[] = [];
+
+function loadSledClips(cb: (clips: any[]) => void) {
+  if (sledClips) {
+    cb(sledClips);
+    return;
+  }
+  sledClipWaiters.push(cb);
+  if (loadingSledClips) return;
+  loadingSledClips = true;
+  new GLTFLoader().load('/patinadora-trineo.glb', (g) => {
+    loadingSledClips = false;
+    sledClips = (g.animations || []).filter((c: any) => String(c.name).startsWith('sled_'));
+    const waiters = sledClipWaiters.splice(0);
+    for (const fn of waiters) fn(sledClips);
+  });
+}
+
+export function ensureSledClips(rig: any) {
+  if (!rig || rig.sledReady || rig.sledPending) return;
+  rig.sledPending = true;
+  loadSledClips((clips) => {
+    rig.sledPending = false;
+    if (rig.sledReady) return;
+    for (const clip of clips)
+      if (!rig.actions[clip.name]) rig.actions[clip.name] = rig.mixer.clipAction(clip);
+    rig.sledReady = true;
+  });
+}
+
+// al montar en trineo desde el mundo normal (multijugador) el rig local
+// necesita estos clips aunque haya cargado el GLB de patinaje
+export function ensureLocalSledClips() {
+  if (alejandra) ensureSledClips(alejandra);
 }
 
 export interface SkateCtx {
@@ -615,6 +660,9 @@ function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {
 // aplicando el motor sobre la raíz, los clips solo ponen la pose
 function updateRig(o: SkateCtx) {
   const r = alejandra;
+  // si la partida empezó con el GLB de patinaje, al montar en trineo hay que
+  // añadirle los clips sled_* (se cargan una sola vez)
+  if (o.sled) ensureSledClips(r);
   const dt = Math.min(o.dt || 0.016, 0.05);
   const fallen = !!o.fallen;
   const air = o.air || null;

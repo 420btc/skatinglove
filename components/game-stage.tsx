@@ -24,6 +24,8 @@ export default function GameStage({
   const [hasSave, setHasSave] = useState(false)
   const [saveStatus, setSaveStatus] = useState('')
   const [sledOn, setSledOn] = useState(sled)
+  // modo trineo activo (la página o haberlo cogido dentro de una sala)
+  const [sledActive, setSledActive] = useState(sled)
   const touchUI = useTouchUI()
   const [parkOpen, setParkOpen] = useState(false)
   const [tricksHolding, setTricksHolding] = useState(false)
@@ -69,10 +71,11 @@ export default function GameStage({
         setMeters(gameRef.current?.getEndlessMeters() ?? 0)
         setHasSave(gameRef.current?.hasEndlessCheckpoint() ?? false)
         setSledOn(gameRef.current?.isSledRiding() ?? false)
+        setSledActive(gameRef.current?.isSledMode() ?? sled)
         setSaveStatus('')
       }
     },
-    [endless],
+    [endless, sled],
   )
 
   const openMultiplayer = useCallback(() => {
@@ -341,7 +344,7 @@ export default function GameStage({
           <line className="mouse-wheel" x1="60" y1="32" x2="60" y2="58" pathLength="1" />
           <circle className="mouse-ripple" cx="82" cy="38" r="16" />
         </svg>
-        <div className="tut-label">{sled ? 'Clic derecho · Trineo' : 'Clic derecho · Trucos'}</div>
+        <div className="tut-label">{sledActive ? 'Clic derecho · Trineo' : 'Clic derecho · Trucos'}</div>
       </div>
       <div id="trick-menu" aria-hidden="true">
         <div className="trick-row on">Spagat</div>
@@ -409,12 +412,12 @@ export default function GameStage({
             </span>
           </label>
           <div className="ice-title">Personaje</div>
-          {!sled && (
+          {!sledActive && (
             <button type="button" data-c="modern">
               Antigua
             </button>
           )}
-          {!sled && (
+          {!sledActive && (
             <button type="button" data-c="alejandra" className="on">
               Alejandra 3D
             </button>
@@ -739,17 +742,24 @@ export default function GameStage({
               <button
                 type="button"
                 onClick={() => {
-                  if (!sled) {
+                  // en una sala el mundo es el mismo: se coge el trineo sin
+                  // recargar la página para no perder la conexión
+                  if (!sled && !mpState.selfId) {
                     window.location.href = '/seguir?sled=1'
                     return
                   }
                   const next = !(gameRef.current?.isSledRiding() ?? false)
                   gameRef.current?.setSledRide(next)
                   setSledOn(next)
+                  if (next) setSledActive(true)
                   toggleMenu(false)
                 }}
               >
-                {!sled ? 'Bajar en trineo' : sledOn ? 'Bajarse del trineo' : 'Coger el trineo'}
+                {sledOn
+                  ? 'Bajarse del trineo'
+                  : sled || mpState.selfId
+                    ? 'Coger el trineo'
+                    : 'Bajar en trineo'}
               </button>
               <button type="button" onClick={saveNow}>
                 Guardar partida
@@ -781,10 +791,10 @@ export default function GameStage({
                 onPointerMove={tricksMove}
                 onPointerUp={tricksUp}
                 onPointerCancel={tricksCancel}
-                aria-label={sled ? 'Mantén pulsado para elegir animación de trineo' : 'Mantén pulsado para elegir truco'}
+                aria-label={sledActive ? 'Mantén pulsado para elegir animación de trineo' : 'Mantén pulsado para elegir truco'}
               >
                 <Sparkles aria-hidden="true" />
-                <span>{sled ? 'Trineo' : 'Trucos'}</span>
+                <span>{sledActive ? 'Trineo' : 'Trucos'}</span>
               </button>
               {endless && (
                 <button
@@ -826,7 +836,7 @@ export default function GameStage({
           </div>
           {mobileHint && !parkOpen && !tricksHolding && (
             <div className="mobile-hint" role="status">
-              {sled
+              {sledActive
                 ? 'Arrastra para bajar · mantén Trineo'
                 : 'Arrastra para patinar · mantén Trucos'}
             </div>

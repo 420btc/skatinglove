@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips } from './characters';
 import { loadSled, setSledVisible, getSledRails } from './sled';
 import { pollGamepad } from './gamepad';
 import {
@@ -789,6 +789,8 @@ function localNetState() {
     r: groundSpin ? (groundSpin.kind === 'camel' ? 1 : 2) : 0,
     l: duoId || '',
     c: Math.round(duoCircleT * 10) / 10,
+    // 1 montando, 2 deslizándose, 3 bajándose: los demás ven el trineo
+    sl: sledRiding ? (sledPhase === 'mount' ? 1 : sledPhase === 'dismount' ? 3 : 2) : 0,
   };
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
@@ -810,9 +812,6 @@ function spawnBesideHost(spawn) {
   ramp = null;
   spiral = -1;
   groundSpin = null;
-  sledRiding = false;
-  sledPhase = '';
-  setSledVisible(false);
   tilt = 0;
   gyaw = 0;
   fallen = 0;
@@ -3095,8 +3094,16 @@ export function isSledRiding() {
   return sledRiding;
 }
 export function setSledRide(on: boolean) {
-  if (!sledMode || stopped) return;
+  if (stopped) return;
   if (on) {
+    // en una sala se puede coger el trineo sin recargar: el mundo es el mismo
+    // y al rig local solo hay que añadirle los clips sled_*
+    if (!sledMode) {
+      if (!endlessMode) return;
+      sledMode = true;
+      ensureLocalSledClips();
+      refreshWheelRows();
+    }
     if (sledRiding) return;
     endGroundSpin(true);
     spiral = -1;
