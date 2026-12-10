@@ -284,6 +284,8 @@ export function setMode(m: Mode) {
   if (m === 'alejandra' && !alejandra) {
     pendingA = true;
     loadAlejandra();
+    // el menú muestra la elección aunque el GLB todavía esté cargando
+    markActive('alejandra');
     return;
   }
   mode = m;
@@ -343,7 +345,8 @@ function applyLocalTint(slot: number | null) {
 export function setMultiplayerLook(on: boolean, slot = 0) {
   if (on) {
     if (mode !== 'alejandra') {
-      mpLookSaved = mode;
+      // si el 3D estaba cargando, al salir de la sala se vuelve a él
+      mpLookSaved = pendingA ? 'alejandra' : mode;
       setMode('alejandra');
     }
     applyLocalTint(slot);

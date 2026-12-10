@@ -382,10 +382,10 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
             </span>
           </label>
           <div className="ice-title">Personaje</div>
-          <button type="button" data-c="modern" className="on">
+          <button type="button" data-c="modern">
             Antigua
           </button>
-          <button type="button" data-c="alejandra">
+          <button type="button" data-c="alejandra" className="on">
             Alejandra 3D
           </button>
           {endless && (

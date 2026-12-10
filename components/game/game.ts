@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, setMode } from './characters';
 import {
   initSteps,
   skateSteps,
@@ -2468,6 +2468,9 @@ export function startGame(opts: { endless?: boolean } = {}) {
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
+  // siempre se arranca con Alejandra 3D, tanto en el recorrido normal como
+  // en el mundo infinito (si el GLB aún carga, entra en cuanto está listo)
+  setMode('alejandra');
   bindIceUi();
   initLight(iceMat, endlessMode);
   bindAtmosphereUi();
