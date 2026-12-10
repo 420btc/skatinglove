@@ -397,6 +397,15 @@ export default function GameStage({
         <div className="tut-label">{sledActive ? 'Clic derecho · Trineo' : 'Clic derecho · Trucos'}</div>
       </div>
       <div id="trick-menu" aria-hidden="true">
+        <svg
+          id="trick-sub-link"
+          className="trick-sub-link"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <line x1="6.68" y1="42.36" x2="-1.67" y2="34.32" />
+        </svg>
         <div className="trick-row on">Spagat</div>
         <div className="trick-row">Agarre</div>
         <div className="trick-row">Estrella</div>
@@ -406,6 +415,7 @@ export default function GameStage({
         <div className="trick-row">Camel</div>
         <div className="trick-row">Sentada</div>
         <div className="trick-row">Giro 360</div>
+        <div id="trick-sub" className="trick-sub" aria-hidden="true">360</div>
         <div className="trick-hint">
           <span className="hint-pc">Mueve el ratón · Clic izq.</span>
           <span className="hint-touch">Arrastra y suelta</span>

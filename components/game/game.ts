@@ -239,6 +239,8 @@ const TRICKS = [
   { key: 'KeyX', label: 'Sentada' },
   { key: 'Spin', label: 'Giro 360' },
 ];
+// variante 360 de la sentada: cuelga hacia fuera de su fila en la rueda
+const SENTADA_SLOT = TRICKS.findIndex((t) => t.key === 'KeyX');
 // piezas del skatepark: rueda propia del mundo infinito, separada de los trucos
 const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
   { spawn: 'rail', label: 'Barra de grind' },
@@ -263,10 +265,13 @@ const SLED_ACTION_T: Record<string, number> = {
 };
 let menuOpen = false,
   menuIndex = 0,
+  // la variante 360 de la sentada está seleccionada en la rueda
+  menuSub = false,
   parkOpen = false,
   parkIndex = 0,
   wheelCenterX = 0,
   wheelCenterY = 0,
+  wheelSize = 340,
   menuFollowStamp = 0;
 const menuPoint = new T.Vector3();
 
@@ -285,6 +290,26 @@ function layoutWheel(menuId: string) {
     row.style.left = `${50 + Math.cos(a) * 44}%`;
     row.style.top = `${50 + Math.sin(a) * 44}%`;
   });
+  // la variante 360 se coloca un poco más hacia fuera de la fila Sentada,
+  // desplazada en diagonal para no taparla; el hilo las une por debajo
+  if (menuId === 'trick-menu' && activeWheel() === TRICKS) {
+    const aRow = -Math.PI / 2 + (SENTADA_SLOT / TRICKS.length) * Math.PI * 2;
+    const a = aRow + 0.12;
+    const subX = 50 + Math.cos(a) * 54,
+      subY = 50 + Math.sin(a) * 54;
+    const sub = document.getElementById('trick-sub');
+    if (sub) {
+      sub.style.left = `${subX}%`;
+      sub.style.top = `${subY}%`;
+    }
+    const line = document.querySelector('#trick-sub-link line') as SVGLineElement | null;
+    if (line) {
+      line.setAttribute('x1', (50 + Math.cos(aRow) * 44).toFixed(2));
+      line.setAttribute('y1', (50 + Math.sin(aRow) * 44).toFixed(2));
+      line.setAttribute('x2', subX.toFixed(2));
+      line.setAttribute('y2', subY.toFixed(2));
+    }
+  }
 }
 // la rueda muestra trucos o, solo mientras se va en trineo, sus animaciones
 const activeWheel = () =>
@@ -296,6 +321,11 @@ function refreshWheelRows() {
     row.style.display = item ? '' : 'none';
     if (item) row.textContent = item.label;
   });
+  // la variante 360 de la sentada solo existe en la rueda de trucos
+  const sub = document.getElementById('trick-sub');
+  if (sub) sub.style.display = items === TRICKS ? 'block' : 'none';
+  const link = document.getElementById('trick-sub-link');
+  if (link) link.style.display = items === TRICKS ? 'block' : 'none';
 }
 // vista previa del clip elegido; montar/bajarse hacen la acción real
 function performSledFromMenu() {
@@ -323,6 +353,13 @@ function setTrickMenu(open: boolean) {
   menuOpen = open;
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
+  // la variante 360 se deselecciona al abrir o cerrar la rueda
+  menuSub = false;
+  const sub = document.getElementById('trick-sub');
+  if (sub) {
+    sub.classList.remove('on');
+    if (!open) sub.style.display = 'none';
+  }
   if (open) {
     refreshWheelRows();
     menuIndex = Math.min(menuIndex, activeWheel().length - 1);
@@ -361,7 +398,26 @@ function wheelSlot(clientX: number, clientY: number, n: number) {
 }
 function updateTrickMenuSelection(clientX: number, clientY: number) {
   if (!menuOpen) return;
-  const slot = wheelSlot(clientX, clientY, activeWheel().length);
+  const items = activeWheel();
+  const slot = wheelSlot(clientX, clientY, items.length);
+  const dist = Math.hypot(clientX - wheelCenterX, clientY - wheelCenterY);
+  // más allá de la rueda, en el sector de la sentada, se marca su variante 360
+  const sub =
+    items === TRICKS && slot === SENTADA_SLOT && dist > wheelSize * 0.48;
+  if (sub) {
+    menuSub = true;
+    menuIndex = SENTADA_SLOT;
+    markWheelRows('trick-menu', -1);
+    const el = document.getElementById('trick-sub');
+    if (el) el.classList.add('on');
+    return;
+  }
+  if (menuSub) {
+    menuSub = false;
+    const el = document.getElementById('trick-sub');
+    if (el) el.classList.remove('on');
+    markWheelRows('trick-menu', menuIndex);
+  }
   if (slot < 0 || slot === menuIndex) return;
   menuIndex = slot;
   markWheelRows('trick-menu', menuIndex);
@@ -379,6 +435,7 @@ function positionWheel(menuId: string) {
   const size = Math.round(
     Math.min(420, Math.max(270, Math.min(innerWidth, innerHeight) * 0.62)),
   );
+  wheelSize = size;
   const px = `${size}px`;
   if (menu.style.width !== px) {
     menu.style.width = px;
@@ -399,6 +456,12 @@ function positionWheel(menuId: string) {
 function performTrickFromMenu() {
   if (sledRiding || (duoId && duoRole === 'ride')) {
     performSledFromMenu();
+    setTrickMenu(false);
+    return;
+  }
+  // variante 360 de la sentada: misma pirueta girando sola
+  if (menuSub) {
+    startGroundSpin('sit', true);
     setTrickMenu(false);
     return;
   }
@@ -1421,32 +1484,34 @@ function respawnFromWater() {
   girl.position.set(x, 0, z);
 }
 // ——— piruetas de suelo (camel y sentada) ———
-function startGroundSpin(kind) {
+function startGroundSpin(kind, autoSpin = false) {
   if (stopped || arriving || introActive || photoCine) return;
   if (y !== 0 || fallen || grind || ramp) return;
   // repetir la sentada alarga la pirueta sin reiniciar la animación
   if (kind === 'sit' && groundSpin && groundSpin.kind === kind) {
     groundSpin.dur += SPIN_EXTRA;
+    if (autoSpin) groundSpin.auto = true;
     return;
   }
   endGroundSpin(true);
   spiral = -1;
   sitSpinVel = 0;
   sitPtrOn = false;
-  groundSpin = { kind, t: 0, angle: 0, dur: GROUND_SPINS[kind].duration, w: 0, dir: 1 };
+  groundSpin = { kind, t: 0, angle: 0, dur: GROUND_SPINS[kind].duration, w: 0, dir: 1, auto: !!autoSpin };
+  if (autoSpin) say('Sentada 360', 1.4);
   steer = 0;
   feet = [null, null];
   burst(x, z, 0, 0, 18, 1.6);
   sound();
-  // la sentada lleva su propio audio; el camel vuelve a su sonido genérico
-  if (kind === 'sit') startSitSound();
+  // el camel usa el mismo sonido que la sentada
+  startSitSound();
 }
 // conserva el rumbo y la velocidad al salir de la pirueta, sin frenazos
 function endGroundSpin(keepHeading) {
   if (!groundSpin) return null;
   const info = { kind: groundSpin.kind, angle: groundSpin.angle };
-  // si la sentada se interrumpe o termina, su audio se apaga con fundido
-  if (groundSpin.kind === 'sit') stopSitSound();
+  // si la pirueta se interrumpe o termina, su audio se apaga con fundido
+  stopSitSound();
   if (keepHeading) {
     const ca = Math.cos(groundSpin.angle),
       sa = Math.sin(groundSpin.angle);
@@ -1690,25 +1755,28 @@ function tick() {
     const cfg = GROUND_SPINS[groundSpin.kind];
     groundSpin.t += dt;
     // la sentada gira despacio y se modula arrastrando el ratón o el dedo:
-    // gesto rápido = algo más de vueltas, gesto lento = apenas gira
+    // gesto rápido = algo más de vueltas, gesto lento = apenas gira.
+    // la variante 360 gira sola a ritmo constante sin depender del puntero
     if (groundSpin.kind === 'sit') {
-      // giro base lento continuo; el ratón manda como sobre el hielo: mantener
-      // el cursor a un lado gira sin parar y el arrastre rápido suma velocidad
-      let vel = 0.7 * groundSpin.dir;
-      if (ptr) {
-        ray.setFromCamera(ptr, cam);
-        if (ray.ray.intersectPlane(floor, hit)) {
-          const a = Math.atan2(hit.x - x, hit.z - z) - h,
-            err = Math.atan2(Math.sin(a), Math.cos(a)),
-            turnLike = Math.abs(err) < 0.06 ? 0 : Math.max(-1, Math.min(1, err * 2.2)),
-            dx = sitPtrOn ? ptr.x - sitPtrX : 0,
-            drag = Math.max(-1, Math.min(1, -(dx / Math.max(0.001, dt)) * 0.3)),
-            v = turnLike * 2.2 + drag;
-          if (Math.abs(v) > 0.12) vel = Math.max(-2.6, Math.min(2.6, v));
+      let vel = groundSpin.auto ? 9 : 0.7 * groundSpin.dir;
+      if (!groundSpin.auto) {
+        // giro base lento continuo; el ratón manda como sobre el hielo: mantener
+        // el cursor a un lado gira sin parar y el arrastre rápido suma velocidad
+        if (ptr) {
+          ray.setFromCamera(ptr, cam);
+          if (ray.ray.intersectPlane(floor, hit)) {
+            const a = Math.atan2(hit.x - x, hit.z - z) - h,
+              err = Math.atan2(Math.sin(a), Math.cos(a)),
+              turnLike = Math.abs(err) < 0.06 ? 0 : Math.max(-1, Math.min(1, err * 2.2)),
+              dx = sitPtrOn ? ptr.x - sitPtrX : 0,
+              drag = Math.max(-1, Math.min(1, -(dx / Math.max(0.001, dt)) * 0.3)),
+              v = turnLike * 2.2 + drag;
+            if (Math.abs(v) > 0.12) vel = Math.max(-2.6, Math.min(2.6, v));
+          }
         }
+        sitPtrX = ptr ? ptr.x : 0;
+        sitPtrOn = !!ptr;
       }
-      sitPtrX = ptr ? ptr.x : 0;
-      sitPtrOn = !!ptr;
       if (Math.abs(vel) > 0.01) groundSpin.dir = Math.sign(vel);
       sitSpinVel += (vel - sitSpinVel) * (1 - Math.exp(-8 * dt));
     } else sitSpinVel = 0;
