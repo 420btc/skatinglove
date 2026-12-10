@@ -239,8 +239,9 @@ const TRICKS = [
   { key: 'KeyX', label: 'Sentada' },
   { key: 'Spin', label: 'Giro 360' },
 ];
-// variante 360 de la sentada: cuelga hacia fuera de su fila en la rueda
+// variantes 360 que cuelgan de sus filas en la rueda
 const SENTADA_SLOT = TRICKS.findIndex((t) => t.key === 'KeyX');
+const STAR_SLOT = TRICKS.findIndex((t) => t.key === 'KeyR');
 // piezas del skatepark: rueda propia del mundo infinito, separada de los trucos
 const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
   { spawn: 'rail', label: 'Barra de grind' },
@@ -265,8 +266,8 @@ const SLED_ACTION_T: Record<string, number> = {
 };
 let menuOpen = false,
   menuIndex = 0,
-  // la variante 360 de la sentada está seleccionada en la rueda
-  menuSub = false,
+  // variante 360 seleccionada en la rueda: '' | 'sit' | 'star'
+  menuSub: '' | 'sit' | 'star' = '',
   parkOpen = false,
   parkIndex = 0,
   wheelCenterX = 0,
@@ -281,6 +282,28 @@ function wheelRows(menuId: string) {
 function markWheelRows(menuId: string, active: number) {
   wheelRows(menuId).forEach((r, i) => r.classList.toggle('on', i === active));
 }
+// coloca una variante 360 y el hilo que la une a su fila
+function placeSub(
+  subId: string,
+  linkId: string,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+) {
+  const sub = document.getElementById(subId);
+  if (sub) {
+    sub.style.left = `${x2}%`;
+    sub.style.top = `${y2}%`;
+  }
+  const line = document.querySelector(`#${linkId} line`) as SVGLineElement | null;
+  if (line) {
+    line.setAttribute('x1', x1.toFixed(2));
+    line.setAttribute('y1', y1.toFixed(2));
+    line.setAttribute('x2', x2.toFixed(2));
+    line.setAttribute('y2', y2.toFixed(2));
+  }
+}
 // reparte las filas visibles en un círculo alrededor de la patinadora
 function layoutWheel(menuId: string) {
   const rows = [...wheelRows(menuId)].filter((r) => r.style.display !== 'none');
@@ -290,25 +313,35 @@ function layoutWheel(menuId: string) {
     row.style.left = `${50 + Math.cos(a) * 44}%`;
     row.style.top = `${50 + Math.sin(a) * 44}%`;
   });
-  // la variante 360 se coloca un poco más hacia fuera de la fila Sentada,
-  // desplazada en diagonal para no taparla; el hilo las une por debajo
   if (menuId === 'trick-menu' && activeWheel() === TRICKS) {
-    const aRow = -Math.PI / 2 + (SENTADA_SLOT / TRICKS.length) * Math.PI * 2;
-    const a = aRow + 0.12;
-    const subX = 50 + Math.cos(a) * 54,
-      subY = 50 + Math.sin(a) * 54;
-    const sub = document.getElementById('trick-sub');
-    if (sub) {
-      sub.style.left = `${subX}%`;
-      sub.style.top = `${subY}%`;
-    }
-    const line = document.querySelector('#trick-sub-link line') as SVGLineElement | null;
-    if (line) {
-      line.setAttribute('x1', (50 + Math.cos(aRow) * 44).toFixed(2));
-      line.setAttribute('y1', (50 + Math.sin(aRow) * 44).toFixed(2));
-      line.setAttribute('x2', subX.toFixed(2));
-      line.setAttribute('y2', subY.toFixed(2));
-    }
+    // en móvil las variantes 360 se separan un poco más hacia fuera
+    const mobile = document
+      .getElementById('game-stage')
+      ?.classList.contains('game-mobile');
+    const subR = mobile ? 57 : 54;
+    // sentada: su 360 va hacia fuera en diagonal para no taparla
+    const aSit = -Math.PI / 2 + (SENTADA_SLOT / TRICKS.length) * Math.PI * 2;
+    const aSitSub = aSit + 0.12;
+    placeSub(
+      'trick-sub',
+      'trick-sub-link',
+      50 + Math.cos(aSit) * 44,
+      50 + Math.sin(aSit) * 44,
+      50 + Math.cos(aSitSub) * subR,
+      50 + Math.sin(aSitSub) * subR,
+    );
+    // estrella: su 360 va fuera del aro, tan cerca como el de la sentada,
+    // pero colgando hacia abajo
+    const aStar = -Math.PI / 2 + (STAR_SLOT / TRICKS.length) * Math.PI * 2;
+    const aStarSub = aStar + 0.14;
+    placeSub(
+      'trick-sub-star',
+      'trick-sub-star-link',
+      50 + Math.cos(aStar) * 44,
+      50 + Math.sin(aStar) * 44,
+      50 + Math.cos(aStarSub) * subR,
+      50 + Math.sin(aStarSub) * subR,
+    );
   }
 }
 // la rueda muestra trucos o, solo mientras se va en trineo, sus animaciones
@@ -321,11 +354,16 @@ function refreshWheelRows() {
     row.style.display = item ? '' : 'none';
     if (item) row.textContent = item.label;
   });
-  // la variante 360 de la sentada solo existe en la rueda de trucos
-  const sub = document.getElementById('trick-sub');
-  if (sub) sub.style.display = items === TRICKS ? 'block' : 'none';
-  const link = document.getElementById('trick-sub-link');
-  if (link) link.style.display = items === TRICKS ? 'block' : 'none';
+  // las variantes 360 solo existen en la rueda de trucos
+  const show = items === TRICKS;
+  for (const id of ['trick-sub', 'trick-sub-star']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = show ? 'block' : 'none';
+  }
+  for (const id of ['trick-sub-link', 'trick-sub-star-link']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = show ? 'block' : 'none';
+  }
 }
 // vista previa del clip elegido; montar/bajarse hacen la acción real
 function performSledFromMenu() {
@@ -353,13 +391,20 @@ function setTrickMenu(open: boolean) {
   menuOpen = open;
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
-  // la variante 360 se deselecciona al abrir o cerrar la rueda
-  menuSub = false;
-  const sub = document.getElementById('trick-sub');
-  if (sub) {
-    sub.classList.remove('on');
-    if (!open) sub.style.display = 'none';
+  // las variantes 360 se deseleccionan al abrir o cerrar la rueda
+  menuSub = '';
+  for (const id of ['trick-sub', 'trick-sub-star']) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.remove('on');
+      if (!open) el.style.display = 'none';
+    }
   }
+  if (!open)
+    for (const id of ['trick-sub-link', 'trick-sub-star-link']) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    }
   if (open) {
     refreshWheelRows();
     menuIndex = Math.min(menuIndex, activeWheel().length - 1);
@@ -396,29 +441,51 @@ function wheelSlot(clientX: number, clientY: number, n: number) {
   const slot = Math.round(((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI * 2)) * n);
   return ((slot % n) + n) % n;
 }
+// apuntar a una pompa 360 (o hacia su zona) la marca como seleccionada
+function overSub(id: string, clientX: number, clientY: number) {
+  const el = document.getElementById(id);
+  if (!el || el.style.display === 'none') return false;
+  const r = el.getBoundingClientRect();
+  const pad = 12;
+  return (
+    clientX >= r.left - pad &&
+    clientX <= r.right + pad &&
+    clientY >= r.top - pad &&
+    clientY <= r.bottom + pad
+  );
+}
 function updateTrickMenuSelection(clientX: number, clientY: number) {
   if (!menuOpen) return;
   const items = activeWheel();
   const slot = wheelSlot(clientX, clientY, items.length);
   const dist = Math.hypot(clientX - wheelCenterX, clientY - wheelCenterY);
-  // más allá de la rueda, en el sector de la sentada, se marca su variante 360
-  const sub =
-    items === TRICKS && slot === SENTADA_SLOT && dist > wheelSize * 0.48;
-  if (sub) {
-    menuSub = true;
-    menuIndex = SENTADA_SLOT;
+  let next: '' | 'sit' | 'star' = '';
+  if (items === TRICKS) {
+    // la estrella cuelga por debajo: vale apuntar a su pompa o al sector de abajo
+    const pointerAngle = Math.atan2(clientY - wheelCenterY, clientX - wheelCenterX);
+    const aStar = -Math.PI / 2 + (STAR_SLOT / TRICKS.length) * Math.PI * 2;
+    let relStar = pointerAngle - aStar;
+    relStar = Math.atan2(Math.sin(relStar), Math.cos(relStar));
+    if (overSub('trick-sub-star', clientX, clientY) || (slot === STAR_SLOT && relStar > 0.1))
+      next = 'star';
+    // la sentada la tiene hacia fuera: vale apuntar a su pompa o salir del aro
+    else if (
+      overSub('trick-sub', clientX, clientY) ||
+      (slot === SENTADA_SLOT && dist > wheelSize * 0.48)
+    )
+      next = 'sit';
+  }
+  if (next !== menuSub) {
+    menuSub = next;
+    document.getElementById('trick-sub')?.classList.toggle('on', next === 'sit');
+    document.getElementById('trick-sub-star')?.classList.toggle('on', next === 'star');
+  }
+  if (next) {
+    menuIndex = next === 'sit' ? SENTADA_SLOT : STAR_SLOT;
     markWheelRows('trick-menu', -1);
-    const el = document.getElementById('trick-sub');
-    if (el) el.classList.add('on');
     return;
   }
-  if (menuSub) {
-    menuSub = false;
-    const el = document.getElementById('trick-sub');
-    if (el) el.classList.remove('on');
-    markWheelRows('trick-menu', menuIndex);
-  }
-  if (slot < 0 || slot === menuIndex) return;
+  if (slot < 0) return;
   menuIndex = slot;
   markWheelRows('trick-menu', menuIndex);
 }
@@ -459,15 +526,28 @@ function performTrickFromMenu() {
     setTrickMenu(false);
     return;
   }
-  // variante 360 de la sentada: misma pirueta girando sola
-  if (menuSub) {
+  // variantes 360: sentada girando sola u estrella con giro completo
+  if (menuSub === 'sit') {
     startGroundSpin('sit', true);
+    setTrickMenu(false);
+    return;
+  }
+  if (menuSub === 'star') {
+    performStarSpin();
     setTrickMenu(false);
     return;
   }
   const t = TRICKS[menuIndex];
   if (t?.key) trick(t.key);
   setTrickMenu(false);
+}
+// estrella mientras se da un giro completo en el aire
+function performStarSpin() {
+  trick('KeyR');
+  if (!air) return;
+  air.goal += TAU;
+  // la pose de estrella se mantiene durante todo el giro
+  if (air.pose === 'KeyR') air.pt = Math.max(air.pt, 0.95);
 }
 function performParkFromMenu() {
   const item = PARK_ITEMS[parkIndex];

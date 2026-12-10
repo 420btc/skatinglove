@@ -644,6 +644,12 @@
   transform: translate(-50%, -50%) scale(1.12);
   box-shadow: 0 0 18px rgba(159, 227, 255, 0.5), 0 10px 24px rgba(10, 20, 60, 0.5);
 }
+/* en móvil las pompas 360 son más pequeñas */
+.game-root.game-mobile .trick-sub {
+  padding: 3px 7px 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
 .game-root #trick-menu .trick-hint,
 .game-root #park-menu .trick-hint {
   position: absolute;
