@@ -8,6 +8,25 @@ import MultiplayerPanel from '@/components/multiplayer-panel'
 import GamepadPanel from '@/components/gamepad-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
 
+// icono de trineo para la bolita móvil que alterna entre patinar y deslizarse
+function SledIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 15h12.5A3.5 3.5 0 0 0 20 11.5" />
+      <path d="M6.5 15v-4.5h9V15" />
+      <path d="M8.5 10.5V7h5v3.5" />
+    </svg>
+  )
+}
+
 export default function GameStage({
   onArrive,
   endless = false,
@@ -58,6 +77,22 @@ export default function GameStage({
     }
   }, [onArrive, endless, sled])
 
+  // el motor puede montar o bajar del trineo (rueda o asiento compartido):
+  // se sincroniza el estado para que la bolita y la rueda cambien solas
+  useEffect(() => {
+    if (!endless) return
+    const id = window.setInterval(() => {
+      const m = gameRef.current
+      if (!m) return
+      const riding = m.isSledRiding() ?? false
+      const seated = m.isSledPassenger() ?? false
+      setSledOn(riding)
+      setSledSeat(seated)
+      setSledActive(riding || seated)
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [endless])
+
   const toggleMenu = useCallback(
     (open?: boolean) => {
       if (!endless) return
@@ -72,9 +107,11 @@ export default function GameStage({
       if (next) {
         setMeters(gameRef.current?.getEndlessMeters() ?? 0)
         setHasSave(gameRef.current?.hasEndlessCheckpoint() ?? false)
-        setSledOn(gameRef.current?.isSledRiding() ?? false)
-        setSledActive(gameRef.current?.isSledMode() ?? sled)
-        setSledSeat(gameRef.current?.isSledPassenger() ?? false)
+        const riding = gameRef.current?.isSledRiding() ?? false
+        const seated = gameRef.current?.isSledPassenger() ?? false
+        setSledOn(riding)
+        setSledSeat(seated)
+        setSledActive(riding || seated)
         setSaveStatus('')
       }
     },
@@ -187,6 +224,16 @@ export default function GameStage({
   function runMobileAction(action: string) {
     gameRef.current?.triggerMobileAction(action)
     setParkOpen(false)
+  }
+  // bolita táctil: coge el trineo o bájate para volver a los trucos
+  function toggleSled() {
+    const m = gameRef.current
+    if (!m) return
+    const next = !((m.isSledRiding() ?? false) || (m.isSledPassenger() ?? false))
+    m.setSledRide(next)
+    if (next) setSledActive(true)
+    setSledSeat(false)
+    setSledOn(next)
   }
   // rueda radial táctil: mantener Trucos, mover el dedo y soltar para hacerlo
   function tricksDown(e: ReactPointerEvent<HTMLButtonElement>) {
@@ -451,7 +498,7 @@ export default function GameStage({
             <button id="light-open" type="button">
               {endless ? 'Luz y hora' : 'Luz'}
             </button>
-            {endless && (
+            {endless && !touchUI && (
               <button
                 type="button"
                 className="menu-wide"
@@ -753,31 +800,33 @@ export default function GameStage({
               <button type="button" onClick={openMultiplayer}>
                 Multijugador · salas
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  // en una sala el mundo es el mismo: se coge el trineo sin
-                  // recargar la página para no perder la conexión
-                  if (!sled && !mpState.selfId) {
-                    window.location.href = '/seguir?sled=1'
-                    return
-                  }
-                  const riding = gameRef.current?.isSledRiding() ?? false
-                  const seated = gameRef.current?.isSledPassenger() ?? false
-                  const next = !(riding || seated)
-                  gameRef.current?.setSledRide(next)
-                  setSledOn(next)
-                  setSledSeat(false)
-                  if (next) setSledActive(true)
-                  toggleMenu(false)
-                }}
-              >
-                {sledOn || sledSeat
-                  ? 'Bajarse del trineo'
-                  : sled || mpState.selfId
-                    ? 'Coger el trineo'
-                    : 'Bajar en trineo'}
-              </button>
+              {!touchUI && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // en una sala el mundo es el mismo: se coge el trineo sin
+                    // recargar la página para no perder la conexión
+                    if (!sled && !mpState.selfId) {
+                      window.location.href = '/seguir?sled=1'
+                      return
+                    }
+                    const riding = gameRef.current?.isSledRiding() ?? false
+                    const seated = gameRef.current?.isSledPassenger() ?? false
+                    const next = !(riding || seated)
+                    gameRef.current?.setSledRide(next)
+                    setSledOn(next)
+                    setSledSeat(false)
+                    if (next) setSledActive(true)
+                    toggleMenu(false)
+                  }}
+                >
+                  {sledOn || sledSeat
+                    ? 'Bajarse del trineo'
+                    : sled || mpState.selfId
+                      ? 'Coger el trineo'
+                      : 'Bajar en trineo'}
+                </button>
+              )}
               <button type="button" onClick={saveNow}>
                 Guardar partida
               </button>
@@ -801,6 +850,21 @@ export default function GameStage({
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
             <div className="ma-row">
+              {endless && (
+                <button
+                  type="button"
+                  className="ma-btn ma-mini"
+                  onClick={toggleSled}
+                  aria-label={
+                    sledActive
+                      ? 'Bajarse del trineo y volver a los trucos'
+                      : 'Coger el trineo'
+                  }
+                >
+                  {sledActive ? <Sparkles aria-hidden="true" /> : <SledIcon />}
+                  <span>{sledActive ? 'Trucos' : 'Trineo'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className={`ma-btn ma-tricks${tricksHolding ? ' holding' : ''}`}
@@ -810,7 +874,7 @@ export default function GameStage({
                 onPointerCancel={tricksCancel}
                 aria-label={sledActive ? 'Mantén pulsado para elegir animación de trineo' : 'Mantén pulsado para elegir truco'}
               >
-                <Sparkles aria-hidden="true" />
+                {sledActive ? <SledIcon /> : <Sparkles aria-hidden="true" />}
                 <span>{sledActive ? 'Trineo' : 'Trucos'}</span>
               </button>
               {endless && (

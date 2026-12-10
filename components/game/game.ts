@@ -286,8 +286,9 @@ function layoutWheel(menuId: string) {
     row.style.top = `${50 + Math.sin(a) * 44}%`;
   });
 }
-// la rueda muestra trucos o, en modo trineo, las animaciones del trineo
-const activeWheel = () => (sledMode ? SLED_ACTIONS : TRICKS);
+// la rueda muestra trucos o, solo mientras se va en trineo, sus animaciones
+const activeWheel = () =>
+  sledRiding || (duoId && duoRole === 'ride') ? SLED_ACTIONS : TRICKS;
 function refreshWheelRows() {
   const items = activeWheel();
   wheelRows('trick-menu').forEach((row, i) => {
@@ -323,7 +324,7 @@ function setTrickMenu(open: boolean) {
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
   if (open) {
-    if (sledMode) refreshWheelRows();
+    refreshWheelRows();
     menuIndex = Math.min(menuIndex, activeWheel().length - 1);
     markWheelRows('trick-menu', menuIndex);
     layoutWheel('trick-menu');
@@ -396,7 +397,7 @@ function positionWheel(menuId: string) {
   wheelCenterY = top + size / 2;
 }
 function performTrickFromMenu() {
-  if (sledMode) {
+  if (sledRiding || (duoId && duoRole === 'ride')) {
     performSledFromMenu();
     setTrickMenu(false);
     return;

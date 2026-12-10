@@ -2301,7 +2301,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   transition: opacity 0.2s ease;
 }
 /* con los ajustes abiertos, los controles de juego no deben estorbar */
@@ -2315,7 +2315,7 @@
 .game-root.game-mobile .ma-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 .game-root.game-mobile .ma-btn {
   display: inline-flex;
@@ -2369,6 +2369,24 @@
   color: #fff;
   transform: scale(1.06);
   box-shadow: 0 0 0 2px rgba(159, 227, 255, 0.35), 0 16px 36px rgba(120, 180, 255, 0.45);
+}
+/* bolita pequeña que alterna trineo / trucos, encajada entre las dos bolas
+   grandes y un poco más abajo, como un pez junto a una ballena */
+.game-root.game-mobile .ma-mini {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  gap: 1px;
+  font-size: 8px;
+  letter-spacing: 0.02em;
+  transform: translate(9px, 28px);
+  border-color: rgba(159, 227, 255, 0.45);
+  background: linear-gradient(160deg, rgba(48, 38, 94, 0.7), rgba(22, 16, 48, 0.45));
+  box-shadow: 0 10px 24px rgba(6, 4, 20, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.game-root.game-mobile .ma-mini svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */
@@ -2770,10 +2788,10 @@
   .game-root.game-mobile .mobile-actions {
     flex-direction: row;
     align-items: flex-end;
-    gap: 7px;
+    gap: 5px;
   }
   .game-root.game-mobile .ma-row {
-    gap: 7px;
+    gap: 5px;
   }
   .game-root.game-mobile .ma-btn {
     width: 50px;
@@ -2785,6 +2803,12 @@
     width: 60px;
     height: 60px;
     min-height: 60px;
+  }
+  .game-root.game-mobile .ma-mini {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    transform: translate(5px, 22px);
   }
   .game-root.game-mobile #chars button#charBtn {
     width: 50px;
