@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades } from './characters';
 import {
   initSteps,
   skateSteps,
@@ -90,6 +90,11 @@ let ptr = null,
   dist = 0,
   feet = [null, null],
   ac;
+// posiciones mundiales de las cuchillas del modelo 3D para las marcas
+const rigBlades = [
+  [0, 0, 0],
+  [0, 0, 0],
+];
 let running = false,
   stopped = true,
   arriving = false,
@@ -1851,22 +1856,34 @@ function tick() {
   const spinOn = !!groundSpin;
   const oneFootOn = spiralOn || spinOn;
   const spin = groundSpin;
+  // con Alejandra 3D las marcas salen de las cuchillas reales de cada bota,
+  // así el trazo sigue la animación de empuje (más lenta) pie a pie
+  const blades =
+    isRigged() && !oneFootOn && y === 0 && !fallen && !grind && !ramp
+      ? getRigBlades(rigBlades)
+      : null;
+  const bladeLow = blades ? Math.min(blades[0][1], blades[1][1]) : 0;
   [-1, 1].forEach((s, i) => {
     // el pie libre (derecho) va levantado: no deja marca ni arrastra el trazo anterior
     if (oneFootOn && i === 1) {
       feet[1] = null;
       return;
     }
-    let p;
-    if (spin) {
+    let p, lift;
+    if (blades) {
+      // solo marca la cuchilla que apoya en el hielo; la que sube no deja trazo
+      lift = blades[i][1] > bladeLow + 0.07;
+      p = [blades[i][0], blades[i][2]];
+    } else if (spin) {
       // la cuchilla de apoyo pivota: deja un pequeño círculo en el hielo
       const r = 0.12;
       p = [x + Math.cos(spin.angle) * r, z + Math.sin(spin.angle) * r];
+      lift = false;
     } else {
       const w = oneFootOn ? 0.06 : 0.18 + Math.max(0, sw * s) * 0.45;
       p = [x + fz * s * w, z - fx * s * w];
+      lift = oneFootOn ? false : Math.max(0, sw * s) > 0.5;
     }
-    const lift = oneFootOn ? false : Math.max(0, sw * s) > 0.5;
     if (y === 0 && !lift && !fallen && (spinOn || sp > 0.3)) {
       const q = feet[i];
       if (!q) feet[i] = p;

@@ -536,7 +536,8 @@ export function updateRemoteSkaters(dt: number, time: number) {
       else if (spinKind === 2) clip = 'spin_sit';
       else if (sp > 0.5) {
         clip = 'push';
-        ts = Math.min(1.5, Math.max(0.7, sp / 5));
+        // misma cadencia pausada que el modelo local de Alejandra
+        ts = Math.min(0.7, Math.max(0.4, sp / 12));
       }
       playRigClip(av, clip, fade, once, ts);
       av.rig.mixer.update(dt);

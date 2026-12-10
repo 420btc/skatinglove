@@ -237,6 +237,9 @@ function setupAlejandra(g: any) {
     // paralelas, como la huella recta que deja el juego
     footL: root.getObjectByName('foot.L') || null,
     footR: root.getObjectByName('foot.R') || null,
+    // cuchillas reales: de aquí salen las marcas del hielo de cada bota
+    bladeL: root.getObjectByName('Cuchilla_L') || null,
+    bladeR: root.getObjectByName('Cuchilla_R') || null,
   };
   body.add(root);
   apply();
@@ -544,6 +547,24 @@ export function alignRigFeet(r: any) {
   }
 }
 
+// posición mundial de cada cuchilla del modelo 3D: el juego la usa para
+// dibujar las marcas del hielo justo bajo cada bota
+const _bladeL = new T.Vector3(),
+  _bladeR = new T.Vector3();
+export function getRigBlades(out: number[][]) {
+  const r = alejandra;
+  if (!r || !r.bladeL || !r.bladeR) return null;
+  r.bladeL.getWorldPosition(_bladeL);
+  r.bladeR.getWorldPosition(_bladeR);
+  out[0][0] = _bladeL.x;
+  out[0][1] = _bladeL.y;
+  out[0][2] = _bladeL.z;
+  out[1][0] = _bladeR.x;
+  out[1][1] = _bladeR.y;
+  out[1][2] = _bladeR.z;
+  return out;
+}
+
 function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {
   const r = alejandra;
   const next = r.actions[name];
@@ -642,7 +663,9 @@ function updateRig(o: SkateCtx) {
     ts = Math.min(1.4, 0.9 + o.sp / 14);
   } else if (o.push) {
     clip = 'push';
-    ts = Math.min(1.5, Math.max(0.7, o.sp / 5));
+    // empuje tranquilo: antes el clip corría hasta 1.5× y salían demasiadas
+    // patadas por segundo; ahora la cadencia máxima es 0.7×
+    ts = Math.min(0.7, Math.max(0.4, o.sp / 12));
     fade = 0.18;
   } else {
     clip = 'idle_glide';
