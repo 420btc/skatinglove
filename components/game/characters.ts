@@ -565,8 +565,14 @@ export interface SkateCtx {
   spin?: 'camel' | 'sit' | null;
   rampU?: number | null;
   // trineo: fase en curso y velocidad para elegir la pose de la bajada;
-  // clip fuerza una vista previa concreta desde la rueda del trineo
-  sled?: { phase: 'mount' | 'ride' | 'dismount'; sp: number; clip?: string | null } | null;
+  // clip fuerza una vista previa concreta desde la rueda del trineo y
+  // passenger indica que va sentado detrás del conductor
+  sled?: {
+    phase: 'mount' | 'ride' | 'dismount';
+    sp: number;
+    clip?: string | null;
+    passenger?: boolean;
+  } | null;
 }
 
 type Pose = Record<string, [number, number, number]>;
@@ -702,19 +708,25 @@ function updateRig(o: SkateCtx) {
     fade = 0.1;
   } else if (o.sled) {
     // trineo: montar, deslizarse (la pose cambia con la velocidad) y bajarse;
-    // un clip de la rueda manda como vista previa temporal
-    clip =
-      o.sled.clip ||
-      (o.sled.phase === 'mount'
-        ? 'sled_mount'
-        : o.sled.phase === 'dismount'
-          ? 'sled_dismount'
-          : o.sled.sp > 8
-            ? 'sled_downhill'
-            : o.sled.sp > 2.5
-              ? 'sled_ride'
-              : 'sled_uphill');
-    once = o.sled.clip ? true : o.sled.phase !== 'ride';
+    // un clip de la rueda manda como vista previa temporal. El pasajero va
+    // siempre sentado con la misma pose de deslizamiento.
+    if (o.sled.passenger) {
+      clip = 'sled_ride';
+      once = false;
+    } else {
+      clip =
+        o.sled.clip ||
+        (o.sled.phase === 'mount'
+          ? 'sled_mount'
+          : o.sled.phase === 'dismount'
+            ? 'sled_dismount'
+            : o.sled.sp > 8
+              ? 'sled_downhill'
+              : o.sled.sp > 2.5
+                ? 'sled_ride'
+                : 'sled_uphill');
+      once = o.sled.clip ? true : o.sled.phase !== 'ride';
+    }
     fade = 0.16;
   } else if (air) {
     const pose = air.pose && air.pt > 0 ? POSE_CLIP[air.pose] || null : null;

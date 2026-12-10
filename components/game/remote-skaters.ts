@@ -21,6 +21,8 @@ type NetState = {
   c?: number;
   // trineo: 0 sin montar, 1 montando, 2 deslizándose, 3 bajándose
   sl?: number;
+  // trineo compartido: 1 conductor con pasajero, 2 pasajero sentado
+  sd?: number;
 };
 
 type Sample = NetState & { t: number };
@@ -398,6 +400,7 @@ export function applyMpStates(list) {
     av.link = typeof s.l === 'string' ? s.l : '';
     av.circle = Number(s.c) || 0;
     const sl = s.sl === 1 || s.sl === 2 || s.sl === 3 ? s.sl : 0;
+    const sd = s.sd === 1 || s.sd === 2 ? s.sd : 0;
     const last = av.samples[av.samples.length - 1];
     if (
       last &&
@@ -408,7 +411,8 @@ export function applyMpStates(list) {
       last.a === s.a &&
       last.g === s.g &&
       last.r === (s.r === 1 || s.r === 2 ? s.r : 0) &&
-      last.sl === sl
+      last.sl === sl &&
+      last.sd === sd
     ) {
       av.lastSeen = now;
       av.online = true;
@@ -427,6 +431,7 @@ export function applyMpStates(list) {
       l: av.link,
       c: av.circle,
       sl,
+      sd,
     });
     if (av.samples.length > 8) av.samples.splice(0, av.samples.length - 8);
     av.lastSeen = now;
@@ -452,7 +457,11 @@ function sampleAt(av: Avatar, target: number) {
   return { a, b, u };
 }
 
-export function updateRemoteSkaters(dt: number, time: number) {
+export function updateRemoteSkaters(
+  dt: number,
+  time: number,
+  localSeat: { id: string; x: number; y: number; z: number; h: number } | null = null,
+) {
   if (!avatars.size) return;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const target = now - INTERP_DELAY;
@@ -485,6 +494,8 @@ export function updateRemoteSkaters(dt: number, time: number) {
     const latest = av.samples[av.samples.length - 1];
     const sledPhase = latest.sl || 0;
     const sledOn = sledPhase > 0;
+    // pasajero sentado en el trineo de otro jugador (id del conductor en l)
+    const passengerOf = latest.sd === 2 ? latest.l || '' : '';
     if (sledOn !== av.wasSled) {
       av.wasSled = sledOn;
       av.trail.left = null;
@@ -494,20 +505,53 @@ export function updateRemoteSkaters(dt: number, time: number) {
     // cargar el GLB ni clonarlo si nadie de la sala baja en trineo
     if (sledOn && !av.sled) av.sled = createSledInstance(av.lean, { shadows: false });
     const lerp = (p: number, q: number) => p + (q - p) * u;
-    const x = lerp(a.x, b.x);
-    const z = lerp(a.z, b.z);
-    const y = Math.max(0, lerp(a.y, b.y));
+    let x = lerp(a.x, b.x);
+    let z = lerp(a.z, b.z);
+    let y = Math.max(0, lerp(a.y, b.y));
     let dh = b.h - a.h;
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    const h = a.h + dh * Math.min(u, 1.1);
+    let h = a.h + dh * Math.min(u, 1.1);
     const sp = Math.max(0, lerp(a.sp, b.sp));
+
+    // el pasajero se pega al asiento trasero del trineo del conductor:
+    // así no se despega por la latencia de la red
+    if (passengerOf) {
+      let ax = 0,
+        ay = 0,
+        az = 0,
+        ah = 0,
+        ok = false;
+      if (localSeat && passengerOf === localSeat.id) {
+        ax = localSeat.x;
+        ay = localSeat.y;
+        az = localSeat.z;
+        ah = localSeat.h;
+        ok = true;
+      } else {
+        const drv = avatars.get(passengerOf);
+        if (drv && drv.root.visible) {
+          ax = drv.root.position.x;
+          ay = drv.root.position.y;
+          az = drv.root.position.z;
+          ah = drv.root.rotation.y;
+          ok = true;
+        }
+      }
+      if (ok) {
+        x = ax - Math.sin(ah) * 0.8;
+        z = az - Math.cos(ah) * 0.8;
+        y = ay;
+        h = ah;
+      }
+    }
+    const onSled = sledOn || !!passengerOf;
 
     av.root.visible = true;
     av.root.position.set(x, y, z);
     av.root.rotation.y = h;
     // el estado remoto no trae el balanceo: se deriva de la velocidad de giro
     const span = (b.t - a.t) / 1000;
-    const targetRoll = sledOn
+    const targetRoll = onSled
       ? Math.max(-0.35, Math.min(0.35, (span > 0.001 ? dh / span : 0) * 0.22))
       : 0;
     av.roll += (targetRoll - av.roll) * (1 - Math.exp(-8 * dt));
@@ -523,9 +567,10 @@ export function updateRemoteSkaters(dt: number, time: number) {
     // huellas sobre el hielo: dos líneas paralelas, solo en el suelo y en marcha.
     // Se generan con la posición interpolada, así que coinciden con el avatar.
     // En trineo se separan como los listones y salen algo retrasadas, bajo la
-    // cola del trineo.
+    // cola del trineo. El pasajero no deja huellas: las deja el conductor.
     const spinning = a.r === 1 || a.r === 2 || b.r === 1 || b.r === 2;
-    const grounded = !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning || sledOn);
+    const grounded =
+      !passengerOf && !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning || sledOn);
     if (!grounded) {
       av.trail.left = null;
       av.trail.right = null;
@@ -582,6 +627,12 @@ export function updateRemoteSkaters(dt: number, time: number) {
         playRigClip(av, clip, 0.16, sledPhase !== 2);
         av.lockT = 0;
         av.wasAir = airborne;
+      } else if (passengerOf) {
+        // pasajero del trineo de otro: sentado con la pose de deslizamiento
+        ensureSledClips(av.rig);
+        playRigClip(av, 'sled_ride', 0.16, false);
+        av.lockT = 0;
+        av.wasAir = airborne;
       } else {
         // despegues y aterrizajes puntuales
         if (airborne && !av.wasAir) {
@@ -618,7 +669,7 @@ export function updateRemoteSkaters(dt: number, time: number) {
       const { legs, arms, knees, feet } = av.model;
       av.model.group.rotation.x = 0;
       av.model.group.position.y = 0;
-      if (sledOn) {
+      if (sledOn || passengerOf) {
         // postura sentada mientras llega el modelo riggeado
         av.model.group.rotation.x = 0.16;
         av.model.group.position.y = -0.2;
@@ -629,7 +680,7 @@ export function updateRemoteSkaters(dt: number, time: number) {
       }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
-      if (sledOn) {
+      if (sledOn || passengerOf) {
         legs[i].rotation.set(-1.15, 0, s * 0.12);
         knees[i].rotation.x = 1.25;
         feet[i].rotation.x = -0.35;
@@ -682,9 +733,12 @@ export function updateRemoteSkaters(dt: number, time: number) {
   }
 }
 
-// jugador remoto más cercano, con su estado de pareja: lo usa el modo "de la mano"
-export function getNearestRemoteInfo(px: number, pz: number) {
-  let best: any = null;
+// jugador remoto más cercano, con su estado de pareja: lo usa el modo "de la
+// mano" y el trineo compartido. Con una pareja en curso se devuelve siempre
+// esa pareja aunque otro jugador pase más cerca.
+export function getNearestRemoteInfo(px: number, pz: number, prefer = '') {
+  let best: any = null,
+    picked: any = null;
   let bd = Infinity;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   for (const av of avatars.values()) {
@@ -694,21 +748,25 @@ export function getNearestRemoteInfo(px: number, pz: number) {
     const x = av.root.visible ? av.root.position.x : last.x;
     const z = av.root.visible ? av.root.position.z : last.z;
     const d = Math.hypot(x - px, z - pz);
-    if (d >= bd) continue;
-    bd = d;
-    best = {
+    const info = {
       id: av.id,
       x,
       z,
       h: av.root.visible ? av.root.rotation.y : last.h,
       sp: last.sp,
       a: last.a,
+      sl: last.sl || 0,
+      sd: last.sd || 0,
       link: av.link || '',
       circle: av.circle || 0,
       dist: d,
     };
+    if (prefer && av.id === prefer) picked = info;
+    if (d >= bd) continue;
+    bd = d;
+    best = info;
   }
-  return best;
+  return picked || best;
 }
 
 export function clearRemoteSkaters() {

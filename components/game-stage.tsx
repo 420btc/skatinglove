@@ -26,6 +26,8 @@ export default function GameStage({
   const [sledOn, setSledOn] = useState(sled)
   // modo trineo activo (la página o haberlo cogido dentro de una sala)
   const [sledActive, setSledActive] = useState(sled)
+  // sentado en el trineo de otro jugador de la sala
+  const [sledSeat, setSledSeat] = useState(false)
   const touchUI = useTouchUI()
   const [parkOpen, setParkOpen] = useState(false)
   const [tricksHolding, setTricksHolding] = useState(false)
@@ -72,6 +74,7 @@ export default function GameStage({
         setHasSave(gameRef.current?.hasEndlessCheckpoint() ?? false)
         setSledOn(gameRef.current?.isSledRiding() ?? false)
         setSledActive(gameRef.current?.isSledMode() ?? sled)
+        setSledSeat(gameRef.current?.isSledPassenger() ?? false)
         setSaveStatus('')
       }
     },
@@ -748,14 +751,17 @@ export default function GameStage({
                     window.location.href = '/seguir?sled=1'
                     return
                   }
-                  const next = !(gameRef.current?.isSledRiding() ?? false)
+                  const riding = gameRef.current?.isSledRiding() ?? false
+                  const seated = gameRef.current?.isSledPassenger() ?? false
+                  const next = !(riding || seated)
                   gameRef.current?.setSledRide(next)
                   setSledOn(next)
+                  setSledSeat(false)
                   if (next) setSledActive(true)
                   toggleMenu(false)
                 }}
               >
-                {sledOn
+                {sledOn || sledSeat
                   ? 'Bajarse del trineo'
                   : sled || mpState.selfId
                     ? 'Coger el trineo'

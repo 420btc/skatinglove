@@ -644,6 +644,9 @@ function primeEndlessChunks() {
 let mpSelfId: string | null = null,
   duoId: string | null = null,
   duoLead = false,
+  // '' = de la mano, 'drive' = conductor del trineo, 'ride' = pasajero
+  duoRole: '' | 'drive' | 'ride' = '',
+  duoLinked = false,
   duoPairT = 0,
   duoCircleT = 0,
   duoPartnerC = 0,
@@ -671,13 +674,23 @@ function showDuoRing(show: boolean) {
 
 function releaseDuo() {
   if (!duoId) return;
+  const wasPassenger = duoRole === 'ride';
   duoId = null;
   duoLead = false;
+  duoRole = '';
+  duoLinked = false;
   duoCircleT = 0;
   duoPartnerC = 0;
   duoMatchT = 0;
   duoPairT = 0;
   duoCooldown = 2.5;
+  // al bajarse del trineo compartido, se aparta un paso del asiento
+  if (wasPassenger) {
+    x += Math.cos(h) * 0.9;
+    z -= Math.sin(h) * 0.9;
+    vx = vz = y = vy = 0;
+    feet = [null, null];
+  }
   showDuoRing(false);
 }
 
@@ -688,13 +701,51 @@ function updateDuo(dt: number) {
     showDuoRing(false);
     return;
   }
-  const info = getNearestRemoteInfo(x, z);
+  const info = getNearestRemoteInfo(x, z, duoId || undefined);
   if (duoId) {
     if (!info || info.id !== duoId) {
       releaseDuo();
       return;
     }
     duoPartnerC = info.circle || 0;
+    // ——— trineo compartido: el pasajero va sentado detrás del conductor ———
+    if (duoRole === 'ride') {
+      const stillRiding = info.sl === 2 && info.sd !== 2;
+      const confirmed = stillRiding && info.link === mpSelfId;
+      duoMatchT = confirmed ? 0 : duoMatchT + dt;
+      if (duoMatchT > (duoLinked ? 0.6 : 2.5)) {
+        releaseDuo();
+        return;
+      }
+      if (confirmed) duoLinked = true;
+      // se pega al asiento trasero del trineo con la misma orientación
+      const back = 0.8;
+      x = info.x - Math.sin(info.h) * back;
+      z = info.z - Math.cos(info.h) * back;
+      h = info.h;
+      vx = vz = y = vy = 0;
+      air = null;
+      grind = null;
+      ramp = null;
+      groundSpin = null;
+      spiral = -1;
+      fallen = 0;
+      showDuoRing(false);
+      return;
+    }
+    if (duoRole === 'drive') {
+      const stillPassenger = info.sd === 2;
+      const confirmed = stillPassenger && info.link === mpSelfId;
+      duoMatchT = confirmed ? 0 : duoMatchT + dt;
+      if (duoMatchT > (duoLinked ? 0.6 : 2.5)) {
+        releaseDuo();
+        return;
+      }
+      if (confirmed) duoLinked = true;
+      showDuoRing(false);
+      return;
+    }
+    // ——— pareja de la mano (comportamiento original) ———
     // el otro debe confirmar la pareja; si no la confirma, se suelta solo
     duoMatchT = info.link === mpSelfId ? 0 : duoMatchT + dt;
     if (duoMatchT > 2.5) {
@@ -739,7 +790,19 @@ function updateDuo(dt: number) {
     info.dist < DUO_NEAR &&
     y === 0 &&
     !fallen;
-  if (!near) {
+  const freePartner = info && (!info.link || info.link === mpSelfId);
+  const iRideSled = sledRiding && sledPhase === 'ride';
+  const remoteRidesSled = info && info.sl === 2 && info.sd !== 2;
+  const remoteFree = info && (info.sl || 0) === 0 && info.sd !== 2;
+  // solo se puede compartir el trineo cuando uno monta y el otro no;
+  // si ninguno lleva trineo, sigue la pareja de la mano de siempre
+  let mode: '' | 'drive' | 'ride' | 'hand' = '';
+  if (near && freePartner) {
+    if (iRideSled && remoteFree) mode = 'drive';
+    else if (!sledRiding && remoteRidesSled) mode = 'ride';
+    else if (!sledRiding && remoteFree) mode = 'hand';
+  }
+  if (!mode) {
     duoPairT = Math.max(0, duoPairT - dt * 2);
     showDuoRing(false);
     return;
@@ -754,24 +817,45 @@ function updateDuo(dt: number) {
     }
   }
   showDuoRing(duoPairT >= DUO_HINT_T && duoCooldown <= 0);
-  if (duoPairT >= DUO_LINK_T && duoCooldown <= 0 && (!info.link || info.link === mpSelfId)) {
+  if (duoPairT >= DUO_LINK_T && duoCooldown <= 0) {
     duoId = info.id;
     duoCircleT = 0;
     duoPartnerC = 0;
     duoMatchT = 0;
-    // lidera el que impulsa (va más rápido); empate → el id menor
-    const mySp = Math.hypot(vx, vz);
-    duoLead = Math.abs(mySp - info.sp) > 0.4 ? mySp > info.sp : String(mpSelfId) < info.id;
+    duoLinked = false;
     duoPairT = 0;
-    showDuoRing(false);
-    if (!duoLead) {
+    duoRole = mode === 'hand' ? '' : mode;
+    if (mode === 'drive') {
+      // el que monta invita y lleva el trineo
+      duoLead = true;
+      say('Pasajero a bordo', 1.6);
+    } else if (mode === 'ride') {
+      // el otro acepta y se sienta: se acabaron sus trucos y su propio trineo
+      duoLead = false;
       air = null;
       grind = null;
       ramp = null;
       groundSpin = null;
       spiral = -1;
       fallen = 0;
+      vx = vz = y = vy = 0;
+      feet = [null, null];
+      setSledVisible(false);
+      say('Subiendo al trineo', 1.6);
+    } else {
+      // lidera el que impulsa (va más rápido); empate → el id menor
+      const mySp = Math.hypot(vx, vz);
+      duoLead = Math.abs(mySp - info.sp) > 0.4 ? mySp > info.sp : String(mpSelfId) < info.id;
+      if (!duoLead) {
+        air = null;
+        grind = null;
+        ramp = null;
+        groundSpin = null;
+        spiral = -1;
+        fallen = 0;
+      }
     }
+    showDuoRing(false);
   }
 }
 
@@ -791,6 +875,8 @@ function localNetState() {
     c: Math.round(duoCircleT * 10) / 10,
     // 1 montando, 2 deslizándose, 3 bajándose: los demás ven el trineo
     sl: sledRiding ? (sledPhase === 'mount' ? 1 : sledPhase === 'dismount' ? 3 : 2) : 0,
+    // 1 conductor con pasajero, 2 pasajero sentado en el trineo de otro
+    sd: duoId ? (duoRole === 'drive' ? 1 : duoRole === 'ride' ? 2 : 0) : 0,
   };
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
@@ -963,6 +1049,11 @@ addEventListener('rio:play', () => {
 });
 function jump(v?: number) {
   if (stopped || arriving || photoCine || fallen || waterT > 0 || sledRiding) return;
+  // el pasajero se baja del trineo compartido con un salto
+  if (duoId && duoRole === 'ride') {
+    releaseDuo();
+    return;
+  }
   if (duoLocked()) return;
   // en el quarter se puede saltar antes del labio: el impulso crece con la altura
   if (ramp) {
@@ -1221,6 +1312,7 @@ function startWaterFall() {
   fakieT = 0;
   fakieVis = 0;
   // caer al agua hace soltar el trineo
+  if (duoRole === 'drive' || duoRole === 'ride') releaseDuo();
   if (sledRiding) {
     sledRiding = false;
     sledPhase = '';
@@ -1648,7 +1740,9 @@ function tick() {
     if (pad.push) push = 1;
     for (const a of pad.pressed) padAction(a, pad);
   }
-  if (fallen || waterT > 0 || arriving || introActive || photoCine) turn = push = 0;
+  // el pasajero del trineo no controla el movimiento: lo lleva el conductor
+  if (fallen || waterT > 0 || arriving || introActive || photoCine || duoRole === 'ride')
+    turn = push = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
   if (turbo) {
@@ -1973,11 +2067,15 @@ function tick() {
   // durante el Biellmann giratorio, las piruetas de suelo y el trineo el
   // cuerpo no se balancea hacia el lado: solo rota/inclina lo justo
   const poseLean =
-    (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin || sledRiding ? 0 : 1;
+    (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin || sledRiding || duoRole === 'ride'
+      ? 0
+      : 1;
   // el trineo cuelga del cuerpo: con él montado no se inclina hacia delante
   // para que los listones no se despeguen del hielo
-  const bodyLeanX = sledRiding ? 0 : Math.min(sp * 0.03, 0.3);
+  const bodyLeanX = sledRiding || duoRole === 'ride' ? 0 : Math.min(sp * 0.03, 0.3);
   body.rotation.set(bodyLeanX, rigSway * 0.5, (steer * Math.min(sp * 0.07, 0.48) + rigSway) * poseLean);
+  // pasajero sentado en el trineo de otro jugador: pose de trineo sin huellas
+  const sledSeat = !!duoId && duoRole === 'ride';
   if (isClassic()) {
     const pump = turbo ? 1.35 : 1,
       spN = Math.min(sp / 8, 1),
@@ -2172,14 +2270,21 @@ function tick() {
       spiral: spiral >= 0,
       spin: groundSpin ? groundSpin.kind : null,
       rampU: ramp ? ramp.u || 0 : null,
-      sled: sledRiding
-        ? {
-            phase:
-              sledPhase === 'mount' ? 'mount' : sledPhase === 'dismount' ? 'dismount' : 'ride',
-            sp,
-            clip: sledDemo ? sledDemo.clip : null,
-          }
-        : null,
+      sled:
+        sledRiding || sledSeat
+          ? {
+              phase: sledSeat
+                ? 'ride'
+                : sledPhase === 'mount'
+                  ? 'mount'
+                  : sledPhase === 'dismount'
+                    ? 'dismount'
+                    : 'ride',
+              sp,
+              clip: sledSeat ? null : sledDemo ? sledDemo.clip : null,
+              passenger: sledSeat,
+            }
+          : null,
     });
     body.position.y = -1.2;
   }
@@ -2218,12 +2323,17 @@ function tick() {
   // con Alejandra 3D las marcas salen de las cuchillas reales de cada bota,
   // así el trazo sigue la animación de empuje (más lenta) pie a pie
   const blades =
-    !sledRails && isRigged() && !oneFootOn && y === 0 && !fallen && !grind && !ramp && !sledRiding
+    !sledSeat && !sledRails && isRigged() && !oneFootOn && y === 0 && !fallen && !grind && !ramp && !sledRiding
       ? getRigBlades(rigBlades)
       : null;
   const bladeLow = blades ? Math.min(blades[0][1], blades[1][1]) : 0;
   const groundedNow = [false, false];
   [-1, 1].forEach((s, i) => {
+    // el pasajero del trineo no deja huellas propias: las deja el conductor
+    if (sledSeat) {
+      feet[i] = null;
+      return;
+    }
     // el pie libre (derecho) va levantado: no deja marca ni arrastra el trazo anterior
     if (oneFootOn && i === 1) {
       feet[1] = null;
@@ -2466,7 +2576,11 @@ function tick() {
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
   if (endlessMode) {
     // avatares remotos + envío del estado propio a la sala
-    updateRemoteSkaters(dt, t);
+    const localSeat =
+      sledRiding && duoId && duoRole === 'drive'
+        ? { id: mpSelfId || '', x, y, z, h }
+        : null;
+    updateRemoteSkaters(dt, t, localSeat);
     mp.publishState(localNetState());
     updateEndless(dt, t);
   }
@@ -2606,8 +2720,10 @@ function tick() {
         }
       }
     } else {
-      // en trineo la cámara baja un poco: se siente más la pendiente
-      cam.position.set(look.x + 12, sledRiding ? 22.5 : 25, look.z + (sledRiding ? 23 : 25));
+      // en trineo (propio o de acompañante) la cámara baja un poco: se siente
+      // más la pendiente
+      const onSled = sledRiding || duoRole === 'ride';
+      cam.position.set(look.x + 12, onSled ? 22.5 : 25, look.z + (onSled ? 23 : 25));
       cam.lookAt(look);
     }
   }
@@ -3093,6 +3209,9 @@ export function isSledMode() {
 export function isSledRiding() {
   return sledRiding;
 }
+export function isSledPassenger() {
+  return !!duoId && duoRole === 'ride';
+}
 export function setSledRide(on: boolean) {
   if (stopped) return;
   if (on) {
@@ -3105,6 +3224,8 @@ export function setSledRide(on: boolean) {
       refreshWheelRows();
     }
     if (sledRiding) return;
+    // montar en el trineo propio suelta cualquier pareja o asiento anterior
+    if (duoId) releaseDuo();
     endGroundSpin(true);
     spiral = -1;
     sledRiding = true;
@@ -3113,7 +3234,10 @@ export function setSledRide(on: boolean) {
     loadSled();
     setSledVisible(true);
     say('Cogiendo el trineo', 1.8);
-  } else if (sledRiding) {
+  } else if (duoId || sledRiding) {
+    // bajarse del trineo compartido o del propio
+    if (duoId) releaseDuo();
+    if (!sledRiding) return;
     sledPhase = 'dismount';
     sledT = SLED_DISMOUNT_T;
     say('Bajándose del trineo', 1.8);
