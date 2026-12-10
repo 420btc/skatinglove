@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips, isAlejandraReady, boostNextGetUp } from './characters';
 import { loadSled, setSledVisible, getSledRails } from './sled';
 import { pollGamepad } from './gamepad';
 import {
@@ -894,6 +894,9 @@ function spawnBesideHost(spawn) {
   h = heading;
   vx = vz = y = vy = 0;
   air = null;
+  // unirse a una sala cancela la caída de llegada
+  skyFallArmed = false;
+  skyFallT = 0;
   grind = null;
   ramp = null;
   spiral = -1;
@@ -945,6 +948,35 @@ function applyEndlessState(saved) {
   resetWaterFall();
   syncEndlessBiome();
   primeEndlessChunks();
+  startSkyFall();
+}
+// ——— llegada al mundo infinito: caída desde el cielo ———
+// aparece a 10 m y baja con la pose de caída, sin el aviso de "¡Caída!".
+// La caída se lanza en cuanto Alejandra 3D está listo para que se vea entera.
+const SKY_FALL_H = 10;
+let skyFallArmed = false,
+  skyFallT = 0;
+function startSkyFall() {
+  if (!endlessMode) return;
+  skyFallArmed = true;
+  skyFallT = 3;
+  vx = vz = 0;
+}
+function applySkyFall() {
+  skyFallArmed = false;
+  y = SKY_FALL_H;
+  vy = 0;
+  vx = vz = 0;
+  // cubre la bajada (~1,2 s) y deja un instante en el suelo antes de levantarse
+  fallen = Math.max(fallen, 1.4);
+  air = { list: [], spin: 0, goal: 0, flip: 0, fp: 0, pose: null, pt: 0, fresh: {}, sky: 1 };
+  grind = null;
+  ramp = null;
+  groundSpin = null;
+  spiral = -1;
+  tilt = 0;
+  gyaw = 0;
+  feet = [null, null];
 }
 function resetEndlessState() {
   z = ENDLESS_START;
@@ -977,6 +1009,7 @@ function resetEndlessState() {
   resetWaterFall();
   syncEndlessBiome();
   primeEndlessChunks();
+  startSkyFall();
 }
 function updateEndless(dt, t) {
   const meters = endlessMeters();
@@ -1243,6 +1276,7 @@ function fallChance() {
   return 0.1 + 0.2 * (1 - Math.exp(-m / 2500));
 }
 function land(impact = 0.5) {
+  const skyDrop = !!air.sky;
   const spinBiellmann = air.pose === 'KeyF',
     // con el Biellmann giratorio se cuenta en medios giros: 180° y 360° se
     // distinguen (antes 180° se redondeaba a giro completo y siempre daba 600)
@@ -1266,7 +1300,7 @@ function land(impact = 0.5) {
   // margen de fallo humano: al empezar 1 de cada 10 trucos y sube con los metros
   const didTrick = !!(air.flip || turns || air.list.length),
     failFall = didTrick && Math.random() < fallChance();
-  if (bad || failFall) {
+  if (!skyDrop && (bad || failFall)) {
     fallen = 1.1;
     fakie = false;
     fakieT = 0;
@@ -1285,6 +1319,12 @@ function land(impact = 0.5) {
       fakie = !fakie;
       fakieT = 0;
     }
+  }
+  // llegada desde el cielo: sin texto de caída, de pie casi al instante y con
+  // el clip de levantarse acelerado
+  if (skyDrop) {
+    fallen = 0;
+    if (isAlejandraReady()) boostNextGetUp();
   }
   burst(x, z, 0, 0, 60, 3);
   for (let j = 0; j < 110; j++) {
@@ -1618,6 +1658,11 @@ function tick() {
     renderFrame(false);
     return;
   }
+  // la caída de llegada espera a que el GLB de Alejandra esté listo
+  if (skyFallArmed) {
+    skyFallT -= dt;
+    if (isAlejandraReady() || skyFallT <= 0) applySkyFall();
+  }
   // espiral en curso: el tiempo avanza para todos los personajes
   if (spiral >= 0) {
     spiral += dt;
@@ -1740,8 +1785,17 @@ function tick() {
     if (pad.push) push = 1;
     for (const a of pad.pressed) padAction(a, pad);
   }
-  // el pasajero del trineo no controla el movimiento: lo lleva el conductor
-  if (fallen || waterT > 0 || arriving || introActive || photoCine || duoRole === 'ride')
+  // el pasajero del trineo no controla el movimiento: lo lleva el conductor;
+  // durante la caída de llegada tampoco se controla a la patinadora
+  if (
+    fallen ||
+    waterT > 0 ||
+    arriving ||
+    introActive ||
+    photoCine ||
+    duoRole === 'ride' ||
+    skyFallArmed
+  )
     turn = push = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
   // la patinadora frena poco a poco como siempre
@@ -3320,6 +3374,8 @@ export function stopGame() {
   sledRiding = false;
   sledPhase = '';
   setSledVisible(false);
+  skyFallArmed = false;
+  skyFallT = 0;
   tilt = 0;
   gyaw = 0;
   hideClouds();

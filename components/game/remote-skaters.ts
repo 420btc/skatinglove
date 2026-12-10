@@ -3,7 +3,6 @@
 // Solo se activan cuando hay una sala conectada en el mundo infinito.
 import * as T from 'three';
 import { scene } from './core';
-import { buildModern } from './skater';
 import { createAlejandraRig, isAlejandraReady, alignRigFeet, ensureSledClips } from './characters';
 import { markRemote } from './effects';
 import { createSledInstance } from './sled';
@@ -34,9 +33,8 @@ type Avatar = {
   root: T.Group;
   // el balanceo lateral del trineo inclina modelo y trineo, no la etiqueta
   lean: T.Group;
-  // modelo 3D riggeado (preferido) y respaldo procedural mientras carga
+  // modelo 3D riggeado (el único modelo de la patinadora)
   rig: any;
-  model: ReturnType<typeof buildModern> | null;
   // trineo propio de este avatar, visible cuando publica sl > 0
   sled: ReturnType<typeof createSledInstance> | null;
   roll: number;
@@ -58,10 +56,6 @@ type Avatar = {
 
 const avatars = new Map<string, Avatar>();
 let selfId: string | null = null;
-const FALLBACK_COLOR = '#9fe3ff';
-// un color distinto por plaza: verde, azul, violeta y ámbar; así nunca hay dos
-// jugadores del mismo color en la sala
-const HOODIE_COLORS = ['#2ecc71', '#2b59ff', '#8b5cf6', '#f59e0b'];
 // búfer de interpolación: con estados a 30 Hz basta con ~80 ms para suavizar
 // el jitter sin sumar latencia perceptible
 const INTERP_DELAY = 80;
@@ -209,33 +203,15 @@ function makeBubble(text: string) {
 
 function createAvatar(player: { id: string; name: string; color: string }) {
   const slot = slotIndex(player.id);
-  const badge = slot >= 0 ? String(slot + 1) : String(player.name || '').charAt(0).toUpperCase() || 'A';
-  // todos los jugadores van con el modelo 3D; el procedural queda de respaldo
-  // solo mientras el GLB termina de cargar
+  // todos los jugadores van siempre con Alejandra 3D; hasta que el GLB está
+  // listo solo se ve su etiqueta
   const rig = createAlejandraRig(slot >= 0 ? slot : 0);
   const root = new T.Group();
   root.rotation.order = 'YXZ';
   const lean = new T.Group();
   lean.rotation.order = 'YXZ';
   root.add(lean);
-  let model: ReturnType<typeof buildModern> | null = null;
-  if (rig) {
-    lean.add(rig.root);
-  } else {
-    model = buildModern({
-      color: HOODIE_COLORS[slot >= 0 ? slot : 0] || player.color || FALLBACK_COLOR,
-      badge,
-      beanie: true,
-    });
-    // los avatares remotos no proyectan sombras: mantiene el rendimiento en móvil
-    model.group.traverse((o: any) => {
-      if (o.isMesh) {
-        o.castShadow = false;
-        o.receiveShadow = false;
-      }
-    });
-    lean.add(model.group);
-  }
+  if (rig) lean.add(rig.root);
 
   const sprite = makeLabel(player.name);
   sprite.position.y = rig ? 3.15 : 2.5;
@@ -250,7 +226,6 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     root,
     lean,
     rig,
-    model,
     sled: null,
     roll: 0,
     wasSled: false,
@@ -267,21 +242,6 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     link: '',
     circle: 0,
   } as Avatar;
-}
-
-function disposeModel(model: any) {
-  if (!model) return;
-  // la sudadera y el gorro son materiales propios de este avatar
-  const hoodie = model.hoodie;
-  if (hoodie) {
-    hoodie.texture?.dispose();
-    for (const material of hoodie.mats || []) material.dispose();
-  }
-  // el modelo comparte esferas y cajas con la patinadora principal:
-  // solo se liberan los cilindros, que sí son exclusivos de este avatar
-  model.group.traverse((o: any) => {
-    if (o.isMesh && o.geometry && o.geometry.type === 'CylinderGeometry') o.geometry.dispose();
-  });
 }
 
 function disposeAvatar(av: Avatar) {
@@ -303,21 +263,14 @@ function disposeAvatar(av: Avatar) {
     av.lean.remove(av.sled.root);
     av.sled = null;
   }
-  disposeModel(av.model);
-  av.model = null;
 }
 
-// cuando el GLB termina de cargar, sustituye el respaldo procedural sin cortes
+// cuando el GLB de Alejandra termina de cargar, el avatar recibe su cuerpo
 function ensureRig(av: Avatar) {
   if (av.rig || !isAlejandraReady()) return;
   const slot = slotIndex(av.id);
   const rig = createAlejandraRig(slot >= 0 ? slot : 0);
   if (!rig) return;
-  if (av.model) {
-    av.root.remove(av.model.group);
-    disposeModel(av.model);
-    av.model = null;
-  }
   av.rig = rig;
   av.lean.add(rig.root);
   av.sprite.position.y = 3.15;
@@ -665,70 +618,6 @@ export function updateRemoteSkaters(
       }
       av.rig.mixer.update(dt);
       alignRigFeet(av.rig);
-    } else if (av.model) {
-      const { legs, arms, knees, feet } = av.model;
-      av.model.group.rotation.x = 0;
-      av.model.group.position.y = 0;
-      if (sledOn || passengerOf) {
-        // postura sentada mientras llega el modelo riggeado
-        av.model.group.rotation.x = 0.16;
-        av.model.group.position.y = -0.2;
-      } else if (spinKind === 1) av.model.group.rotation.x = 0.7;
-      else if (spinKind === 2) {
-        av.model.group.rotation.x = 0.22;
-        av.model.group.position.y = -0.26;
-      }
-    for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1;
-      if (sledOn || passengerOf) {
-        legs[i].rotation.set(-1.15, 0, s * 0.12);
-        knees[i].rotation.x = 1.25;
-        feet[i].rotation.x = -0.35;
-        arms[i].rotation.set(0.25, 0, s * 0.85);
-      } else if (spinKind === 1) {
-        // camel: apoyo izquierdo recto y pierna derecha extendida atrás
-        if (i === 0) {
-          legs[0].rotation.set(0.04, 0, 0.04);
-          knees[0].rotation.x = 0.12;
-          feet[0].rotation.x = -0.1;
-        } else {
-          legs[1].rotation.set(1.5, 0.06, 0.05);
-          knees[1].rotation.x = 0.12;
-          feet[1].rotation.x = -0.1;
-        }
-        arms[0].rotation.set(0.2, 0, -1.2);
-        arms[1].rotation.set(-0.1, 0, 1.35);
-      } else if (spinKind === 2) {
-        // sentada: apoyo flexionado y pierna libre al frente
-        if (i === 0) {
-          legs[0].rotation.set(-0.18, 0, 0.08);
-          knees[0].rotation.x = 1.45;
-          feet[0].rotation.x = -1.3;
-        } else {
-          legs[1].rotation.set(-1.35, 0.12, 0.08);
-          knees[1].rotation.x = 0.12;
-          feet[1].rotation.x = -0.1;
-        }
-        arms[0].rotation.set(0.28, 0, -1.0);
-        arms[1].rotation.set(-0.05, 0, 1.05);
-      } else if (grinding) {
-        legs[i].rotation.set(-0.5, 0, s * 0.2);
-        knees[i].rotation.x = 0.95;
-        feet[i].rotation.x = -0.35;
-        arms[i].rotation.set(0.1, 0, s * (1.2 + Math.sin(time * 8 + i) * 0.06));
-      } else if (airborne) {
-        legs[i].rotation.set(-0.35, 0, s * 0.16);
-        knees[i].rotation.x = 0.7;
-        feet[i].rotation.x = -0.3;
-        arms[i].rotation.set(-0.2, 0, s * 1.15);
-      } else {
-        legs[i].rotation.set(swing * s, 0, s * Math.max(0, swing * s) * 0.08);
-        const bend = 0.16 + Math.max(0, swing * s) * 0.3;
-        knees[i].rotation.x = bend;
-        feet[i].rotation.x = -bend * 0.85;
-        arms[i].rotation.set(-swing * s * 0.55, 0, s * (0.5 + Math.sin(time * 1.8 + i) * 0.04));
-      }
-    }
     }
   }
 }

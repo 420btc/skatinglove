@@ -170,8 +170,9 @@ export function buildModern(options: HoodieOptions = {}) {
   };
 }
 
+// la patinadora es siempre el modelo 3D de Alejandra: el modelo procedural
+// antiguo ya no se añade a la escena
 const model = buildModern();
-body.add(model.group);
 
 const neck = new T.Object3D();
 neck.position.set(0, 1.52, -0.2);

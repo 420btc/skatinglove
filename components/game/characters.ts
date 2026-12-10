@@ -10,7 +10,7 @@ import { mat } from './core';
 // y el modelo nuevo riggeado con clips propios (AlejandraRig1.glb)
 type Mode = 'modern' | 'ice' | 'alejandra';
 
-let mode: Mode = 'modern',
+let mode: Mode = 'alejandra',
   avatar: T.Group | null = null,
   loading = false,
   pending = false,
@@ -276,32 +276,31 @@ function loadAlejandra() {
     () => {
       loadingA = false;
       pendingA = false;
-      mode = 'modern';
+      // no se vuelve al modelo antiguo: Alejandra es la única patinadora
+      mode = 'alejandra';
       apply();
-      markActive('modern');
+      markActive('alejandra');
       if (btn) btn.textContent = 'Menu';
     },
   );
 }
 
 export function setMode(m: Mode) {
-  // si se elige otro personaje mientras carga, no forzar el cambio al terminar
-  if (m !== 'alejandra') pendingA = false;
-  if (m === 'ice' && !avatar) {
-    pending = true;
-    load();
-    return;
-  }
-  if (m === 'alejandra' && !alejandra) {
+  // la patinadora es siempre Alejandra 3D; las variantes antiguas ya no existen
+  if (m !== 'alejandra') return;
+  if (!alejandra) {
     pendingA = true;
+    // se oculta de inmediato cualquier resto del modelo antiguo y se carga
+    // el GLB de una vez, sin pasar por la patinadora procedural
+    mode = 'alejandra';
+    apply();
     loadAlejandra();
-    // el menú muestra la elección aunque el GLB todavía esté cargando
     markActive('alejandra');
     return;
   }
-  mode = m;
+  mode = 'alejandra';
   apply();
-  markActive(m);
+  markActive('alejandra');
 }
 
 // la animación manual de brazos/piernas aplica solo a la variante procedural
@@ -506,6 +505,13 @@ export function createAlejandraRig(slot = 0) {
 // ambos GLB comparten la misma jerarquía de huesos, así que los clips sled_*
 // del modelo de trineo se pueden añadir al mixer del rig que los necesite
 // (el jugador local si monta en mitad de una partida, o un avatar remoto)
+let getUpBoost = 1;
+
+// la llegada desde el cielo se levanta mucho más rápido que una caída normal
+export function boostNextGetUp() {
+  getUpBoost = 2;
+}
+
 let sledClips: any[] | null = null,
   loadingSledClips = false,
   sledClipWaiters: ((clips: any[]) => void)[] = [];
@@ -679,7 +685,10 @@ function updateRig(o: SkateCtx) {
     r.lockT = 0.7;
   } else if (!fallen && r.wasFallen) {
     r.lock = 'get_up';
-    r.lockT = 0.95;
+    // la llegada desde el cielo se levanta en la mitad de tiempo
+    r.lockT = getUpBoost > 1 ? 0.45 : 0.95;
+    r.lockSpeed = getUpBoost;
+    getUpBoost = 1;
   }
   if (!fallen) {
     if (air && !r.wasAir) {
@@ -702,6 +711,8 @@ function updateRig(o: SkateCtx) {
     clip = r.lock;
     once = clip !== 'jump_air';
     fade = 0.12;
+    // el levantarse rápido de la llegada acelera también el clip
+    if (clip === 'get_up') ts = r.lockSpeed || 1;
   } else if (fallen) {
     clip = 'fall';
     once = true;
