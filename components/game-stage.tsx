@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
+import { ArrowUp, Check, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
@@ -31,6 +31,8 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const [parkOpen, setParkOpen] = useState(false)
   const [mobileHint, setMobileHint] = useState(false)
   const [mpOpen, setMpOpen] = useState(false)
+  const [connectedTick, setConnectedTick] = useState(false)
+  const prevMpStatus = useRef<string>('idle')
   const mpState = useMultiplayer()
 
   useEffect(() => {
@@ -87,6 +89,23 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
     setMpOpen(false)
     if (!menuOpenRef.current) gameRef.current?.setEndlessPaused(false)
   }, [])
+
+  // sala conectada con el panel abierto: se cierra solo y confirma con el tick verde
+  useEffect(() => {
+    const prev = prevMpStatus.current
+    prevMpStatus.current = mpState.status
+    if (mpOpen && prev !== 'joined' && mpState.status === 'joined') {
+      closeMultiplayer()
+      setConnectedTick(true)
+    }
+  }, [mpState.status, mpOpen, closeMultiplayer])
+
+  // el tick se oculta solo pasados unos instantes
+  useEffect(() => {
+    if (!connectedTick) return
+    const id = window.setTimeout(() => setConnectedTick(false), 1500)
+    return () => window.clearTimeout(id)
+  }, [connectedTick])
 
   useEffect(() => {
     if (!endless) return
@@ -273,6 +292,11 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           <svg viewBox="0 0 24 24">
             <path d="M12 21s-7.2-4.7-9.4-8.3C.8 9.5 2.1 5.7 5.6 5c2-.4 3.9.5 4.9 2.1C11.5 5.5 13.4 4.6 15.4 5c3.5.7 4.8 4.5 3 7.7C16.2 16.3 12 21 12 21z" />
           </svg>
+        </div>
+      )}
+      {endless && connectedTick && (
+        <div id="mp-connected" role="status" aria-live="polite" aria-label="Conectado a la sala">
+          <Check aria-hidden="true" />
         </div>
       )}
       <div id="tut-mouse" aria-hidden="true">
