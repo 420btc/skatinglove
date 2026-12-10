@@ -1206,13 +1206,6 @@ function finishGroundSpin() {
   say(`${cfg.label}  +${cfg.points}`, 2.4);
   burst(x, z, 0, 0, 30, 2);
   for (let j = 0; j < 18; j++) glints[1].add(x + rnd(-1, 1), z + rnd(-1, 1));
-  // al terminar la pirueta también puede acabar en caída
-  if (Math.random() < fallChance()) {
-    fallen = 1.1;
-    say('¡Caída!');
-    vx *= 0.35;
-    vz *= 0.35;
-  }
 }
 // los campos de texto del multijugador no deben mover a la patinadora
 function isTypingTarget(e: Event) {
