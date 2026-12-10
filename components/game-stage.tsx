@@ -414,18 +414,8 @@ export default function GameStage({
               </span>
             </span>
           </label>
-          <div className="ice-title">Personaje</div>
+          <div className="ice-title">Juego</div>
           <div className="menu-grid">
-            {!sledActive && (
-              <button type="button" data-c="modern">
-                Antigua
-              </button>
-            )}
-            {!sledActive && (
-              <button type="button" data-c="alejandra" className="on">
-                Alejandra 3D
-              </button>
-            )}
             {!touchUI && (
               <button
                 id="pad-open"
@@ -461,6 +451,35 @@ export default function GameStage({
             <button id="light-open" type="button">
               {endless ? 'Luz y hora' : 'Luz'}
             </button>
+            {endless && (
+              <button
+                type="button"
+                className="menu-wide"
+                onClick={() => {
+                  document.getElementById('charList')?.classList.remove('open')
+                  document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+                  document.getElementById('chars')?.classList.remove('show')
+                  // fuera de una sala, el trineo vive en su propia variante del río
+                  if (!sled && !mpState.selfId) {
+                    window.location.href = '/seguir?sled=1'
+                    return
+                  }
+                  const riding = gameRef.current?.isSledRiding() ?? false
+                  const seated = gameRef.current?.isSledPassenger() ?? false
+                  const next = !(riding || seated)
+                  gameRef.current?.setSledRide(next)
+                  setSledOn(next)
+                  setSledSeat(false)
+                  if (next) setSledActive(true)
+                }}
+              >
+                {sledOn || sledSeat
+                  ? 'Bajarse del trineo'
+                  : sled || mpState.selfId
+                    ? 'Coger el trineo'
+                    : 'Bajar en trineo'}
+              </button>
+            )}
             {!endless && (
               <button id="teleport" type="button" className="menu-wide">
                 Ir al restaurante

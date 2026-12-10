@@ -746,9 +746,22 @@
 }
 .game-root #endless-jump {
   opacity: 1;
-  color: #dff5ff;
-  border-color: rgba(159, 227, 255, 0.55);
-  box-shadow: 0 8px 24px rgba(90, 170, 255, 0.22), inset 0 0 0 1px rgba(159, 227, 255, 0.18);
+  color: #06202e;
+  border: 1px solid rgba(190, 240, 255, 0.9);
+  background: linear-gradient(135deg, #a9ecff 0%, #7ed0ff 52%, #c9b9ff 100%);
+  box-shadow: 0 10px 26px rgba(90, 185, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  font-weight: 700;
+  transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.game-root #endless-jump::after {
+  content: '∞';
+  margin-left: 7px;
+  font-weight: 700;
+}
+.game-root #endless-jump:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(90, 185, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 /* acciones del menú en dos columnas compactas: antes eran siete píldoras
    apiladas en vertical y ocupaban casi toda la altura de la pantalla */
@@ -1797,12 +1810,18 @@
 .game-root .endless-panel {
   width: min(92vw, 380px);
   padding: 28px 26px 24px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  scrollbar-width: none;
   border-radius: 26px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: linear-gradient(160deg, rgba(40, 32, 80, 0.95), rgba(22, 16, 48, 0.94));
   box-shadow: 0 26px 80px rgba(6, 4, 20, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   text-align: center;
   color: #f5edff;
+}
+.game-root .endless-panel::-webkit-scrollbar {
+  display: none;
 }
 .game-root .endless-eyebrow {
   margin: 0;
