@@ -2680,6 +2680,8 @@ function startIntroCinematic() {
     fade.style.display = 'block';
     fade.style.opacity = '1';
   }
+  // único mensaje de la cinemática: de 2.6 s a 5.6 s durante la salida de las nubes
+  window.setTimeout(() => say('Bienvenida Alejandra', 3, true), 2600);
   // "Sigue hacia delante" justo 2 s después de terminar la cinemática
   window.setTimeout(startIntroMessages, (INTRO_T + 2) * 1000);
   clock.getDelta();
