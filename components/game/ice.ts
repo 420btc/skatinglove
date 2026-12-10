@@ -266,10 +266,12 @@ export function bindIceUi() {
           fog: { on: a.fog, color: a.fogColor, near: a.fogNear, far: a.fogFar },
           dof: {
             on: a.dof,
+            mode: a.dofMode,
             focus: a.dofFocus,
             radius: a.dofRadius,
             intensity: a.dofIntensity,
             quality: a.dofQuality,
+            density: a.dofDensity,
           },
           ice: { ...cfg },
           ...(isLightActive() ? { light: getLightSettings() } : {}),

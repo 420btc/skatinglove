@@ -22,6 +22,10 @@ const cfg = {
   dofRadius: 51,
   dofIntensity: 68,
   dofQuality: 95,
+  // densidad del modo CoC (100 = normal, hasta 300 para más desenfoque)
+  dofDensity: 100,
+  // 'bokeh' = shader clásico, 'coc' = CoC + separable
+  dofMode: 'bokeh',
 };
 
 try {
@@ -36,6 +40,9 @@ try {
     if (Number.isFinite(saved.dofIntensity)) cfg.dofIntensity = saved.dofIntensity;
     if (Number.isFinite(saved.dofQuality))
       cfg.dofQuality = Math.max(40, Math.min(100, saved.dofQuality));
+    if (Number.isFinite(saved.dofDensity))
+      cfg.dofDensity = Math.max(0, Math.min(300, saved.dofDensity));
+    if (saved.dofMode === 'bokeh' || saved.dofMode === 'coc') cfg.dofMode = saved.dofMode;
   }
 } catch {}
 
@@ -94,12 +101,123 @@ export function setDynamicFog(near, far, color) {
 
 // ——— profundidad de campo (un solo render de escena) ———
 // La escena se dibuja una sola vez en un render target que lleva su propio
-// buffer de profundidad; después un único pase de pantalla completa aplica el
-// desenfoque leyendo ese color y esa profundidad. Antes la escena se dibujaba
-// dos veces (color y otra vez solo profundidad), que era el gran coste.
+// buffer de profundidad; el modo elegido decide el pase final:
+// - 'bokeh': el shader de disco de siempre (41 muestras por píxel).
+// - 'coc':   círculo de confusión + gaussiano separable a media resolución.
 let rt: any = null;
+let rtH = 2;
 let bokehMat: any = null;
+let cocDownMat: any = null;
+let cocBlurMat: any = null;
+let cocCompMat: any = null;
+let focusMat: any = null;
+let showFocusDebug = false;
 let quad: any = null;
+let cocA: any = null;
+let cocB: any = null;
+let resizeBound = false;
+
+function effectiveMode() {
+  return cfg.dofMode === 'coc' ? 'coc' : 'bokeh';
+}
+
+function bindResize() {
+  if (resizeBound) return;
+  resizeBound = true;
+  addEventListener('resize', rebuildTarget);
+}
+
+const QUAD_VERT = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}`;
+
+// color + círculo de confusión normalizado (0..1) en el alfa
+const COC_DOWN_FRAG = `
+#include <packing>
+varying vec2 vUv;
+uniform sampler2D tColor;
+uniform sampler2D tDepth;
+uniform float focus;
+uniform float aperture;
+uniform float maxblur;
+uniform float nearClip;
+uniform float farClip;
+void main() {
+  float viewZ = perspectiveDepthToViewZ( texture2D( tDepth, vUv ).x, nearClip, farClip );
+  float coc = clamp( ( focus + viewZ ) * aperture, -maxblur, maxblur );
+  gl_FragColor = vec4( texture2D( tColor, vUv ).rgb, abs( coc ) / max( maxblur, 0.00001 ) );
+}`;
+
+// gaussiano separable de 9 muestras, con radio proporcional al CoC de cada píxel
+const COC_BLUR_FRAG = `
+varying vec2 vUv;
+uniform sampler2D tInput;
+uniform vec2 uDir;
+uniform float uScale;
+uniform float uMaxPx;
+void main() {
+  vec4 center = texture2D( tInput, vUv );
+  float radius = clamp( center.a * uScale, 0.0, uMaxPx );
+  vec4 sum = center * 0.227027;
+  sum += ( texture2D( tInput, vUv + uDir * radius * 0.25 ) + texture2D( tInput, vUv - uDir * radius * 0.25 ) ) * 0.1945946;
+  sum += ( texture2D( tInput, vUv + uDir * radius * 0.50 ) + texture2D( tInput, vUv - uDir * radius * 0.50 ) ) * 0.1216216;
+  sum += ( texture2D( tInput, vUv + uDir * radius * 0.75 ) + texture2D( tInput, vUv - uDir * radius * 0.75 ) ) * 0.0540540;
+  sum += ( texture2D( tInput, vUv + uDir * radius * 1.00 ) + texture2D( tInput, vUv - uDir * radius * 1.00 ) ) * 0.0162162;
+  gl_FragColor = vec4( sum.rgb, center.a );
+}`;
+
+// mezcla la imagen nítida con la desenfocada según el CoC
+const COC_COMP_FRAG = `
+varying vec2 vUv;
+uniform sampler2D tColor;
+uniform sampler2D tBlur;
+void main() {
+  vec4 sharp = texture2D( tColor, vUv );
+  vec4 blur = texture2D( tBlur, vUv );
+  float k = smoothstep( 0.0, 1.0, clamp( blur.a, 0.0, 1.0 ) );
+  gl_FragColor = vec4( mix( sharp.rgb, blur.rgb, k ), 1.0 );
+}`;
+
+// visualización de ayuda: verde = zona enfocada, azul = primer plano, rojo = fondo
+const FOCUS_DEBUG_FRAG = `
+#include <packing>
+varying vec2 vUv;
+uniform sampler2D tColor;
+uniform sampler2D tDepth;
+uniform float focus;
+uniform float aperture;
+uniform float maxblur;
+uniform float nearClip;
+uniform float farClip;
+void main() {
+  vec4 base = texture2D( tColor, vUv );
+  float viewZ = perspectiveDepthToViewZ( texture2D( tDepth, vUv ).x, nearClip, farClip );
+  float signedCoc = ( focus + viewZ ) * aperture;
+  float c = clamp( abs( signedCoc ) / max( maxblur, 0.00001 ), 0.0, 1.0 );
+  float k = smoothstep( 0.0, 1.0, c );
+  vec3 heat = mix( vec3( 0.10, 1.0, 0.35 ),
+    signedCoc < 0.0 ? vec3( 0.15, 0.45, 1.0 ) : vec3( 1.0, 0.15, 0.10 ), k );
+  gl_FragColor = vec4( mix( base.rgb, heat, 0.35 + 0.5 * k ), 1.0 );
+}`;
+
+function makePass(fragmentShader: string, uniforms: any) {
+  return new T.ShaderMaterial({
+    uniforms,
+    vertexShader: QUAD_VERT,
+    fragmentShader,
+    depthTest: false,
+    depthWrite: false,
+  });
+}
+
+function useQuad(mat: any) {
+  if (!quad) quad = new FullScreenQuad(mat);
+  quad.material = mat;
+  return quad;
+}
 
 function targetSize() {
   const q = Math.max(0.4, Math.min(1, cfg.dofQuality / 100));
@@ -108,8 +226,29 @@ function targetSize() {
   return [Math.max(2, Math.round(s.x * q)), Math.max(2, Math.round(s.y * q))];
 }
 
+function refreshTargetUniforms() {
+  if (!rt) return;
+  if (bokehMat) {
+    bokehMat.uniforms.tColor.value = rt.texture;
+    bokehMat.uniforms.tDepth.value = rt.depthTexture;
+  }
+  if (cocDownMat) {
+    cocDownMat.uniforms.tColor.value = rt.texture;
+    cocDownMat.uniforms.tDepth.value = rt.depthTexture;
+  }
+  if (cocCompMat) {
+    cocCompMat.uniforms.tColor.value = rt.texture;
+    cocCompMat.uniforms.tBlur.value = cocB ? cocB.texture : null;
+  }
+  if (focusMat) {
+    focusMat.uniforms.tColor.value = rt.texture;
+    focusMat.uniforms.tDepth.value = rt.depthTexture;
+  }
+}
+
 function buildTarget() {
   const [w, h] = targetSize();
+  rtH = h;
   const depth = new T.DepthTexture(w, h, T.UnsignedShortType);
   depth.minFilter = T.NearestFilter;
   depth.magFilter = T.NearestFilter;
@@ -119,21 +258,40 @@ function buildTarget() {
     format: T.RGBAFormat,
     depthTexture: depth,
   });
-  if (bokehMat) {
-    bokehMat.uniforms.tColor.value = rt.texture;
-    bokehMat.uniforms.tDepth.value = rt.depthTexture;
+  if (cocA) {
+    cocA.dispose();
+    cocA = null;
   }
+  if (cocB) {
+    cocB.dispose();
+    cocB = null;
+  }
+  // targets a media resolución del pase CoC (solo si ese modo ya se usó)
+  if (cocDownMat || cocBlurMat || cocCompMat) {
+    const bw = Math.max(2, Math.round(w * 0.5));
+    const bh = Math.max(2, Math.round(h * 0.5));
+    const opts = {
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+      format: T.RGBAFormat,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+    cocA = new T.WebGLRenderTarget(bw, bh, opts);
+    cocB = new T.WebGLRenderTarget(bw, bh, opts);
+  }
+  refreshTargetUniforms();
 }
 
-// al cambiar de tamaño o de calidad se rehace el target (con su profundidad)
+// al cambiar de tamaño, de calidad o de modo se rehace el target
 function rebuildTarget() {
-  if (!bokehMat || !rt) return;
   const old = rt;
-  buildTarget();
-  old.dispose();
+  rt = null;
+  if (old) old.dispose();
+  applyDof();
 }
 
-function ensureDof() {
+function ensureBokeh() {
   if (!bokehMat) {
     bokehMat = new T.ShaderMaterial({
       defines: Object.assign({}, BokehShader.defines, { DEPTH_PACKING: 0 }),
@@ -143,23 +301,140 @@ function ensureDof() {
       depthTest: false,
       depthWrite: false,
     });
-    quad = new FullScreenQuad(bokehMat);
-    addEventListener('resize', rebuildTarget);
   }
   if (!rt) buildTarget();
+  bindResize();
+  refreshTargetUniforms();
+}
+
+function ensureCoc() {
+  if (!cocDownMat) {
+    cocDownMat = makePass(COC_DOWN_FRAG, {
+      tColor: { value: null },
+      tDepth: { value: null },
+      focus: { value: 36 },
+      aperture: { value: 0.00068 },
+      maxblur: { value: 0.0153 },
+      nearClip: { value: cam.near },
+      farClip: { value: cam.far },
+    });
+  }
+  if (!cocBlurMat) {
+    cocBlurMat = makePass(COC_BLUR_FRAG, {
+      tInput: { value: null },
+      uDir: { value: new T.Vector2(1, 0) },
+      uScale: { value: 10 },
+      uMaxPx: { value: 18 },
+    });
+  }
+  if (!cocCompMat) {
+    cocCompMat = makePass(COC_COMP_FRAG, {
+      tColor: { value: null },
+      tBlur: { value: null },
+    });
+  }
+  if (!rt) buildTarget();
+  bindResize();
+  refreshTargetUniforms();
+}
+
+function ensureFocus() {
+  if (!focusMat) {
+    focusMat = makePass(FOCUS_DEBUG_FRAG, {
+      tColor: { value: null },
+      tDepth: { value: null },
+      focus: { value: 36 },
+      aperture: { value: 0.00068 },
+      maxblur: { value: 0.0153 },
+      nearClip: { value: cam.near },
+      farClip: { value: cam.far },
+    });
+  }
+  if (!rt) buildTarget();
+  bindResize();
+  refreshTargetUniforms();
+}
+
+function ensureActive() {
+  if (showFocusDebug) ensureFocus();
+  else if (effectiveMode() === 'coc') ensureCoc();
+  else ensureBokeh();
 }
 
 function applyDof() {
   if (!cfg.dof) return;
-  ensureDof();
+  ensureActive();
+}
+
+function renderBokeh(focus: number, aperture: number, maxblur: number) {
+  ensureBokeh();
   const u = bokehMat.uniforms;
-  u.focus.value = cfg.dofFocus;
-  u.aperture.value = cfg.dofIntensity * 0.00001;
+  u.focus.value = focus;
+  u.aperture.value = aperture;
   // maxblur es una fracción de pantalla: 0.015 = 1.5% (antes 1.0, enorme)
-  u.maxblur.value = cfg.dofRadius * 0.0003;
+  u.maxblur.value = maxblur;
   u.aspect.value = cam.aspect;
   u.nearClip.value = cam.near;
   u.farClip.value = cam.far;
+  ren.setRenderTarget(rt);
+  ren.render(scene, cam);
+  ren.setRenderTarget(null);
+  useQuad(bokehMat).render(ren);
+}
+
+function renderCoc(focus: number, aperture: number, maxblur: number) {
+  ensureCoc();
+  const down = cocDownMat.uniforms;
+  down.focus.value = focus;
+  down.aperture.value = aperture;
+  down.maxblur.value = maxblur;
+  down.nearClip.value = cam.near;
+  down.farClip.value = cam.far;
+
+  ren.setRenderTarget(rt);
+  ren.render(scene, cam);
+
+  // 1) color + CoC a media resolución
+  ren.setRenderTarget(cocA);
+  useQuad(cocDownMat).render(ren);
+
+  const bw = cocA.width,
+    bh = cocA.height,
+    halfH = rtH * 0.5;
+  // radio en píxeles del target: imita el disco máximo del bokeh (0.4 * maxblur)
+  cocBlurMat.uniforms.uScale.value = maxblur * halfH * 0.4 * cam.aspect;
+  cocBlurMat.uniforms.uMaxPx.value = Math.max(10, Math.min(24, bh * 0.045));
+
+  // 2) gaussiano horizontal
+  cocBlurMat.uniforms.tInput.value = cocA.texture;
+  cocBlurMat.uniforms.uDir.value.set(1 / bw, 0);
+  ren.setRenderTarget(cocB);
+  useQuad(cocBlurMat).render(ren);
+
+  // 3) gaussiano vertical
+  cocBlurMat.uniforms.tInput.value = cocB.texture;
+  cocBlurMat.uniforms.uDir.value.set(0, 1 / bh);
+  ren.setRenderTarget(cocA);
+  useQuad(cocBlurMat).render(ren);
+
+  // 4) composición con la imagen nítida
+  ren.setRenderTarget(null);
+  cocCompMat.uniforms.tBlur.value = cocA.texture;
+  useQuad(cocCompMat).render(ren);
+}
+
+function renderFocus(focus: number, aperture: number, maxblur: number) {
+  ensureFocus();
+  const u = focusMat.uniforms;
+  u.focus.value = focus;
+  u.aperture.value = aperture;
+  u.maxblur.value = maxblur;
+  u.nearClip.value = cam.near;
+  u.farClip.value = cam.far;
+  ren.setRenderTarget(rt);
+  ren.render(scene, cam);
+  ren.setRenderTarget(null);
+  useQuad(focusMat).render(ren);
 }
 
 // el bucle del juego llama a esto en lugar de ren.render()
@@ -176,25 +451,25 @@ export function renderFrame(
   dofScale = 1,
   followFocus = null,
 ) {
-  const active = !noDof && (cfg.dof || focusOverride !== null);
+  const active = !noDof && (cfg.dof || focusOverride !== null || showFocusDebug);
   if (!active) {
     ren.render(scene, cam);
     return;
   }
-  ensureDof();
-  const u = bokehMat.uniforms,
-    k = Math.max(0, Math.min(1, dofScale));
-  u.focus.value =
+  const k = Math.max(0, Math.min(1, dofScale));
+  const focus =
     focusOverride !== null ? focusOverride : followFocus !== null ? followFocus : cfg.dofFocus;
-  u.aperture.value = (strong ? 0.0016 : cfg.dofIntensity * 0.00001) * (strong ? 1 : k);
-  u.maxblur.value = (strong ? 0.05 : cfg.dofRadius * 0.0003) * (strong ? 1 : k);
-  u.aspect.value = cam.aspect;
-  u.nearClip.value = cam.near;
-  u.farClip.value = cam.far;
-  ren.setRenderTarget(rt);
-  ren.render(scene, cam);
-  ren.setRenderTarget(null);
-  quad.render(ren);
+  const density = Math.max(0, Math.min(3, cfg.dofDensity / 100));
+  const aperture = (strong ? 0.0016 : cfg.dofIntensity * 0.00001) * (strong ? 1 : k);
+  const maxblur = (strong ? 0.05 : cfg.dofRadius * 0.0003) * (strong ? 1 : k);
+  // la vista de ayuda muestra la zona de foco del modo CoC
+  if (showFocusDebug) {
+    renderFocus(focus, aperture * density, maxblur);
+    return;
+  }
+  const mode = effectiveMode();
+  if (mode === 'coc') renderCoc(focus, aperture * density, maxblur);
+  else renderBokeh(focus, aperture, maxblur);
 }
 
 // guarda toda la atmósfera en este dispositivo (se llama desde el botón Guardar)
@@ -216,6 +491,8 @@ export function getAtmosphereSettings() {
     dofRadius: cfg.dofRadius,
     dofIntensity: cfg.dofIntensity,
     dofQuality: cfg.dofQuality,
+    dofDensity: cfg.dofDensity,
+    dofMode: cfg.dofMode,
   };
 }
 
@@ -230,6 +507,9 @@ export function bindAtmosphereUi() {
   const dofRadius = document.getElementById('dof-radius');
   const dofIntensity = document.getElementById('dof-intensity');
   const dofQuality = document.getElementById('dof-quality');
+  const dofDensity = document.getElementById('dof-density');
+  const dofFocusView = document.getElementById('dof-focus-view');
+  const dofMode = document.getElementById('dof-mode');
   if (!fogOn || !fogColor || !fogAmount || !fogNear || !fogFar) return;
   if (!dofOn || !dofFocus || !dofRadius || !dofIntensity || !dofQuality) return;
 
@@ -244,6 +524,9 @@ export function bindAtmosphereUi() {
   dofRadius.value = String(cfg.dofRadius);
   dofIntensity.value = String(cfg.dofIntensity);
   dofQuality.value = String(cfg.dofQuality);
+  if (dofDensity) dofDensity.value = String(cfg.dofDensity);
+  if (dofFocusView) dofFocusView.checked = showFocusDebug;
+  if (dofMode) dofMode.value = cfg.dofMode;
   applyDof();
 
   fogOn.onchange = () => {
@@ -304,4 +587,19 @@ export function bindAtmosphereUi() {
     cfg.dofQuality = Number(dofQuality.value);
     rebuildTarget();
   };
+  if (dofDensity)
+    dofDensity.oninput = () => {
+      cfg.dofDensity = Number(dofDensity.value);
+      applyDof();
+    };
+  if (dofFocusView)
+    dofFocusView.onchange = () => {
+      showFocusDebug = dofFocusView.checked;
+      applyDof();
+    };
+  if (dofMode)
+    dofMode.onchange = () => {
+      cfg.dofMode = dofMode.value;
+      rebuildTarget();
+    };
 }

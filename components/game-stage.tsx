@@ -614,6 +614,13 @@ export default function GameStage({
               <input id="dof-on" type="checkbox" defaultChecked />
             </label>
             <label className="ice-row">
+              Modo
+              <select id="dof-mode" defaultValue="bokeh">
+                <option value="bokeh">Bokeh (actual)</option>
+                <option value="coc">CoC rápido</option>
+              </select>
+            </label>
+            <label className="ice-row">
               Enfoque
               <input
                 id="dof-focus"
@@ -647,6 +654,17 @@ export default function GameStage({
               />
             </label>
             <label className="ice-row">
+              Densidad CoC
+              <input
+                id="dof-density"
+                type="range"
+                min="0"
+                max="300"
+                step="5"
+                defaultValue="100"
+              />
+            </label>
+            <label className="ice-row">
               Calidad
               <input
                 id="dof-quality"
@@ -656,6 +674,10 @@ export default function GameStage({
                 step="5"
                 defaultValue="95"
               />
+            </label>
+            <label className="ice-row">
+              Ver foco
+              <input id="dof-focus-view" type="checkbox" />
             </label>
           </div>
           <div id="ice-editor">

@@ -1078,6 +1078,22 @@
 .game-root .ice-row input[type='checkbox']:checked::after {
   transform: translateX(16px);
 }
+.game-root .ice-row select {
+  width: 118px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  box-shadow: 0 2px 8px rgba(8, 4, 24, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #f2ecff;
+  font: normal 12px 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+  outline: none;
+}
+.game-root .ice-row select option {
+  background: #241b46;
+  color: #f2ecff;
+}
 
 /* ——— reloj de luz (dentro del HUD) ——— */
 .game-root #sky-clock {
