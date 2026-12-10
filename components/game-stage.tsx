@@ -237,6 +237,21 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
                 </span>
               </span>
             </div>
+            {(mpState.status === 'joined' || mpState.status === 'reconnecting') && (
+              <button
+                id="mp-badge"
+                type="button"
+                onClick={openMultiplayer}
+                aria-label="Abrir la sala multijugador"
+              >
+                <span className={`mp-live-dot${mpState.status === 'reconnecting' ? ' waiting' : ''}`} />
+                <span className="mp-badge-code">{mpState.room?.name ?? 'SALA'}</span>
+                <span className="mp-badge-count">
+                  <Users aria-hidden="true" />
+                  {mpState.players.filter((p) => p.online).length}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -618,21 +633,6 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </p>
         </div>
       </div>
-      {endless && (mpState.status === 'joined' || mpState.status === 'reconnecting') && (
-        <button
-          id="mp-badge"
-          type="button"
-          onClick={openMultiplayer}
-          aria-label="Abrir la sala multijugador"
-        >
-          <span className={`mp-live-dot${mpState.status === 'reconnecting' ? ' waiting' : ''}`} />
-          <span className="mp-badge-code">{mpState.room?.name ?? 'SALA'}</span>
-          <span className="mp-badge-count">
-            <Users aria-hidden="true" />
-            {mpState.players.filter((p) => p.online).length}
-          </span>
-        </button>
-      )}
       {endless && menuOpen && (
         <div id="endless-menu" role="dialog" aria-modal="true" onClick={() => toggleMenu(false)}>
           <div className="endless-panel" onClick={(event) => event.stopPropagation()}>

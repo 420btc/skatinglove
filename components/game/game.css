@@ -934,7 +934,7 @@
   letter-spacing: 0.06em;
 }
 
-/* ——— insignias bajo el HUD: reloj + cuidado de Hanna ——— */
+/* ——— insignias bajo el HUD: reloj + cuidado de Hanna + sala ——— */
 .game-root #hud-badges {
   display: flex;
   align-items: stretch;
@@ -943,6 +943,15 @@
 }
 .game-root #hud-badges #sky-clock {
   margin-top: 0;
+}
+.game-root #hud-badges #mp-badge {
+  position: static;
+  top: auto;
+  right: auto;
+  flex: none;
+  min-height: 0;
+  padding: 6px 11px;
+  pointer-events: auto;
 }
 .game-root #hanna-widget {
   display: flex;
@@ -2858,12 +2867,27 @@
 /* ——— multijugador en móvil ——— */
 @media (max-width: 560px) {
   .game-root #mp-badge {
+    position: static;
     top: auto;
     right: auto;
-    left: calc(12px + env(safe-area-inset-left, 0px));
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    left: auto;
+    bottom: auto;
+    min-height: 24px;
+    padding: 2px 8px;
+    gap: 5px;
     font-size: 10px;
-    padding: 7px 11px;
+    border-radius: 999px;
+  }
+  .game-root #mp-badge .mp-badge-code {
+    display: none;
+  }
+  .game-root #mp-badge .mp-live-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .game-root #mp-badge .mp-badge-count svg {
+    width: 12px;
+    height: 12px;
   }
   .game-root .mp-panel {
     width: 100%;
@@ -2909,8 +2933,28 @@
   top: calc(100% + 7px);
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100vw - 20px);
   margin: 0;
+}
+.game-root.game-mobile #mp-badge {
+  min-height: 24px;
+  padding: 2px 8px;
+  gap: 5px;
+  font-size: 10px;
+  border-radius: 999px;
+}
+.game-root.game-mobile #mp-badge .mp-badge-code {
+  display: none;
+}
+.game-root.game-mobile #mp-badge .mp-live-dot {
+  width: 6px;
+  height: 6px;
+}
+.game-root.game-mobile #mp-badge .mp-badge-count svg {
+  width: 12px;
+  height: 12px;
 }
 .game-root.game-mobile #sky-clock {
   position: static;
