@@ -653,7 +653,7 @@ export default function GameStage({
                 defaultValue="68"
               />
             </label>
-            <label className="ice-row">
+            <label className="ice-row" id="dof-density-row">
               Densidad CoC
               <input
                 id="dof-density"
@@ -675,7 +675,7 @@ export default function GameStage({
                 defaultValue="95"
               />
             </label>
-            <label className="ice-row">
+            <label className="ice-row" id="dof-focus-row">
               Ver foco
               <input id="dof-focus-view" type="checkbox" />
             </label>

@@ -18,12 +18,18 @@ const cfg = {
   fogNear: 65,
   fogFar: 130,
   dof: true,
+  // bokeh conserva las claves planas de siempre (compatibilidad con lo guardado)
   dofFocus: 36,
   dofRadius: 51,
   dofIntensity: 68,
   dofQuality: 95,
+  // parámetros propios del modo CoC, independientes de bokeh
+  cocFocus: 36,
+  cocRadius: 51,
+  cocIntensity: 68,
+  cocQuality: 95,
   // densidad del modo CoC (100 = normal, hasta 300 para más desenfoque)
-  dofDensity: 100,
+  cocDensity: 100,
   // 'bokeh' = shader clásico, 'coc' = CoC + separable
   dofMode: 'bokeh',
 };
@@ -40,13 +46,26 @@ try {
     if (Number.isFinite(saved.dofIntensity)) cfg.dofIntensity = saved.dofIntensity;
     if (Number.isFinite(saved.dofQuality))
       cfg.dofQuality = Math.max(40, Math.min(100, saved.dofQuality));
-    if (Number.isFinite(saved.dofDensity))
-      cfg.dofDensity = Math.max(0, Math.min(300, saved.dofDensity));
+    // configs antiguas guardaban una sola densidad: se hereda en CoC
+    const legacyDensity = Number.isFinite(saved.dofDensity)
+      ? Math.max(0, Math.min(300, saved.dofDensity))
+      : 100;
+    cfg.cocRadius = Number.isFinite(saved.cocRadius) ? saved.cocRadius : cfg.dofRadius;
+    cfg.cocIntensity = Number.isFinite(saved.cocIntensity) ? saved.cocIntensity : cfg.dofIntensity;
+    cfg.cocQuality = Number.isFinite(saved.cocQuality)
+      ? Math.max(40, Math.min(100, saved.cocQuality))
+      : cfg.dofQuality;
+    // el foco propio de CoC sí se conserva: ahora se ajusta con "Ver foco"
+    if (Number.isFinite(saved.cocFocus))
+      cfg.cocFocus = Math.max(5, Math.min(100, saved.cocFocus));
+    cfg.cocDensity = Number.isFinite(saved.cocDensity)
+      ? Math.max(0, Math.min(300, saved.cocDensity))
+      : legacyDensity;
     if (saved.dofMode === 'bokeh' || saved.dofMode === 'coc') cfg.dofMode = saved.dofMode;
   }
 } catch {}
 
-// el enfoque debe apuntar siempre al personaje: se fija en 36 y no se
+// el enfoque de bokeh debe apuntar siempre al personaje: se fija en 36 y no se
 // recupera un valor antiguo guardado que lo dejaba desenfocado al recargar
 cfg.dofFocus = 36;
 
@@ -219,8 +238,12 @@ function useQuad(mat: any) {
   return quad;
 }
 
+function activeDofQuality() {
+  return effectiveMode() === 'coc' ? cfg.cocQuality : cfg.dofQuality;
+}
+
 function targetSize() {
-  const q = Math.max(0.4, Math.min(1, cfg.dofQuality / 100));
+  const q = Math.max(0.4, Math.min(1, activeDofQuality() / 100));
   const s = new T.Vector2();
   ren.getDrawingBufferSize(s);
   return [Math.max(2, Math.round(s.x * q)), Math.max(2, Math.round(s.y * q))];
@@ -457,18 +480,21 @@ export function renderFrame(
     return;
   }
   const k = Math.max(0, Math.min(1, dofScale));
+  const cocMode = effectiveMode() === 'coc';
+  const focusSetting = cocMode ? cfg.cocFocus : cfg.dofFocus;
+  const intensitySetting = cocMode ? cfg.cocIntensity : cfg.dofIntensity;
+  const radiusSetting = cocMode ? cfg.cocRadius : cfg.dofRadius;
   const focus =
-    focusOverride !== null ? focusOverride : followFocus !== null ? followFocus : cfg.dofFocus;
-  const density = Math.max(0, Math.min(3, cfg.dofDensity / 100));
-  const aperture = (strong ? 0.0016 : cfg.dofIntensity * 0.00001) * (strong ? 1 : k);
-  const maxblur = (strong ? 0.05 : cfg.dofRadius * 0.0003) * (strong ? 1 : k);
+    focusOverride !== null ? focusOverride : followFocus !== null ? followFocus : focusSetting;
+  const density = cocMode ? Math.max(0, Math.min(3, cfg.cocDensity / 100)) : 1;
+  const aperture = (strong ? 0.0016 : intensitySetting * 0.00001) * (strong ? 1 : k);
+  const maxblur = (strong ? 0.05 : radiusSetting * 0.0003) * (strong ? 1 : k);
   // la vista de ayuda muestra la zona de foco del modo CoC
-  if (showFocusDebug) {
+  if (showFocusDebug && cocMode) {
     renderFocus(focus, aperture * density, maxblur);
     return;
   }
-  const mode = effectiveMode();
-  if (mode === 'coc') renderCoc(focus, aperture * density, maxblur);
+  if (cocMode) renderCoc(focus, aperture * density, maxblur);
   else renderBokeh(focus, aperture, maxblur);
 }
 
@@ -487,12 +513,20 @@ export function getAtmosphereSettings() {
     fogNear: cfg.fogNear,
     fogFar: cfg.fogFar,
     dof: cfg.dof,
-    dofFocus: cfg.dofFocus,
-    dofRadius: cfg.dofRadius,
-    dofIntensity: cfg.dofIntensity,
-    dofQuality: cfg.dofQuality,
-    dofDensity: cfg.dofDensity,
     dofMode: cfg.dofMode,
+    bokeh: {
+      focus: cfg.dofFocus,
+      radius: cfg.dofRadius,
+      intensity: cfg.dofIntensity,
+      quality: cfg.dofQuality,
+    },
+    coc: {
+      focus: cfg.cocFocus,
+      radius: cfg.cocRadius,
+      intensity: cfg.cocIntensity,
+      quality: cfg.cocQuality,
+      density: cfg.cocDensity,
+    },
   };
 }
 
@@ -513,6 +547,24 @@ export function bindAtmosphereUi() {
   if (!fogOn || !fogColor || !fogAmount || !fogNear || !fogFar) return;
   if (!dofOn || !dofFocus || !dofRadius || !dofIntensity || !dofQuality) return;
 
+  // vuelca los valores del modo activo en los sliders y muestra solo sus opciones
+  function syncDofUi() {
+    const coc = effectiveMode() === 'coc';
+    dofFocus.value = String(coc ? cfg.cocFocus : cfg.dofFocus);
+    dofRadius.value = String(coc ? cfg.cocRadius : cfg.dofRadius);
+    dofIntensity.value = String(coc ? cfg.cocIntensity : cfg.dofIntensity);
+    dofQuality.value = String(coc ? cfg.cocQuality : cfg.dofQuality);
+    if (dofDensity) dofDensity.value = String(cfg.cocDensity);
+    const densityRow = document.getElementById('dof-density-row');
+    const focusRow = document.getElementById('dof-focus-row');
+    if (densityRow) densityRow.style.display = coc ? '' : 'none';
+    if (focusRow) focusRow.style.display = coc ? '' : 'none';
+    if (!coc) {
+      showFocusDebug = false;
+      if (dofFocusView) dofFocusView.checked = false;
+    }
+  }
+
   // estado inicial
   fogOn.checked = cfg.fog;
   fogColor.value = cfg.fogColor;
@@ -520,13 +572,8 @@ export function bindAtmosphereUi() {
   fogNear.value = String(cfg.fogNear);
   fogFar.value = String(cfg.fogFar);
   dofOn.checked = cfg.dof;
-  dofFocus.value = String(cfg.dofFocus);
-  dofRadius.value = String(cfg.dofRadius);
-  dofIntensity.value = String(cfg.dofIntensity);
-  dofQuality.value = String(cfg.dofQuality);
-  if (dofDensity) dofDensity.value = String(cfg.dofDensity);
-  if (dofFocusView) dofFocusView.checked = showFocusDebug;
   if (dofMode) dofMode.value = cfg.dofMode;
+  syncDofUi();
   applyDof();
 
   fogOn.onchange = () => {
@@ -572,24 +619,28 @@ export function bindAtmosphereUi() {
     if (cfg.dof) applyDof();
   };
   dofFocus.oninput = () => {
-    cfg.dofFocus = Number(dofFocus.value);
+    if (effectiveMode() === 'coc') cfg.cocFocus = Number(dofFocus.value);
+    else cfg.dofFocus = Number(dofFocus.value);
     applyDof();
   };
   dofRadius.oninput = () => {
-    cfg.dofRadius = Number(dofRadius.value);
+    if (effectiveMode() === 'coc') cfg.cocRadius = Number(dofRadius.value);
+    else cfg.dofRadius = Number(dofRadius.value);
     applyDof();
   };
   dofIntensity.oninput = () => {
-    cfg.dofIntensity = Number(dofIntensity.value);
+    if (effectiveMode() === 'coc') cfg.cocIntensity = Number(dofIntensity.value);
+    else cfg.dofIntensity = Number(dofIntensity.value);
     applyDof();
   };
   dofQuality.oninput = () => {
-    cfg.dofQuality = Number(dofQuality.value);
+    if (effectiveMode() === 'coc') cfg.cocQuality = Number(dofQuality.value);
+    else cfg.dofQuality = Number(dofQuality.value);
     rebuildTarget();
   };
   if (dofDensity)
     dofDensity.oninput = () => {
-      cfg.dofDensity = Number(dofDensity.value);
+      cfg.cocDensity = Number(dofDensity.value);
       applyDof();
     };
   if (dofFocusView)
@@ -599,7 +650,9 @@ export function bindAtmosphereUi() {
     };
   if (dofMode)
     dofMode.onchange = () => {
+      // cada modo conserva sus propios valores; al cambiar se cargan los del otro
       cfg.dofMode = dofMode.value;
+      syncDofUi();
       rebuildTarget();
     };
 }

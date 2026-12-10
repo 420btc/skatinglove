@@ -267,11 +267,8 @@ export function bindIceUi() {
           dof: {
             on: a.dof,
             mode: a.dofMode,
-            focus: a.dofFocus,
-            radius: a.dofRadius,
-            intensity: a.dofIntensity,
-            quality: a.dofQuality,
-            density: a.dofDensity,
+            bokeh: a.bokeh,
+            coc: a.coc,
           },
           ice: { ...cfg },
           ...(isLightActive() ? { light: getLightSettings() } : {}),
