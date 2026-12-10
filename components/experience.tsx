@@ -5,11 +5,12 @@ import BladeIntro from '@/components/blade-intro'
 import GameStage from '@/components/game-stage'
 import MenuExperience from '@/components/menu-experience'
 import Snowfall from '@/components/snowfall'
+import ValeCinematic from '@/components/vale-cinematic'
 import { startSoundtrack, fadeOutSoundtrack } from '@/lib/soundtrack'
 import { primeWind } from '@/components/game/audio'
 import { useTouchUI } from '@/lib/use-touch-ui'
 
-type Phase = 'start' | 'blade' | 'skate' | 'menu'
+type Phase = 'start' | 'blade' | 'skate' | 'vale' | 'menu'
 
 function StartScreen({
   onStart,
@@ -84,8 +85,13 @@ export default function Experience() {
     // si el tema aún no ha acabado, se apaga con fundido al entrar al restaurante
     fadeOutSoundtrack(2.5)
     setFading(true)
-    window.setTimeout(() => setPhase('menu'), 2700)
+    // tras el fundido negro se presenta el vale antes de abrir la sorpresa
+    window.setTimeout(() => setPhase('vale'), 2700)
   }, [])
+
+  const openSurprise = useCallback(() => setPhase('menu'), [])
+
+  if (phase === 'vale') return <ValeCinematic onContinue={openSurprise} />
 
   if (phase === 'menu')
     return (

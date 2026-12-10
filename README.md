@@ -60,8 +60,7 @@ El escenario se genera por fragmentos (chunks) a medida que avanzas, así que el
 - Orillas de nieve con pinos, juncos que se mecen con el viento, rocas, islotes y un restaurante al final del camino.
 - Estela de puntos luminosos que te guía durante el primer minuto.
 - Atmósfera propia: niebla volumétrica simulada y **profundidad de campo** con shader *Bokeh*.
-- Personaje clásico modelado con geometría procedural, animación de patinaje, frenada y trucos aéreos.
-- Avatar 3D alternativo (Quaternius *Animated Woman*, CC0) con esqueleto animado mediante código.
+- **Alejandra 3D**, el avatar único del juego: modelo GLB hecho con **Meshy**, con rig propio y clips de animación para patinar, frenar, saltar, hacer trucos, caer y montar en trineo.
 - Fauna viva: ciervos pastando en las orillas y un oso polar entre los árboles. Si te acercas mucho a un ciervo, se detiene, te mira de frente y suelta corazones rojos como si estuviera enamorado. Al alejarte, se queda pensando con una nube de pensamiento y frases dulces.
 - **Hanna, la golden retriever**: el modelo GLB `hanna1k.glb` (3k triángulos, hecho con Meshy) con sus animaciones `dog_idle`, `dog_walk` y `dog_run`. Al llegar al restaurante sale del pasillo andando con calma, sube el escalón del porche y espera de frente; en el mundo infinito nos acompaña corriendo por la orilla. La altura de las patas se mide por clip para que queden exactamente sobre la nieve, el hielo y la madera.
 - HUD con distancia, corazones, letras BESO, progreso y contador de FPS.
@@ -76,6 +75,7 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 - **Skatepark low-poly**: barras de grind y quarters generados en los laterales del río (al principio aparece una única barra centrada, lejos del punto de salida). También se pueden colocar delante de la patinadora desde el menú de trucos (clic derecho → **Barra de grind** / **Quarter**).
 - **Grinds**: al pasar por encima de una barra (o caer cerca de ella) la patinadora se engancha, desliza con chispas de nieve, suma puntos y trucos, y puede saltar con `Espacio`. Sobre el raíl, **mover el ratón** cambia el estilo: arriba *a una pierna*, abajo *de lado* y al volver al punto inicial *normal*.
 - **Quarters**: se suben completos siguiendo la curva (los patines se mantienen pegados y el cuerpo se inclina con el ángulo real de la rampa) y se sale por el labio con un mini salto para enlazar trucos aéreos.
+- **Trineo**: se puede coger o dejar desde el menú del infinito. Alejandra usa su variante con clips `sled_*` y el trineo deja dos huellas de listones; también se puede bajar en multijugador y compartir el trineo con otro jugador sentado detrás.
 - **El golden compañero**: el mismo perro de la puerta corre por la nieve, por fuera del hielo, a la derecha y de vez en cuando cruza el río para seguirte por la izquierda. Su velocidad mueve los clips `dog_walk`/`dog_run` a la cadencia real medida (1,12 y 2,90 m/s) y, al pararse, reproduce `dog_idle`. Si te paras cerca y lo miras, se gira hacia ti y suelta corazones; de vez en cuando sus pensamientos de amor aparecen flotando delante del camino.
 
 ### 4. Multijugador (salas con contraseña)
@@ -83,7 +83,8 @@ Se entra desde el menú del juego (**Mundo infinito**) o directamente en `/segui
 El modo infinito puede jugarse acompañado. Desde **Menú → Multijugador** se crea una sala protegida por contraseña o se entra con el mismo nombre de sala y la misma contraseña:
 
 - **Salas privadas P2P**: nombre de sala + contraseña obligatoria (4–32 caracteres) y hasta 4 patinadores (anfitrión + 3). La sala vive en el navegador del anfitrión.
-- **Patinaje compartido**: cada jugador ve al resto con su avatar animado, sus huellas en el hielo y su nombre. Los demás llevan sudadera y gorro propios para distinguirse: el 2.º jugador en verde, el 3.º en morado y el 4.º en naranja, con su número en la espalda. Al entrar apareces junto al anfitrión para patinar en el mismo tramo del río.
+- **Patinaje compartido**: cada jugador ve al resto con su avatar de Alejandra 3D, sus huellas en el hielo y su nombre. Cada plaza tiñe el modelo con su color (verde, azul, violeta y ámbar) para distinguirse. Al entrar apareces junto al anfitrión para patinar en el mismo tramo del río.
+- **Trineo compartido**: si solo uno lleva trineo, el aviso circular permite invitar al otro a subir; el pasajero se sienta detrás manteniendo su color de plaza y el conductor sigue pilotando.
 - **Tiempo real**: posición, saltos, altura y grinds se sincronizan a ~30 Hz con reenvío inmediato en el host e interpolación suave (80 ms). La interfaz muestra latencia, jugadores en línea y estado de la conexión.
 - **Reconexión**: si se corta la red, el cliente reintenta solo y recupera su plaza durante 60 s; el anfitrión puede expulsar jugadores.
 - **Sin backend**: WebRTC directo con PeerJS 1.5.4 (CDN) solo como broker de señalización. Chat con burbujas sobre los avatares incluido.
@@ -116,7 +117,7 @@ Al pulsar **VER** en un cartel o al llegar a la puerta, la experiencia cambia de
 | Salas multijugador (modo infinito) | **Menú → Multijugador** |
 | Ver una foto | Clic en el botón **VER** del cartel |
 
-El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa esquina: personaje, atmósfera, color del río, salto al restaurante, acceso al **Mundo infinito** y controles de música (pausar, reiniciar y volumen).
+El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa esquina: atmósfera, color del río, salto al restaurante, acceso al **Mundo infinito**, trineo (solo en el infinito) y controles de música (pausar, reiniciar y volumen).
 
 ---
 
@@ -127,6 +128,7 @@ El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa 
 | Framework | **Next.js 16.4** (App Router) y **React 19** |
 | Lenguaje | **TypeScript 5.7** |
 | 3D / WebGL | **Three.js 0.128**, shaders personalizados, `BufferGeometry`, `InstancedMesh`, postprocesado *Bokeh* |
+| Modelos 3D | **Meshy** (Alejandra 3D y Hanna) exportados como GLB; animaciones reproducidas con `AnimationMixer` de Three.js |
 | Estilos | **Tailwind CSS 4**, `tw-animate-css`, CSS propio con *glassmorphism*, animaciones y transiciones |
 | Componentes UI | **shadcn/ui** (estilo *base-nova*), `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge` |
 | Iconografía | **Lucide React** |
@@ -138,6 +140,8 @@ El **menú del juego** (arriba a la derecha) aparece al pasar el ratón por esa 
 | Gestor de paquetes | **pnpm 12** |
 
 Además se usan recursos generados en tiempo real: texturas de hielo, niebla, resplandores y estelas creadas con **Canvas 2D** y shaders, en lugar de imágenes pesadas. El skatepark (raíles de grind y quarters) es geometría **low-poly generada en código** con `BoxGeometry`, `CylinderGeometry` y `ExtrudeGeometry`, para mantener la estética y no depender de modelos externos.
+
+Los modelos 3D principales se generaron con **Meshy** y se exportaron como GLB: **Alejandra 3D** (`models/AlejandraRig1.glb`, con clips de animación propios y la variante `patinadora-trineo.glb` que añade los clips `sled_*`) y **Hanna** (`models/animals/hanna1k.glb`). El trineo (`trineo-listones.glb`) es una malla GLB aparte que se clona para cada jugador.
 
 ## Estructura del proyecto
 
@@ -163,7 +167,7 @@ docs/
   multijugador.md     Arquitectura P2P, protocolo y diagnóstico
 public/
   images/             Fotos de los carteles y del menú
-  models/             Recursos de audio y modelo 3D
+  models/             GLB de Alejandra, Hanna, fauna y vegetación
 ```
 
 ## Ejecutar en local

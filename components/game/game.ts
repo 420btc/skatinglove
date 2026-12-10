@@ -29,6 +29,7 @@ import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog
 import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus, hannaLoveBurst } from './fauna';
 import { initHannaCare, resetHannaCare, updateHannaCare, isHannaHungry, getHannaBones, feedHanna } from './hanna-care';
 import { updateHannaBones, resetHannaBones, createBoneProp } from './hanna-bones';
+import { updateValePickup } from './vale-pickup';
 import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
@@ -2817,6 +2818,16 @@ function tick() {
     }
   }
   updateRestaurantDog(dt, x, z);
+  if (!endlessMode) {
+    // vale único en mitad del cauce, a 600 m del recorrido
+    const vale = updateValePickup(dt, x, z);
+    if (vale) {
+      burst(vale.x, vale.z, 0, 0, 26, 1.8);
+      for (let j = 0; j < 12; j++)
+        glints[1].add(vale.x + rnd(-1, 1), vale.z + rnd(-1, 1));
+      say('Vale conseguido · Patinaje sobre hielo', 3);
+    }
+  }
   // hora, sol, luna y emisión nocturna del hielo
   updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
