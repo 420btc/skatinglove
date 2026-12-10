@@ -16,6 +16,8 @@ type NetState = {
   a: number;
   g: number;
   r: number;
+  l?: string;
+  c?: number;
 };
 
 type Sample = NetState & { t: number };
@@ -38,6 +40,9 @@ type Avatar = {
   wasAir: boolean;
   lockClip: string;
   lockT: number;
+  // pareja de la mano y progreso de giros que publica el jugador
+  link: string;
+  circle: number;
 };
 
 const avatars = new Map<string, Avatar>();
@@ -240,6 +245,8 @@ function createAvatar(player: { id: string; name: string; color: string }) {
     wasAir: false,
     lockClip: '',
     lockT: 0,
+    link: '',
+    circle: 0,
   } as Avatar;
 }
 
@@ -366,6 +373,8 @@ export function applyMpStates(list) {
     if (id === selfId || !s) continue;
     const av = avatars.get(id);
     if (!av) continue;
+    av.link = typeof s.l === 'string' ? s.l : '';
+    av.circle = Number(s.c) || 0;
     const last = av.samples[av.samples.length - 1];
     if (
       last &&
@@ -391,6 +400,8 @@ export function applyMpStates(list) {
       a: s.a ? 1 : 0,
       g: s.g ? 1 : 0,
       r: s.r === 1 || s.r === 2 ? s.r : 0,
+      l: av.link,
+      c: av.circle,
     });
     if (av.samples.length > 8) av.samples.splice(0, av.samples.length - 8);
     av.lastSeen = now;
@@ -586,6 +597,35 @@ export function updateRemoteSkaters(dt: number, time: number) {
     }
     }
   }
+}
+
+// jugador remoto más cercano, con su estado de pareja: lo usa el modo "de la mano"
+export function getNearestRemoteInfo(px: number, pz: number) {
+  let best: any = null;
+  let bd = Infinity;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  for (const av of avatars.values()) {
+    if (!av.online || !av.samples.length) continue;
+    if (now - av.lastSeen > 15000) continue;
+    const last = av.samples[av.samples.length - 1];
+    const x = av.root.visible ? av.root.position.x : last.x;
+    const z = av.root.visible ? av.root.position.z : last.z;
+    const d = Math.hypot(x - px, z - pz);
+    if (d >= bd) continue;
+    bd = d;
+    best = {
+      id: av.id,
+      x,
+      z,
+      h: av.root.visible ? av.root.rotation.y : last.h,
+      sp: last.sp,
+      a: last.a,
+      link: av.link || '',
+      circle: av.circle || 0,
+      dist: d,
+    };
+  }
+  return best;
 }
 
 export function clearRemoteSkaters() {

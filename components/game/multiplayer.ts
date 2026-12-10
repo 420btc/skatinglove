@@ -52,6 +52,9 @@ export type MpLocalState = {
   a: number;
   g: number;
   r: number;
+  // pareja de la mano (id del otro jugador) y tiempo de giros para soltarse
+  l?: string;
+  c?: number;
 };
 
 export type MpSpawn = { x: number; z: number; h: number };
@@ -178,6 +181,8 @@ function sanitizeState(s: any): MpLocalState | null {
     a: s.a ? 1 : 0,
     g: s.g ? 1 : 0,
     r: s.r === 1 || s.r === 2 ? s.r : 0,
+    l: typeof s.l === 'string' && /^p[1-9]$/.test(s.l) ? s.l : '',
+    c: num(s.c, 0, 30),
   };
 }
 function parseMsg(raw: any) {

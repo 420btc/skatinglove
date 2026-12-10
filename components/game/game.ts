@@ -72,6 +72,7 @@ import {
   updateRemoteSkaters,
   clearRemoteSkaters,
   showRemoteBubble,
+  getNearestRemoteInfo,
 } from './remote-skaters';
 
 const keys: Record<string, number> = {};
@@ -130,9 +131,41 @@ const endlessFogColor = new T.Color(0x7d93b8),
 const SUN_R = 26.3,
   SUN_AZ0 = Math.atan2(-4, -26);
 // ——— puente multijugador: solo actúa cuando el mundo infinito está activo ———
+// jugadores de la sala: avisa al momento cuando alguien entra o se va
+let mpRoster: Map<string, { name: string; online: boolean }> | null = null;
+function announceRoster(players, self) {
+  const now = new Map<string, { name: string; online: boolean }>();
+  for (const p of players || []) {
+    if (!p || !p.id) continue;
+    now.set(p.id, { name: p.name || p.id, online: p.online !== false });
+  }
+  // sin sala propia no hay nada que anunciar y se olvida la lista anterior
+  if (!self) {
+    mpRoster = null;
+    return;
+  }
+  if (!mpRoster) {
+    mpRoster = now;
+    return;
+  }
+  for (const [id, p] of now) {
+    if (id === self) continue;
+    const prev = mpRoster.get(id);
+    if (p.online && (!prev || !prev.online)) say(`${p.name} se ha unido`, 2.4);
+  }
+  for (const [id, prev] of mpRoster) {
+    if (id === self) continue;
+    const cur = now.get(id);
+    if (prev.online && (!cur || !cur.online)) say(`${prev.name} se ha ido`, 2.4);
+  }
+  mpRoster = now;
+}
+
 mp.onPlayers((players, self) => {
   if (!endlessMode) return;
+  mpSelfId = self || null;
   applyMpPlayers(players, self);
+  announceRoster(players, self);
   // en sala todo el mundo va con el modelo 3D teñido de verde según su plaza;
   // al salir se recupera el personaje elegido
   const m = /^p([1-9])$/.exec(String(self || ''));
@@ -505,6 +538,133 @@ function primeEndlessChunks() {
   for (const i of [cur, cur - 1, cur - 2, cur + 1]) if (!chunks.has(i)) makeChunk(i);
   for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
 }
+// ——— pareja de la mano en el multijugador ———
+let mpSelfId: string | null = null,
+  duoId: string | null = null,
+  duoLead = false,
+  duoPairT = 0,
+  duoCircleT = 0,
+  duoPartnerC = 0,
+  duoMatchT = 0,
+  duoCooldown = 0,
+  duoRingEl = null,
+  duoRingOn = false;
+const duoRingP = new T.Vector3();
+const DUO_NEAR = 3.4; // distancia para poder cogerse de la mano
+const DUO_HINT_T = 0.9; // el anillo rosa aparece al estar un rato juntos
+const DUO_LINK_T = 2.2; // y se cogen de la mano poco después
+const DUO_RELEASE_C = 6; // segundos girando en círculos para soltarse
+
+function duoLocked() {
+  return !!duoId && !duoLead;
+}
+
+function showDuoRing(show: boolean) {
+  if (!duoRingEl) duoRingEl = document.getElementById('duo-ring');
+  if (!duoRingEl) return;
+  if (show === duoRingOn) return;
+  duoRingOn = show;
+  duoRingEl.classList.toggle('on', show);
+}
+
+function releaseDuo() {
+  if (!duoId) return;
+  duoId = null;
+  duoLead = false;
+  duoCircleT = 0;
+  duoPartnerC = 0;
+  duoMatchT = 0;
+  duoPairT = 0;
+  duoCooldown = 2.5;
+  showDuoRing(false);
+}
+
+function updateDuo(dt: number) {
+  duoCooldown = Math.max(0, duoCooldown - dt);
+  if (!endlessMode || !mpSelfId) {
+    if (duoId) releaseDuo();
+    showDuoRing(false);
+    return;
+  }
+  const info = getNearestRemoteInfo(x, z);
+  if (duoId) {
+    if (!info || info.id !== duoId) {
+      releaseDuo();
+      return;
+    }
+    duoPartnerC = info.circle || 0;
+    // el otro debe confirmar la pareja; si no la confirma, se suelta solo
+    duoMatchT = info.link === mpSelfId ? 0 : duoMatchT + dt;
+    if (duoMatchT > 2.5) {
+      releaseDuo();
+      return;
+    }
+    // los dos girando en círculos a la vez durante 6 s → se sueltan
+    if (duoCircleT >= DUO_RELEASE_C && duoPartnerC >= DUO_RELEASE_C) {
+      releaseDuo();
+      burst(x, z, 0, 0, 22, 1.7);
+      for (let j = 0; j < 10; j++) glints[j % 2].add(x + rnd(-1, 1), z + rnd(-1, 1));
+      return;
+    }
+    if (!duoLead) {
+      // el seguidor va pegado a la mano del que impulsa
+      const side = String(mpSelfId) < String(duoId) ? 1 : -1;
+      const rx = Math.cos(info.h) * side,
+        rz = -Math.sin(info.h) * side;
+      const k = Math.min(1, dt * 10);
+      x += (info.x + rx * 0.95 - x) * k;
+      z += (info.z + rz * 0.95 - z) * k;
+      const dh = Math.atan2(Math.sin(info.h - h), Math.cos(info.h - h));
+      h += dh * Math.min(1, dt * 8);
+      vx = vz = y = vy = 0;
+      air = null;
+      grind = null;
+      ramp = null;
+      groundSpin = null;
+      spiral = -1;
+      fallen = 0;
+    }
+    showDuoRing(false);
+    return;
+  }
+  // sin pareja: hay que estar cerca un rato, los dos casi parados
+  const near = info && !info.a && info.sp < 4 && info.dist < DUO_NEAR && y === 0 && !fallen;
+  if (!near) {
+    duoPairT = Math.max(0, duoPairT - dt * 2);
+    showDuoRing(false);
+    return;
+  }
+  duoPairT += dt;
+  if (!duoRingEl) duoRingEl = document.getElementById('duo-ring');
+  if (duoRingEl) {
+    duoRingP.set((x + info.x) / 2, 1.25, (z + info.z) / 2).project(cam);
+    if (duoRingP.z < 1) {
+      duoRingEl.style.left = ((duoRingP.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
+      duoRingEl.style.top = ((-duoRingP.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
+    }
+  }
+  showDuoRing(duoPairT >= DUO_HINT_T && duoCooldown <= 0);
+  if (duoPairT >= DUO_LINK_T && duoCooldown <= 0 && (!info.link || info.link === mpSelfId)) {
+    duoId = info.id;
+    duoCircleT = 0;
+    duoPartnerC = 0;
+    duoMatchT = 0;
+    // lidera el que impulsa (va más rápido); empate → el id menor
+    const mySp = Math.hypot(vx, vz);
+    duoLead = Math.abs(mySp - info.sp) > 0.4 ? mySp > info.sp : String(mpSelfId) < info.id;
+    duoPairT = 0;
+    showDuoRing(false);
+    if (!duoLead) {
+      air = null;
+      grind = null;
+      ramp = null;
+      groundSpin = null;
+      spiral = -1;
+      fallen = 0;
+    }
+  }
+}
+
 // ——— estado que viaja a los demás jugadores de la sala ———
 function localNetState() {
   const spinAngle = (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0);
@@ -517,6 +677,8 @@ function localNetState() {
     a: air ? 1 : 0,
     g: grind ? 1 : 0,
     r: groundSpin ? (groundSpin.kind === 'camel' ? 1 : 2) : 0,
+    l: duoId || '',
+    c: Math.round(duoCircleT * 10) / 10,
   };
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
@@ -576,6 +738,7 @@ function applyEndlessState(saved) {
   arriveSent = false;
   photoCine = null;
   setHannaFocus(false);
+  releaseDuo();
   resetHannaCare();
   resetHannaBones(x, z);
   placeEndlessCamera();
@@ -605,6 +768,7 @@ function resetEndlessState() {
   arriveSent = false;
   photoCine = null;
   setHannaFocus(false);
+  releaseDuo();
   resetHannaCare();
   resetHannaBones(x, z);
   placeEndlessCamera();
@@ -681,6 +845,7 @@ addEventListener('rio:play', () => {
 });
 function jump(v?: number) {
   if (stopped || arriving || photoCine || fallen) return;
+  if (duoLocked()) return;
   // en el quarter se puede saltar antes del labio: el impulso crece con la altura
   if (ramp) {
     launchFromRamp();
@@ -725,6 +890,7 @@ function grindJump() {
 }
 function trick(k) {
   if (stopped || arriving || introActive || photoCine) return;
+  if (duoLocked()) return;
   // espiral arabesque: solo en el suelo, deslizando sobre una pierna
   if (k === 'KeyG') {
     if (y === 0 && !fallen && !grind && !ramp) {
@@ -786,13 +952,16 @@ function gestureMove(e) {
     return;
   }
   // suma del cambio de dirección: recto = 0, un círculo = ±2π
-  gesture.total += Math.atan2(gesture.dx * ny - gesture.dy * nx, gesture.dx * nx + gesture.dy * ny);
+  const dAng = Math.atan2(gesture.dx * ny - gesture.dy * nx, gesture.dx * nx + gesture.dy * ny);
+  gesture.total += dAng;
   gesture.dx = nx;
   gesture.dy = ny;
+  // con la mano cogida, girar en círculos suma segundos para soltarse
+  if (duoId) duoCircleT = Math.min(DUO_RELEASE_C, duoCircleT + Math.abs(dAng) / (Math.PI * 2));
   if (Math.abs(gesture.total) >= CIRCLE_TURN) {
     const dir = gesture.total > 0 ? 1 : -1;
     gesture.total = 0;
-    spin360(dir);
+    if (!duoId) spin360(dir);
   }
 }
 function gestureEnd() {
@@ -1062,6 +1231,7 @@ function tick() {
   wind.value = t;
   if (endlessMode && endlessPaused) {
     updateHannaRing(true);
+    showDuoRing(false);
     renderFrame(false);
     return;
   }
@@ -1344,6 +1514,8 @@ function tick() {
       burst(x - fx * 1.15, z - fz * 1.15, -vx * 0.15, -vz * 0.15, 2, 1.2);
     }
   } else turboFx = 0;
+  // pareja de la mano: si soy el seguidor me pego al que impulsa
+  if (endlessMode && !photoCine && !arriving && !introActive) updateDuo(dt);
   girl.position.set(x, y, z);
   // el grind de lado gira el cuerpo cruzado sobre la barra
   const yawTarget = grind && grind.style === 2 ? -0.95 : 0;
@@ -2320,6 +2492,9 @@ export function stopGame() {
   updateHannaRing(true);
   hannaHintUntil = 0;
   hannaNextHint = 0;
+  releaseDuo();
+  duoCooldown = 0;
+  showDuoRing(false);
   gestureEnd();
   stopHallVideo();
   setTrickMenu(false);
@@ -2329,6 +2504,7 @@ export function stopGame() {
   stopRamp();
   // salir de la sala multijugador y retirar los avatares remotos
   mp.leave();
+  mpRoster = null;
   clearRemoteSkaters();
   const tut = document.getElementById('tut-mouse');
   if (tut) tut.classList.remove('show');

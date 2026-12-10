@@ -268,6 +268,13 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           </svg>
         </div>
       )}
+      {endless && (
+        <div id="duo-ring" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 21s-7.2-4.7-9.4-8.3C.8 9.5 2.1 5.7 5.6 5c2-.4 3.9.5 4.9 2.1C11.5 5.5 13.4 4.6 15.4 5c3.5.7 4.8 4.5 3 7.7C16.2 16.3 12 21 12 21z" />
+          </svg>
+        </div>
+      )}
       <div id="tut-mouse" aria-hidden="true">
         <svg viewBox="0 0 120 190" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect
