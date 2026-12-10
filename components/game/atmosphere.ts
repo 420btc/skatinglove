@@ -18,7 +18,7 @@ const cfg = {
   fogNear: 65,
   fogFar: 130,
   dof: true,
-  dofFocus: 37,
+  dofFocus: 36,
   dofRadius: 51,
   dofIntensity: 68,
   dofQuality: 95,
@@ -32,13 +32,16 @@ try {
     if (Number.isFinite(saved.fogNear)) cfg.fogNear = saved.fogNear;
     if (Number.isFinite(saved.fogFar)) cfg.fogFar = saved.fogFar;
     if (typeof saved.dof === 'boolean') cfg.dof = saved.dof;
-    if (Number.isFinite(saved.dofFocus)) cfg.dofFocus = saved.dofFocus;
     if (Number.isFinite(saved.dofRadius)) cfg.dofRadius = saved.dofRadius;
     if (Number.isFinite(saved.dofIntensity)) cfg.dofIntensity = saved.dofIntensity;
     if (Number.isFinite(saved.dofQuality))
       cfg.dofQuality = Math.max(40, Math.min(100, saved.dofQuality));
   }
 } catch {}
+
+// el enfoque debe apuntar siempre al personaje: se fija en 36 y no se
+// recupera un valor antiguo guardado que lo dejaba desenfocado al recargar
+cfg.dofFocus = 36;
 
 // ——— niebla ———
 const fog = new T.Fog(new T.Color(cfg.fogColor), cfg.fogNear, cfg.fogFar);
@@ -164,7 +167,15 @@ function applyDof() {
 // focusOverride: fuerza la profundidad de campo enfocando a esa distancia
 // strong: desenfoque cinematográfico marcado (vista de la foto)
 // dofScale: 0..1 reduce la intensidad del desenfoque solo en ese fotograma
-export function renderFrame(noDof = false, focusOverride = null, strong = false, dofScale = 1) {
+// followFocus: distancia al personaje para mantenerlo siempre enfocado cuando
+// la cámara o su altura cambian (caída de entrada, trineo)
+export function renderFrame(
+  noDof = false,
+  focusOverride = null,
+  strong = false,
+  dofScale = 1,
+  followFocus = null,
+) {
   const active = !noDof && (cfg.dof || focusOverride !== null);
   if (!active) {
     ren.render(scene, cam);
@@ -173,7 +184,8 @@ export function renderFrame(noDof = false, focusOverride = null, strong = false,
   ensureDof();
   const u = bokehMat.uniforms,
     k = Math.max(0, Math.min(1, dofScale));
-  u.focus.value = focusOverride !== null ? focusOverride : cfg.dofFocus;
+  u.focus.value =
+    focusOverride !== null ? focusOverride : followFocus !== null ? followFocus : cfg.dofFocus;
   u.aperture.value = (strong ? 0.0016 : cfg.dofIntensity * 0.00001) * (strong ? 1 : k);
   u.maxblur.value = (strong ? 0.05 : cfg.dofRadius * 0.0003) * (strong ? 1 : k);
   u.aspect.value = cam.aspect;

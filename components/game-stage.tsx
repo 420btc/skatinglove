@@ -554,7 +554,7 @@ export default function GameStage({
                 min="5"
                 max="100"
                 step="1"
-                defaultValue="37"
+                defaultValue="36"
               />
             </label>
             <label className="ice-row">

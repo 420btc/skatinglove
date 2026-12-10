@@ -897,6 +897,7 @@ function spawnBesideHost(spawn) {
   // unirse a una sala cancela la caída de llegada
   skyFallArmed = false;
   skyFallT = 0;
+  skyFalling = false;
   grind = null;
   ramp = null;
   spiral = -1;
@@ -955,15 +956,20 @@ function applyEndlessState(saved) {
 // La caída se lanza en cuanto Alejandra 3D está listo para que se vea entera.
 const SKY_FALL_H = 10;
 let skyFallArmed = false,
-  skyFallT = 0;
+  skyFallT = 0,
+  // mientras cae desde el cielo el foco del DOF la sigue para que no se vea
+  // desenfocada por salir del plano fijo
+  skyFalling = false;
 function startSkyFall() {
   if (!endlessMode) return;
   skyFallArmed = true;
   skyFallT = 3;
+  skyFalling = false;
   vx = vz = 0;
 }
 function applySkyFall() {
   skyFallArmed = false;
+  skyFalling = true;
   y = SKY_FALL_H;
   vy = 0;
   vx = vz = 0;
@@ -1324,6 +1330,7 @@ function land(impact = 0.5) {
   // el clip de levantarse acelerado
   if (skyDrop) {
     fallen = 0;
+    skyFalling = false;
     if (isAlejandraReady()) boostNextGetUp();
   }
   burst(x, z, 0, 0, 60, 3);
@@ -1637,6 +1644,14 @@ const ray = new T.Raycaster(),
   look = new T.Vector3(x, 0, z - 3),
   clock = new T.Clock();
 
+// profundidad del centro del cuerpo de la patinadora en espacio de cámara:
+// así el foco del DOF la sigue cuando cambia de altura (caída) o de cámara (trineo)
+const focusPoint = new T.Vector3();
+function characterFocusDepth() {
+  cam.updateMatrixWorld();
+  focusPoint.set(x, y + 1.1, z).applyMatrix4(cam.matrixWorldInverse);
+  return Math.max(1, -focusPoint.z);
+}
 function tick() {
   if (!running) return;
   requestAnimationFrame(tick);
@@ -2805,12 +2820,18 @@ function tick() {
   // hora, sol, luna y emisión nocturna del hielo
   updateLight(dt, x, z, endlessMode ? endlessSunColor : null);
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
-  // en la cinemática de la foto se fuerza enfocando justo la foto
+  // en la cinemática de la foto se fuerza enfocando justo la foto. En la caída
+  // de entrada y en trineo el foco sigue al personaje para no desenfocarlo.
+  const followFocus =
+    !photoCine && (skyFalling || sledRiding || duoRole === 'ride')
+      ? characterFocusDepth()
+      : null;
   renderFrame(
     arriving,
     photoCine ? cam.position.distanceTo(photoCine.target) : null,
     !!photoCine,
     introActive ? introDof : 1,
+    followFocus,
   );
   // (la niebla y la profundidad de campo se aplican dentro de renderFrame)
 }
@@ -3376,6 +3397,7 @@ export function stopGame() {
   setSledVisible(false);
   skyFallArmed = false;
   skyFallT = 0;
+  skyFalling = false;
   tilt = 0;
   gyaw = 0;
   hideClouds();
