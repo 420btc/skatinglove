@@ -19,7 +19,9 @@ let glideBuf: AudioBuffer | null = null,
 
 // los pies tocan el hielo en stride = 5π/6 + kπ (ver la animación de patinaje)
 const CONTACT = (5 * Math.PI) / 6,
-  VOL = 0.196,
+  // algo más bajo que antes: ahora los pasos del modelo 3D van más espaciados
+  // y cada golpe debe oírse sin tapar el roce continuo
+  VOL = 0.165,
   PER_STEP = 0.6;
 
 function findOnsets(b: AudioBuffer) {
@@ -140,6 +142,8 @@ export function initSteps(ctx: AudioContext) {
       ensureGrind();
       ensureRamp();
       ready = true;
+      // el audio del truco Sentada se deja cargado desde el principio
+      loadSitSound();
     })
     .catch(() => (ready = false));
 }
@@ -148,15 +152,17 @@ function shot() {
   if (!ac || !buf || !onsets.length) return;
   const t0 = ac.currentTime + 0.005,
     idx = step % onsets.length,
-    start = Math.max(0, onsets[idx] - 0.03),
+    // entra casi en el golpe del sample (antes había 30 ms de colchón y se
+    // notaba tarde respecto al apoyo de la cuchilla)
+    start = Math.max(0, onsets[idx] - 0.012),
     dur = Math.min(PER_STEP, spacing * 0.8, buf.duration - start);
   step++;
   const src = ac.createBufferSource(),
     g = ac.createGain();
   src.buffer = buf;
   g.gain.setValueAtTime(0, t0);
-  g.gain.linearRampToValueAtTime(VOL, t0 + 0.03); // entrada suave, sin golpe
-  g.gain.setValueAtTime(VOL, t0 + Math.max(0.06, dur - 0.18));
+  g.gain.linearRampToValueAtTime(VOL, t0 + 0.012); // entrada rápida, sin golpe
+  g.gain.setValueAtTime(VOL, t0 + Math.max(0.05, dur - 0.18));
   g.gain.linearRampToValueAtTime(0, t0 + dur); // salida con fundido, sin corte
   src.connect(g).connect(ac.destination);
   src.start(t0, start, dur + 0.02);
@@ -169,6 +175,87 @@ export function skateSteps(active: boolean, stride: number) {
   if (b === beat) return;
   beat = b;
   if (ready && active) shot();
+}
+
+// paso disparado por el contacto real de una cuchilla (Alejandra 3D): el golpe
+// suena justo cuando la bota apoya en el hielo, con la cadencia lenta del push
+export function bladeStep() {
+  if (ready) shot();
+}
+
+// ——— audio propio del truco Sentada ———
+// se usa solo el tramo 6 s–11 s de sentada.mp3, sincronizado con el truco
+let sitBuf: AudioBuffer | null = null,
+  sitLoading = false,
+  sitSrc: AudioBufferSourceNode | null = null,
+  sitGain: GainNode | null = null;
+const SIT_FROM = 6,
+  SIT_LEN = 5,
+  SIT_VOL = 0.5;
+
+function loadSitSound() {
+  if (!ac || sitBuf || sitLoading) return;
+  sitLoading = true;
+  const ctx = ac;
+  fetch('/sentada.mp3')
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then((raw) => new Promise<AudioBuffer>((ok, no) => ctx.decodeAudioData(raw, ok, no)))
+    .then((b) => {
+      sitBuf = b;
+      sitLoading = false;
+    })
+    .catch(() => {
+      sitLoading = false;
+    });
+}
+
+// arranca el tramo al empezar la sentada; si el archivo aún carga, se pide y
+// quedará listo para la siguiente
+export function startSitSound() {
+  if (!ac) return;
+  if (!sitBuf) {
+    loadSitSound();
+    return;
+  }
+  stopSitSound(0.06);
+  const length = Math.max(0.3, Math.min(SIT_LEN, sitBuf.duration - SIT_FROM)),
+    t = ac.currentTime + 0.01,
+    src = ac.createBufferSource(),
+    g = ac.createGain();
+  src.buffer = sitBuf;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(SIT_VOL, t + 0.08);
+  g.gain.setValueAtTime(SIT_VOL, t + Math.max(0.1, length - 0.35));
+  g.gain.linearRampToValueAtTime(0, t + length);
+  src.connect(g).connect(ac.destination);
+  src.start(t, SIT_FROM, length);
+  sitSrc = src;
+  sitGain = g;
+  src.onended = () => {
+    if (sitSrc === src) {
+      sitSrc = null;
+      sitGain = null;
+    }
+    try {
+      g.disconnect();
+    } catch {}
+  };
+}
+
+// corta el audio con un fundido corto si el truco se interrumpe o termina
+export function stopSitSound(fade = 0.22) {
+  if (!ac || !sitSrc || !sitGain) return;
+  const t = ac.currentTime,
+    g = sitGain.gain,
+    src = sitSrc;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(Math.max(0.0001, g.value), t);
+  g.linearRampToValueAtTime(0, t + Math.max(0.05, fade));
+  try {
+    src.stop(t + Math.max(0.05, fade) + 0.02);
+  } catch {}
+  sitSrc = null;
+  sitGain = null;
 }
 
 function ensureGlide() {

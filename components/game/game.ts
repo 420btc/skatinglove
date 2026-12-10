@@ -7,6 +7,9 @@ import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMulti
 import {
   initSteps,
   skateSteps,
+  bladeStep,
+  startSitSound,
+  stopSitSound,
   skateGlide,
   stopGlide,
   landImpact,
@@ -95,6 +98,14 @@ const rigBlades = [
   [0, 0, 0],
   [0, 0, 0],
 ];
+// contacto previo de cada cuchilla: el audio del paso suena al apoyar
+const bladeGrounded = [false, false];
+let bladeGroundedValid = false;
+// anticipación del paso: altura previa de cada cuchilla y si ya sonó su golpe
+const bladePrevY = [0, 0];
+const bladeStepFired = [false, false];
+// evita dos golpes casi seguidos si ambos pies coinciden en el apoyo
+let bladeStepAt = 0;
 let running = false,
   stopped = true,
   arriving = false,
@@ -1101,11 +1112,15 @@ function startGroundSpin(kind) {
   feet = [null, null];
   burst(x, z, 0, 0, 18, 1.6);
   sound();
+  // la sentada lleva su propio audio; el camel vuelve a su sonido genérico
+  if (kind === 'sit') startSitSound();
 }
 // conserva el rumbo y la velocidad al salir de la pirueta, sin frenazos
 function endGroundSpin(keepHeading) {
   if (!groundSpin) return null;
   const info = { kind: groundSpin.kind, angle: groundSpin.angle };
+  // si la sentada se interrumpe o termina, su audio se apaga con fundido
+  if (groundSpin.kind === 'sit') stopSitSound();
   if (keepHeading) {
     const ca = Math.cos(groundSpin.angle),
       sa = Math.sin(groundSpin.angle);
@@ -1574,7 +1589,13 @@ function tick() {
   stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
   // la espiral apoya una sola cuchilla: el roce suena más agudo
   const onSpiral = spiral >= 0;
-  skateSteps(go && y === 0 && !fallen && sp > 0.6 && !onSpiral, stride);
+  // el patinador clásico sigue el vaivén sintético; Alejandra 3D dispara el
+  // paso con el contacto real de sus cuchillas (más abajo), ya más lento.
+  // Durante la sentada manda su propio audio, sin pasos encima.
+  skateSteps(
+    !isRigged() && go && y === 0 && !fallen && sp > 0.6 && !onSpiral && !groundSpin,
+    stride,
+  );
   // roce continuo de las dos cuchillas al dejarse llevar sin impulsarse
   skateGlide(
     y === 0 &&
@@ -1863,6 +1884,7 @@ function tick() {
       ? getRigBlades(rigBlades)
       : null;
   const bladeLow = blades ? Math.min(blades[0][1], blades[1][1]) : 0;
+  const groundedNow = [false, false];
   [-1, 1].forEach((s, i) => {
     // el pie libre (derecho) va levantado: no deja marca ni arrastra el trazo anterior
     if (oneFootOn && i === 1) {
@@ -1871,8 +1893,11 @@ function tick() {
     }
     let p, lift;
     if (blades) {
-      // solo marca la cuchilla que apoya en el hielo; la que sube no deja trazo
-      lift = blades[i][1] > bladeLow + 0.07;
+      // contacto con histeresis: apoya al bajar de 5 cm y solo se suelta
+      // al subir más de 10 cm, así ni las marcas ni el sonido parpadean
+      const diff = blades[i][1] - bladeLow;
+      groundedNow[i] = diff <= (bladeGrounded[i] ? 0.1 : 0.05);
+      lift = !groundedNow[i];
       p = [blades[i][0], blades[i][2]];
     } else if (spin) {
       // la cuchilla de apoyo pivota: deja un pequeño círculo en el hielo
@@ -1893,6 +1918,49 @@ function tick() {
       }
     } else feet[i] = null;
   });
+  // audio del paso: contacto real más una pequeña anticipación según la
+  // velocidad de bajada de la cuchilla, para compensar la latencia del audio
+  if (blades) {
+    if (!bladeGroundedValid) {
+      bladeGrounded[0] = groundedNow[0];
+      bladeGrounded[1] = groundedNow[1];
+      bladePrevY[0] = blades[0][1];
+      bladePrevY[1] = blades[1][1];
+      bladeStepFired[0] = bladeStepFired[1] = false;
+      bladeGroundedValid = true;
+    } else {
+      const dtv = Math.max(0.001, dt),
+        nowMs = performance.now();
+      let firedNow = false;
+      for (let i = 0; i < 2; i++) {
+        const y = blades[i][1],
+          gap = y - (bladeLow + 0.035),
+          fallSpeed = (bladePrevY[i] - y) / dtv; // positiva al bajar
+        // al levantar la cuchilla se rearma el golpe para el siguiente apoyo
+        if (gap > 0.16) bladeStepFired[i] = false;
+        const edge = groundedNow[i] && !bladeGrounded[i] && !bladeStepFired[i];
+        // tiempo estimado hasta el apoyo: se adelanta ~50 ms
+        const ttc = fallSpeed > 0.12 && gap > 0 ? gap / fallSpeed : 99;
+        const advance = !bladeStepFired[i] && ttc <= 0.05;
+        if (
+          !firedNow &&
+          (edge || advance) &&
+          go &&
+          sp > 0.6 &&
+          !fallen &&
+          nowMs - bladeStepAt > 90
+        ) {
+          bladeStep();
+          bladeStepAt = nowMs;
+          firedNow = true;
+          bladeStepFired[i] = true;
+        }
+        bladePrevY[i] = y;
+      }
+      bladeGrounded[0] = groundedNow[0];
+      bladeGrounded[1] = groundedNow[1];
+    }
+  } else bladeGroundedValid = false;
   if (!feet[0] && !feet[1]) endStroke();
   glints.forEach((g, i) => (g.m.opacity = 0.55 + 0.45 * Math.sin(t * 5 + i * 3)));
   if (y === 0 && !fallen && sp > 2) {
