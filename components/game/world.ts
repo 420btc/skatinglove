@@ -8,6 +8,7 @@ import { biomeAtZ } from './endless';
 import { planStory, planEndless, buildStory, islandCabin } from './props';
 import { buildEndlessPark, dropPark } from './skatepark';
 import { addObstacle, clearObstacles } from './obstacles';
+import { clearLamps } from './light';
 
 // islotes fijos con cabaña y pinos en el cauce (metros 250, 600 y 800)
 const STORY_ISLANDS = [
@@ -303,6 +304,8 @@ function makeChunk(i) {
     // deja libre el hueco de las cabañas y de los postes del arco de luces
     if (decor && decor.cabins.some((c) => c.s === s && Math.abs(c.z - z) < 4.6)) continue;
     if (decor && decor.arch != null && Math.abs(decor.arch - z) < 2) continue;
+    // deja libre el hueco de las farolas (luz nocturna del infinito)
+    if (decor && decor.lamps.some((l) => l.s === s && Math.abs(l.z - z) < 1.8)) continue;
     const px = cx(z) + s * (hw(z) + rnd(2.5, 18));
     pine(G, px, z);
     addObstacle(i, px, z, 0.8);
@@ -429,6 +432,7 @@ function dropChunk(i) {
   const c = chunks.get(i);
   dropPark(i);
   clearObstacles(i);
+  clearLamps(i);
   scene.remove(c.G);
   c.geos.forEach((q) => q.dispose());
   c.G.traverse((o: any) => o.isInstancedMesh && o.dispose && o.dispose());

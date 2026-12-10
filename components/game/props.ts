@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { cx, hw, L, mat } from './core';
 import { addObstacle } from './obstacles';
+import { lampGlassMat, registerLamp } from './light';
 
 // ——— decorado low-poly del mundo de historia ———
 // cabañas de madera, troncos, faroles, muñecos de nieve, abetos y luces de navidad
@@ -292,7 +293,7 @@ function lampPost(parent, x, z, ry) {
   part(g, CYL_S, metalM, 0, 0.09, 0, 0.17, 0.18, 0.17);
   part(g, CYL_S, metalM, 0, 1.35, 0, 0.075, 2.5, 0.075);
   part(g, BOX, trimM, 0, 2.68, 0, 0.34, 0.12, 0.34);
-  soft(part(g, BOX, glassM, 0, 2.88, 0, 0.26, 0.34, 0.26));
+  soft(part(g, BOX, lampGlassMat, 0, 2.88, 0, 0.26, 0.34, 0.26));
   part(g, BOX, trimM, 0, 3.08, 0, 0.38, 0.08, 0.38);
   soft(part(g, BOX, snowM, 0, 3.16, 0, 0.42, 0.08, 0.42));
 }
@@ -362,8 +363,11 @@ export function planEndless(z0: number): StoryPlan {
   const cabins: { s: number; z: number }[] = [];
   if (rand() < 0.42) cabins.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 8, 32) });
   const lamps: { s: number; z: number }[] = [];
-  if (rand() < 0.8) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
-  if (rand() < 0.5) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
+  // una farola en cada orilla en todos los tramos: la noche del río infinito
+  // queda alumbrada de forma continua de principio a fin
+  lamps.push({ s: -1, z: z0 + rr(rand, 5, 15) });
+  lamps.push({ s: 1, z: z0 + rr(rand, 22, 36) });
+  if (rand() < 0.45) lamps.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 16, 24) });
   const logs: { s: number; z: number }[] = [];
   for (let k = 1 + ((rand() * 2) | 0); k--; ) {
     logs.push({ s: rand() < 0.5 ? -1 : 1, z: z0 + rr(rand, 4, 36) });
@@ -390,12 +394,16 @@ export function buildStory(parent, plan: StoryPlan, chunk = -1) {
     const x = cx(c.z) + c.s * (hw(c.z) + rr(rand, 6.2, 8.2));
     cabin(parent, x, c.z, c.s, rand);
     addObstacle(chunk, x, c.z, 2.6);
+    // la ventana del porche también aporta luz cálida de noche
+    registerLamp(chunk, x - c.s * 2, 2.3, c.z);
   }
   for (const l of plan.lamps) {
     const rand = rngFor(Math.abs(l.z * 311 + 29) | 0);
     const x = cx(l.z) + l.s * (hw(l.z) + rr(rand, 3, 4));
     lampPost(parent, x, l.z, rr(rand, 0, TAU));
     addObstacle(chunk, x, l.z, 0.35);
+    // el farol se enciende solo de noche: guarda dónde está su luz
+    registerLamp(chunk, x, 3.35, l.z);
   }
   for (const l of plan.logs) {
     const rand = rngFor(Math.abs(l.z * 419 + 71) | 0);

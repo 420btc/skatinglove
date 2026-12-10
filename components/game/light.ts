@@ -21,6 +21,14 @@ const H0 = 8.49; // hora que reproduce la luz original
 const AZ0 = 188.75; // azimut original en grados
 const MAX_ELEV = 68;
 const CYCLE_SECONDS = 600; // un día completo a velocidad 1 (20 % más lento)
+// horario del río infinito: el sol sale a las 7:00 y la noche cerrada
+// empieza a las 21:30 (antes oscurecía demasiado pronto)
+const SUNRISE = 7;
+const SUNSET = 21.5;
+const DAY_LEN = SUNSET - SUNRISE; // 14,5 h de día
+const NIGHT_LEN = 24 - DAY_LEN; // 9,5 h de noche
+const DAWN_RAMP = 1; // amanecer suave de 7:00 a 8:00
+const DUSK_RAMP = 1; // atardecer suave de 20:30 a 21:30
 const NIGHT_SKY = 0x081426;
 const NIGHT_FOG = 0x081426;
 const WARM_SUN = 0xff9a5c;
@@ -68,6 +76,7 @@ const state = {
 let iceMat: any = null;
 let endlessMode = false;
 let active = false;
+let nightLevel = 0; // 0 = día, 1 = noche cerrada (lo fija apply)
 // cada modo guarda su propia luz: la noche del infinito no toca el recorrido
 const storeKey = () => (endlessMode ? STORAGE_KEY : STORY_KEY);
 let biomeColor: T.Color | null = null;
@@ -84,10 +93,39 @@ const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-const elevAt = (hour: number) => MAX_ELEV * Math.sin((Math.PI * (hour - 6)) / 12);
+const elevAt = (hour: number) => {
+  if (!endlessMode) {
+    // el recorrido normal conserva su arco de siempre
+    return MAX_ELEV * Math.sin((Math.PI * (hour - 6)) / 12);
+  }
+  const h = ((hour % 24) + 24) % 24;
+  if (h >= SUNRISE && h <= SUNSET)
+    return MAX_ELEV * Math.sin((Math.PI * (h - SUNRISE)) / DAY_LEN);
+  // de noche el sol recorre la mitad inferior del arco hasta el amanecer
+  const t = (h > SUNSET ? h - SUNSET : h + 24 - SUNSET) / NIGHT_LEN;
+  return -MAX_ELEV * Math.sin(Math.PI * t);
+};
+// luz del día según la hora: 0 = noche cerrada, 1 = día pleno.
+// De 21:30 a 7:00 es noche; el amanecer arranca a las 7:00 en punto.
+const dayAtHour = (hour: number) => {
+  const h = ((hour % 24) + 24) % 24;
+  if (h < SUNRISE || h >= SUNSET) return 0;
+  return Math.min(
+    smooth(SUNRISE, SUNRISE + DAWN_RAMP, h),
+    1 - smooth(SUNSET - DUSK_RAMP, SUNSET, h),
+  );
+};
 const azAt = (hour: number) => AZ0 + (hour - H0) * 15;
-const hourFromElev = (elev: number) =>
-  elev >= 0 ? 6 + (12 * Math.asin(clamp(elev / MAX_ELEV, -1, 1))) / Math.PI : 22;
+const hourFromElev = (elev: number) => {
+  if (!endlessMode)
+    return elev >= 0
+      ? 6 + (12 * Math.asin(clamp(elev / MAX_ELEV, -1, 1))) / Math.PI
+      : 22;
+  const e = clamp(elev / MAX_ELEV, -1, 1);
+  return e >= 0
+    ? SUNRISE + (DAY_LEN * Math.asin(e)) / Math.PI
+    : (SUNSET + (NIGHT_LEN * Math.asin(-e)) / Math.PI) % 24;
+};
 const normAz = (az: number) => ((az % 360) + 360) % 360;
 const fmtHour = (hour: number) => {
   const h = Math.floor(hour) % 24;
@@ -129,8 +167,12 @@ function apply() {
   elev = clamp(elev, -MAX_ELEV, MAX_ELEV);
   az = normAz(az);
 
-  const day = smooth(-8, 12, elev);
+  // en el infinito el día va por horas (noche de 21:30 a 7:00); en la
+  // historia y con el ajuste manual se mantiene la luz por elevación
+  const day =
+    state.manual || !endlessMode ? smooth(-8, 12, elev) : dayAtHour(state.hour);
   const night = 1 - day;
+  nightLevel = night;
   // cálido solo cerca del horizonte: amanecer y atardecer, no en la noche cerrada
   const warm = smooth(-12, 0, elev) * (1 - smooth(3, 22, elev));
   const isMoon = elev <= -5;
@@ -154,11 +196,16 @@ function apply() {
   if (isMoon) C.sun.copy(C.moon);
   else C.sun.lerp(C.warm, warm * 0.7);
   sun.color.copy(C.sun);
+  // la luz direccional se apaga al llegar al horizonte y la luna entra
+  // suave: así a las 21:30 no hay un salto brusco de iluminación
+  const moonIn = smooth(-5, -11, elev);
+  const sunOut = smooth(-5, 1.5, elev);
   sun.intensity = isMoon
-    ? 0.22 + state.glow * 0.12
-    : state.intensity * (0.08 + 0.92 * day);
+    ? (0.22 + state.glow * 0.12) * moonIn
+    : state.intensity * (0.08 + 0.92 * day) * sunOut;
 
-  hemi.intensity = state.ambient * (0.22 + 0.78 * day);
+  // algo más de ambiente nocturno para que el modelo no quede tan apagado
+  hemi.intensity = state.ambient * (0.3 + 0.7 * day);
   hemi.color.copy(C.hemiSkyNight).lerp(C.hemiSky, day);
   hemi.groundColor.copy(C.hemiGroundNight).lerp(C.hemiGround, day);
 
@@ -178,6 +225,92 @@ function apply() {
   if (iceMat) {
     iceMat.emissive.setHex(GLOW);
     iceMat.emissiveIntensity = state.glow * night;
+    // de noche el hielo se vuelve algo más espejo para que las farolas y las
+    // casas se reflejen en la superficie
+    if (Number.isFinite(iceMat.roughness)) iceMat.roughness = 0.3 - night * 0.1;
+  }
+}
+
+// ——— luces nocturnas: la patinadora (semífría) y las farolas (cálidas) ———
+// La patinadora recibe una luz direccional alta desde el lado de la cámara:
+// ilumina el modelo y el entorno sin dejar charco ni reflejo en el hielo (al
+// ser plana y llegar casi vertical, no se forma brillo especular). Las farolas
+// y las casas mantienen su reflejo cálido en el suelo.
+// Las farolas usan un pequeño pool de luces que se colocan en las más cercanas,
+// así el coste no crece con el mundo infinito.
+const SKATER_GLOW = 0xc8dcf5;
+const LAMP_WARM = 0xffa85e;
+export const lampGlassMat = new T.MeshLambertMaterial({
+  color: 0x4a3a2c,
+  emissive: 0xffb45f,
+  emissiveIntensity: 0,
+});
+
+const skaterFill = new T.DirectionalLight(SKATER_GLOW, 0);
+// queda siempre en escena (a 0 de día) para no recompilar shaders al anochecer
+scene.add(skaterFill, skaterFill.target);
+
+const LAMP_POOL = typeof innerWidth === 'number' && innerWidth < 760 ? 2 : 4;
+const lampLights: any[] = [];
+for (let i = 0; i < LAMP_POOL; i++) {
+  const l = new T.PointLight(LAMP_WARM, 0, 16, 1.4);
+  l.visible = false;
+  l.userData.on = false;
+  scene.add(l);
+  lampLights.push(l);
+}
+// posiciones de las farolas construidas, por tramo (se borran al descargarlo)
+const lampSpots = new Map<number, { x: number; y: number; z: number }[]>();
+export function registerLamp(chunk: number, x: number, y: number, z: number) {
+  const list = lampSpots.get(chunk);
+  if (list) list.push({ x, y, z });
+  else lampSpots.set(chunk, [{ x, y, z }]);
+}
+export function clearLamps(chunk: number) {
+  lampSpots.delete(chunk);
+}
+
+let lastLampScan = 0;
+function updateNightLights(x: number, z: number) {
+  const night = nightLevel;
+  lampGlassMat.emissiveIntensity = night * 1.9;
+  skaterFill.intensity = night * 0.45;
+  const on = night > 0.01;
+  if (!on) {
+    for (const l of lampLights) {
+      l.visible = false;
+      l.intensity = 0;
+      l.userData.on = false;
+    }
+    return;
+  }
+  // relleno alto desde detrás de la cámara: alumbra al personaje y el entorno
+  // sin dejar reflejo ni charco de luz sobre el hielo
+  skaterFill.position.set(x + 10, 32, z + 26);
+  skaterFill.target.position.set(x, 0, z);
+
+  // recoloca el pool de farolas en las más cercanas (cada 140 ms basta)
+  const now = performance.now();
+  if (now - lastLampScan > 140) {
+    lastLampScan = now;
+    const near: { d: number; s: { x: number; y: number; z: number } }[] = [];
+    for (const list of lampSpots.values())
+      for (const s of list) {
+        const d = (s.x - x) ** 2 + (s.z - z) ** 2;
+        if (d < 3600) near.push({ d, s });
+      }
+    near.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < lampLights.length; i++) {
+      const l = lampLights[i];
+      if (near[i]) {
+        l.position.set(near[i].s.x, near[i].s.y, near[i].s.z);
+        l.userData.on = true;
+      } else l.userData.on = false;
+    }
+  }
+  for (const l of lampLights) {
+    l.visible = !!l.userData.on;
+    l.intensity = l.userData.on ? night * 2 : 0;
   }
 }
 
@@ -213,11 +346,19 @@ function fill(el: HTMLInputElement) {
 
 function syncClock() {
   if (clockTime) clockTime.textContent = fmtHour(state.hour);
-  if (clockEl) {
-    clockEl.classList.toggle('night', state.elev <= -5);
-    clockEl.classList.toggle('dusk', state.elev > -5 && state.elev <= 20);
-    clockEl.classList.toggle('day', state.elev > 20);
+  if (!clockEl) return;
+  let nightNow: boolean, duskNow: boolean;
+  if (state.manual || !endlessMode) {
+    nightNow = state.elev <= -5;
+    duskNow = !nightNow && state.elev <= 20;
+  } else {
+    const h = ((state.hour % 24) + 24) % 24;
+    nightNow = h < SUNRISE || h >= SUNSET;
+    duskNow = !nightNow && (h < SUNRISE + DAWN_RAMP || h >= SUNSET - DUSK_RAMP);
   }
+  clockEl.classList.toggle('night', nightNow);
+  clockEl.classList.toggle('dusk', duskNow);
+  clockEl.classList.toggle('day', !nightNow && !duskNow);
 }
 
 function syncUi() {
@@ -299,6 +440,9 @@ function bind() {
   on(hourEl, 'input', () => {
     state.hour = Number(hourEl?.value) || 0;
     state.manual = false;
+    // en el infinito elegir una hora no congela el reloj: salta a esa hora y
+    // el día/noche sigue avanzando normal
+    state.cycle = endlessMode;
     apply();
     syncUi();
   });
@@ -352,20 +496,21 @@ function bind() {
     apply();
   });
 
-  const quick = (id: string, hour: number) => {
+  const quick = (id: string, storyHour: number, endlessHour = storyHour) => {
     const el = document.getElementById(id);
     on(el, 'click', () => {
-      state.hour = hour;
+      state.hour = endlessMode ? endlessHour : storyHour;
       state.manual = false;
-      state.cycle = false;
+      // salta a esa hora pero el ciclo sigue corriendo (no se queda pausado)
+      state.cycle = endlessMode;
       apply();
       syncUi();
     });
   };
-  quick('light-dawn', 6.3);
+  quick('light-dawn', 6.3, 7.5);
   quick('light-noon', 12);
-  quick('light-dusk', 17.7);
-  quick('light-night', 22);
+  quick('light-dusk', 17.7, 20.9);
+  quick('light-night', 22, 22.5);
 
   on(saveEl, 'click', () => {
     const ok = saveLight();
@@ -454,6 +599,8 @@ export function updateLight(dt: number, x: number, z: number, biomeSun: any) {
     state.manual = false;
   }
   apply();
+  // farolas encendidas de noche y luz semífría alrededor de la patinadora
+  updateNightLights(x, z);
   const now = performance.now();
   if (now - lastClock > 200) {
     lastClock = now;
