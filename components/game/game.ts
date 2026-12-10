@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, setMode } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode } from './characters';
 import { pollGamepad } from './gamepad';
 import {
   initSteps,
@@ -27,7 +27,7 @@ import { bindIceUi, iceMat } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
 import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus, hannaLoveBurst } from './fauna';
 import { initHannaCare, resetHannaCare, updateHannaCare, isHannaHungry, getHannaBones, feedHanna } from './hanna-care';
-import { updateHannaBones, resetHannaBones } from './hanna-bones';
+import { updateHannaBones, resetHannaBones, createBoneProp } from './hanna-bones';
 import { initLight, updateLight } from './light';
 import { bindSoundtrackUi } from '../../lib/soundtrack';
 import { showClouds, updateClouds, hideClouds } from './clouds';
@@ -775,6 +775,7 @@ function applyEndlessState(saved) {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  hideFeedBone();
   setHannaFocus(false);
   releaseDuo();
   resetHannaCare();
@@ -806,6 +807,7 @@ function resetEndlessState() {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  hideFeedBone();
   setHannaFocus(false);
   releaseDuo();
   resetHannaCare();
@@ -1064,6 +1066,12 @@ function spin360(dir: number) {
   if (!air) return;
   air.goal += TAU * (dir >= 0 ? 1 : -1);
 }
+// la dificultad sube con el recorrido: 1 de cada 10 al empezar y va creciendo
+// de forma suave hasta estabilizarse cerca del 30 % en recorridos largos
+function fallChance() {
+  const m = Math.max(0, endlessMode ? dist - distOffset : dist);
+  return 0.1 + 0.2 * (1 - Math.exp(-m / 2500));
+}
 function land(impact = 0.5) {
   const turns = Math.round(Math.abs(air.spin) / TAU),
     err = Math.abs(air.spin - Math.round(air.spin / TAU) * TAU),
@@ -1072,7 +1080,10 @@ function land(impact = 0.5) {
   if (air.flip) add(flipName(), 250);
   if (turns)
     add(['Giro', 'Doble giro', 'Triple giro'][turns - 1] || turns + ' giros', turns * turns * 100);
-  if (bad) {
+  // margen de fallo humano: al empezar 1 de cada 10 trucos y sube con los metros
+  const didTrick = !!(air.flip || turns || air.list.length),
+    failFall = didTrick && Math.random() < fallChance();
+  if (bad || failFall) {
     fallen = 1.1;
     say('¡Caída!');
     vx *= 0.35;
@@ -1195,6 +1206,13 @@ function finishGroundSpin() {
   say(`${cfg.label}  +${cfg.points}`, 2.4);
   burst(x, z, 0, 0, 30, 2);
   for (let j = 0; j < 18; j++) glints[1].add(x + rnd(-1, 1), z + rnd(-1, 1));
+  // al terminar la pirueta también puede acabar en caída
+  if (Math.random() < fallChance()) {
+    fallen = 1.1;
+    say('¡Caída!');
+    vx *= 0.35;
+    vz *= 0.35;
+  }
 }
 // los campos de texto del multijugador no deben mover a la patinadora
 function isTypingTarget(e: Event) {
@@ -1292,6 +1310,9 @@ cv.onpointerdown = (e) => {
     if (near && hannaFoodOn && feedHanna()) {
       hannaClicks = [];
       hannaLoveBurst(5);
+      // pequeño plano de la patinadora ofreciéndole el hueso
+      const info = getHannaFaceInfo();
+      if (info) startHannaFeedView(info);
       return;
     }
     const hanna = getHannaFaceInfo();
@@ -2257,14 +2278,16 @@ function tick() {
     }
   } else if (photoCine) {
     // ——— cinemática de la foto: zoom en primera persona y vuelta ———
+    // la de dar de comer a Hanna es algo más rápida que las demás
     photoCine.t += dt;
-    const T_ZOOM = 2.2,
+    const T_ZOOM = photoCine.fast ? FEED_ZOOM : 2.2,
       T_HOLD = photoCine.hold,
-      T_BACK = 1.5,
+      T_BACK = photoCine.fast ? 1.15 : 1.5,
       T1 = T_ZOOM,
       T2 = T1 + T_HOLD,
       T3 = T2 + T_BACK,
       ease = (k) => k * k * (3 - 2 * k);
+    if (photoCine.feed) updateFeedBone(photoCine, T1);
     if (photoCine.t < T1) {
       const e = ease(photoCine.t / T1);
       cam.position.lerpVectors(photoCine.fromPos, photoCine.camPos, e);
@@ -2278,6 +2301,7 @@ function tick() {
       cineLook.lerpVectors(photoCine.target, photoCine.fromLook, e);
     } else {
       photoCine = null;
+      hideFeedBone();
       setHannaFocus(false);
     }
     if (photoCine) cam.lookAt(cineLook);
@@ -2440,6 +2464,109 @@ function updateHannaRing(forceHide = false) {
     hannaFoodOn = showFood;
     if (hannaFoodEl) hannaFoodEl.classList.toggle('on', showFood);
   }
+}
+
+// ——— cinemática de dar un hueso a Hanna (más breve que las demás) ———
+const FEED_ZOOM = 1.6;
+let feedBone: any = null;
+const feedHand = [0, 0, 0];
+function ensureFeedBone() {
+  if (!feedBone) {
+    feedBone = createBoneProp(0.3);
+    scene.add(feedBone);
+  }
+  return feedBone;
+}
+function hideFeedBone() {
+  if (feedBone) feedBone.visible = false;
+}
+
+function startHannaFeedView(hanna) {
+  if (stopped || arriving || introActive || photoCine) return;
+  vx = vz = y = vy = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  spiral = -1;
+  endGroundSpin(true);
+  tilt = 0;
+  gyaw = 0;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  setTrickMenu(false);
+  pauseSay();
+  setHannaFocus(true);
+  // la patinadora se gira hacia Hanna para ofrecerle el hueso
+  h = Math.atan2(hanna.x - x, hanna.z - z);
+  // plano lateral: se ve a la patinadora ofreciendo el hueso y a Hanna cogiendo
+  let dx = x - hanna.x,
+    dz = z - hanna.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.2) {
+    dx = Math.sin(hanna.yaw);
+    dz = Math.cos(hanna.yaw);
+  } else {
+    dx /= d;
+    dz /= d;
+  }
+  let sx = -dz,
+    sz = dx;
+  const mx = (x + hanna.x) / 2,
+    mz = (z + hanna.z) / 2,
+    side = 3,
+    center = cx(mz);
+  // se elige el lado con más hueco hacia el centro del cauce
+  if (Math.abs(mx + sx * side - center) > Math.abs(mx - sx * side - center)) {
+    sx = -sx;
+    sz = -sz;
+  }
+  photoCine = {
+    t: 0,
+    fast: true,
+    feed: true,
+    fromPos: cam.position.clone(),
+    fromLook: look.clone(),
+    camPos: new T.Vector3(mx + sx * side, 1.3, mz + sz * side),
+    target: new T.Vector3(mx, 0.85, mz),
+    mouth: new T.Vector3(hanna.x, hanna.y + 0.58, hanna.z),
+    hold: 2.3,
+  };
+  ensureFeedBone().visible = true;
+  updateFeedBone(photoCine, FEED_ZOOM);
+}
+
+// el hueso pequeño sale de la mano derecha y se ofrece a Hanna durante el plano
+function updateFeedBone(cine, zoom) {
+  const bone = feedBone;
+  if (!bone) return;
+  if (cine.t >= zoom + cine.hold) {
+    bone.visible = false;
+    return;
+  }
+  const held = isRigged() && getRigHand(feedHand);
+  if (held) {
+    // se adelanta un poco desde la muñeca hacia Hanna para que se vea ofrecido
+    const ox = cine.mouth.x - feedHand[0],
+      oz = cine.mouth.z - feedHand[2],
+      ol = Math.hypot(ox, oz) || 1;
+    feedHand[0] += (ox / ol) * 0.1;
+    feedHand[2] += (oz / ol) * 0.1;
+  }
+  const hx = held ? feedHand[0] : x + Math.sin(h) * 0.34,
+    hy = held ? feedHand[1] : 1.02,
+    hz = held ? feedHand[2] : z + Math.cos(h) * 0.34;
+  const k = Math.max(0, Math.min(1, (cine.t - (zoom - 0.15)) / Math.max(0.55, cine.hold * 0.7)));
+  const e = k * k * (3 - 2 * k);
+  if (e > 0.98 && !cine.loved) {
+    cine.loved = true;
+    hannaLoveBurst(4);
+  }
+  const gx = hx + (cine.mouth.x - hx) * e,
+    gy = hy + (cine.mouth.y - hy) * e + Math.sin(e * Math.PI) * 0.07,
+    gz = hz + (cine.mouth.z - hz) * e;
+  bone.position.set(gx, gy, gz);
+  bone.lookAt(cine.mouth);
 }
 
 // vista cercana de Hanna: la cámara baja hasta su cara, enfocada, y vuelve
@@ -2778,6 +2905,7 @@ export function stopGame() {
   turboIdle = 0;
   clicks = [];
   hannaClicks = [];
+  hideFeedBone();
   setHannaFocus(false);
   updateHannaRing(true);
   hannaHintUntil = 0;

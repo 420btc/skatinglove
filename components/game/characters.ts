@@ -240,6 +240,8 @@ function setupAlejandra(g: any) {
     // cuchillas reales: de aquí salen las marcas del hielo de cada bota
     bladeL: root.getObjectByName('Cuchilla_L') || null,
     bladeR: root.getObjectByName('Cuchilla_R') || null,
+    // mano derecha: el hueso de la cinemática de alimentar a Hanna sale de aquí
+    handR: root.getObjectByName('hand.R') || null,
   };
   body.add(root);
   apply();
@@ -566,6 +568,18 @@ export function getRigBlades(out: number[][]) {
   out[1][1] = _bladeR.y;
   out[1][2] = _bladeR.z;
   return out;
+}
+
+// posición mundial de la mano derecha (para ofrecer el hueso a Hanna)
+const _handP = new T.Vector3();
+export function getRigHand(out: number[]) {
+  const r = alejandra;
+  if (!r || !r.handR) return false;
+  r.handR.getWorldPosition(_handP);
+  out[0] = _handP.x;
+  out[1] = _handP.y;
+  out[2] = _handP.z;
+  return true;
 }
 
 function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {

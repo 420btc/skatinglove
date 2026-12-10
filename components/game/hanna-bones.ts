@@ -42,7 +42,9 @@ const haloMat = new T.SpriteMaterial({
   blending: T.AdditiveBlending,
 });
 
-function makeBone() {
+// hueso suelto reutilizable (cinemática de alimentar): mismo aspecto que los
+// coleccionables, sin halo y con el tamaño que se pida
+export function createBoneProp(scale = 0.3) {
   const g = new T.Group();
   const shape = new T.Group();
   const shaft = new T.Mesh(shaftGeo, boneMat);
@@ -56,12 +58,19 @@ function makeBone() {
       m.castShadow = true;
       shape.add(m);
     }
-  shape.scale.setScalar(1.7);
+  // eje largo hacia +Z: así la cinemática puede orientarlo con lookAt
+  shape.rotation.y = -Math.PI / 2;
+  shape.scale.setScalar(scale);
   g.add(shape);
+  g.visible = false;
+  return g;
+}
+
+function makeBone() {
+  const g = createBoneProp(1.7);
   const halo = new T.Sprite(haloMat.clone());
   halo.scale.set(1.7, 1.7, 1);
   g.add(halo);
-  g.visible = false;
   scene.add(g);
   return { g, halo, ph: 0 };
 }
