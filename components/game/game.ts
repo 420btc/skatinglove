@@ -423,6 +423,11 @@ const POSE: Record<string, [string, number]> = {
 let air = null,
   points = 0,
   fallen = 0,
+  // fakie: tras caer a 180° con el Biellmann se sigue deslizando de espaldas;
+  // fakieT mide cuánto lleva así y fakieVis es el giro visual al salir
+  fakie = false,
+  fakieT = 0,
+  fakieVis = 0,
   // flexión actual de cada rodilla (se suaviza con ~70 ms de transición)
   kneeBend = [0.12, 0.12];
 // caída al agua del hielo roto: temporizador de hundimiento y último punto
@@ -896,6 +901,9 @@ function jump(v?: number) {
   }
   if (y !== 0) return;
   endGroundSpin(true);
+  // saltar o lanzar un truco desde fakie hace un giro rápido de 180° para
+  // volver a ir de cara sin perder la inercia
+  if (fakie) exitFakie();
   spiral = -1;
   vy = v || 7.5 + Math.hypot(vx, vz) * 0.12;
   y = 0.01;
@@ -965,7 +973,8 @@ function trick(k) {
   } else if (POSE[k]) {
     if (air.pt <= 0) {
       air.pose = k;
-      air.pt = 0.55;
+      // el Biellmann va a 0.6×: su ventana se alarga para que el clip termine
+      air.pt = k === 'KeyF' ? 0.92 : 0.55;
       add(...POSE[k]);
     }
   } else air.fresh[k] = 1;
@@ -1073,18 +1082,34 @@ function fallChance() {
   return 0.1 + 0.2 * (1 - Math.exp(-m / 2500));
 }
 function land(impact = 0.5) {
-  const turns = Math.round(Math.abs(air.spin) / TAU),
+  const spinBiellmann = air.pose === 'KeyF',
+    // con el Biellmann giratorio se cuenta en medios giros: 180° y 360° se
+    // distinguen (antes 180° se redondeaba a giro completo y siempre daba 600)
+    half = spinBiellmann ? Math.round(Math.abs(air.spin) / Math.PI) : 0,
+    turns = spinBiellmann ? 0 : Math.round(Math.abs(air.spin) / TAU),
     err = Math.abs(air.spin - Math.round(air.spin / TAU) * TAU),
-    bad = err > 1.7 || (air.flip && air.fp < 0.8) || air.pt > 0.22;
+    // misma tolerancia (0.33 s desde el inicio de la pose) aunque el Biellmann dure más
+    poseLimit = spinBiellmann ? 0.59 : 0.22,
+    // el Biellmann giratorio puede aterrizar a media vuelta (180°) sin caerse
+    bad = (err > 1.7 && !spinBiellmann) || (air.flip && air.fp < 0.8) || air.pt > poseLimit;
   landImpact(impact);
   if (air.flip) add(flipName(), 250);
   if (turns)
     add(['Giro', 'Doble giro', 'Triple giro'][turns - 1] || turns + ' giros', turns * turns * 100);
+  if (half)
+    add(
+      ['Medio giro', 'Giro', 'Giro y medio', 'Doble giro'][half - 1] ||
+        (half % 2 ? `${(half - 1) / 2} giros y medio` : `${half / 2} giros`),
+      half * half * 25,
+    );
   // margen de fallo humano: al empezar 1 de cada 10 trucos y sube con los metros
   const didTrick = !!(air.flip || turns || air.list.length),
     failFall = didTrick && Math.random() < fallChance();
   if (bad || failFall) {
     fallen = 1.1;
+    fakie = false;
+    fakieT = 0;
+    fakieVis = 0;
     say('¡Caída!');
     vx *= 0.35;
     vz *= 0.35;
@@ -1092,6 +1117,13 @@ function land(impact = 0.5) {
     const p = air.list.reduce((s, a) => s + a[1], 0) * air.list.length;
     points += p;
     say(air.list.map((a) => a[0]).join(' + ') + '  +' + p, 2.6, false, 'combo');
+    // caer a 180° con el Biellmann deja en fakie: se conserva la inercia y
+    // sigue deslizando de espaldas hasta girar a favor de la marcha o pararse
+    if (spinBiellmann && half % 2 === 1) {
+      h += Math.PI;
+      fakie = !fakie;
+      fakieT = 0;
+    }
   }
   burst(x, z, 0, 0, 60, 3);
   for (let j = 0; j < 110; j++) {
@@ -1102,10 +1134,22 @@ function land(impact = 0.5) {
   for (let j = 0; j < 10; j++) glints[j % 2].add(x + rnd(-1, 1), z + rnd(-1, 1));
   air = null;
 }
+// salir del fakie: el rumbo pasa a la marcha y el cuerpo gira 180° en medio
+// segundo mientras la velocidad se conserva intacta
+function exitFakie() {
+  if (!fakie) return;
+  fakie = false;
+  fakieT = 0;
+  h += Math.PI;
+  fakieVis = -Math.PI;
+}
 // ——— caída al agua del hielo roto ———
 function startWaterFall() {
   if (waterT > 0) return;
   waterT = WATER_FALL;
+  fakie = false;
+  fakieT = 0;
+  fakieVis = 0;
   vx = vz = 0;
   endGroundSpin(true);
   spiral = -1;
@@ -1509,20 +1553,32 @@ function tick() {
     s = vx * fz - vz * fx;
   if (y === 0) {
     if (!menuOpen) {
-      // 10% menos de velocidad de patinaje
-      f += push * 7.2 * dt;
+      // 10% menos de velocidad de patinaje; en fakie el impulso va hacia atrás
+      const fDir = fakie ? -1 : 1;
+      f += fDir * push * 7.2 * dt;
       // en modo turbo acelera sola, pero solo mientras se impulse
-      if (turbo && push) f += 17 * dt;
+      if (turbo && push) f += fDir * 17 * dt;
       s *= Math.exp(-3.5 * dt);
       f *= Math.exp(-(keys.ArrowDown || keys.KeyS || padBrake ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
       f *= Math.exp(-steer * steer * 0.38 * dt);
+      // se sale del fakie al girar a favor de la marcha o al quedarse casi parada
+      if (fakie && (f > 0.4 || (Math.abs(f) < 0.4 && !push))) {
+        fakie = false;
+        fakieT = 0;
+      }
     }
-  }
+    // si nadie gira, el fakie se suelta solo a los pocos segundos
+    if (fakie) {
+      fakieT += dt;
+      if (fakieT > 3.5) exitFakie();
+    }
+  } else fakieT = 0;
   // el modo turbo sube el tope; al acabar, la velocidad baja suave
   // (con la rueda de trucos abierta la velocidad queda congelada)
   if (!menuOpen && f > 9.9) f = 9.9 + (f - 9.9) * Math.exp(-(turbo ? 2.5 : 1.5) * dt);
-  f = Math.max(-2.7, Math.min(20, f));
+  // en fakie se conserva la inercia hacia atrás al aterrizar de espaldas
+  f = Math.max(fakie ? -9.9 : -2.7, Math.min(20, f));
   vx = fx * f + fz * s;
   vz = fz * f - fx * s;
   if (arriving) {
@@ -1654,12 +1710,26 @@ function tick() {
     }
   }
   if (air) {
+    // en Biellmann el giro se controla como sobre el hielo: ratón (arrastrando),
+    // teclas mantenidas o stick del mando; el resto de trucos sigue igual
+    const poseSpin = air.pose === 'KeyF' && air.pt > 0;
     const held = (a) => a.some((k) => air.fresh[k] && keys[k]),
-      d = Number(held(['ArrowLeft', 'KeyA'])) - Number(held(['ArrowRight', 'KeyD']));
+      d = poseSpin
+        ? Math.max(-1, Math.min(1, turn))
+        : Number(held(['ArrowLeft', 'KeyA'])) - Number(held(['ArrowRight', 'KeyD']));
+    // en Biellmann el giro se toma más despacio: el foco está en el agarre del pie
+    const spinRate = poseSpin ? 6 : 12;
     if (d) {
-      air.spin += d * 12 * dt;
-      air.goal = Math.round(air.spin / TAU + d * 0.25) * TAU;
-    } else air.spin += Math.max(-12 * dt, Math.min(12 * dt, air.goal - air.spin));
+      air.spin += d * spinRate * dt;
+      // en Biellmann el objetivo es el siguiente medio giro en el sentido del
+      // giro, con ~35° de margen: manteniendo se clava el 180 o el 360 según
+      // los grados girados, en vez de volver siempre al 180
+      const abs = Math.abs(air.spin),
+        sgn = air.spin < 0 ? -1 : 1;
+      air.goal = poseSpin
+        ? Math.max(1, Math.ceil((abs - 0.6) / Math.PI)) * Math.PI * sgn
+        : Math.round(air.spin / TAU + d * 0.25) * TAU;
+    } else air.spin += Math.max(-spinRate * dt, Math.min(spinRate * dt, air.goal - air.spin));
     if (air.flip) {
       air.fp += dt / 0.65;
       if (air.fp >= 1) {
@@ -1725,7 +1795,10 @@ function tick() {
   // el grind de lado gira el cuerpo cruzado sobre la barra
   const yawTarget = grind && grind.style === 2 ? -0.95 : 0;
   gyaw += (yawTarget - gyaw) * (1 - Math.exp(-10 * dt));
-  girl.rotation.y = h + (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0) + gyaw;
+  // el giro visual de la salida del fakie se disuelve suave hasta 0
+  fakieVis += (0 - fakieVis) * (1 - Math.exp(-8 * dt));
+  girl.rotation.y =
+    h + (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0) + gyaw + fakieVis;
   // inclinación real de la rampa: los patines se alinean con la curva
   // (el cuerpo queda perpendicular a la superficie, hacia atrás al subir)
   const tiltTarget = ramp ? -Math.min(1.05, Math.asin(Math.min(1, ramp.u || 0))) : 0;
@@ -1743,10 +1816,12 @@ function tick() {
         Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
         Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
       : 0;
+  // durante el Biellmann giratorio el cuerpo no se balancea hacia el lado
+  const poseLean = air && air.pose === 'KeyF' && air.pt > 0 ? 0 : 1;
   body.rotation.set(
     Math.min(sp * 0.03, 0.3),
     rigSway * 0.5,
-    steer * Math.min(sp * 0.07, 0.48) + rigSway,
+    (steer * Math.min(sp * 0.07, 0.48) + rigSway) * poseLean,
   );
   if (isClassic()) {
     const pump = turbo ? 1.35 : 1,
@@ -2705,6 +2780,9 @@ export function startGame(opts: { endless?: boolean } = {}) {
   if (running) return;
   endlessMode = !!opts.endless;
   stopped = false;
+  fakie = false;
+  fakieT = 0;
+  fakieVis = 0;
   // la fauna se carga en segundo plano; aparece en cuanto los GLB están listos
   loadFauna();
   if (endlessMode) {

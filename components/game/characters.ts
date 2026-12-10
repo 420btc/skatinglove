@@ -650,6 +650,8 @@ function updateRig(o: SkateCtx) {
     } else if (pose) {
       clip = pose;
       once = true;
+      // el Biellmann se toma con calma: subida de piernas, agarre del pie y brazos
+      ts = pose === 'pose_biellmann' ? 0.6 : 1;
     } else if (Math.abs((air.goal || 0) - (air.spin || 0)) > 0.02) {
       clip = 'pose_air_spin';
       once = true;
