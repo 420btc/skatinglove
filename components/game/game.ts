@@ -4,6 +4,7 @@ import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
 import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, setMode } from './characters';
+import { pollGamepad } from './gamepad';
 import {
   initSteps,
   skateSteps,
@@ -968,6 +969,56 @@ function trick(k) {
 }
 const flipName = () => (air.flip > 0 ? 'Mortal adelante' : 'Mortal atrás');
 
+// ——— mando de PC: acciones por flanco (saltar, trucos, turbo, skatepark) ———
+function padAction(a, pad) {
+  switch (a) {
+    case 'jump':
+      if (grind) grindJump();
+      else jump();
+      break;
+    case 'spagat':
+      trick('KeyQ');
+      break;
+    case 'agarre':
+      trick('KeyE');
+      break;
+    case 'estrella':
+      trick('KeyR');
+      break;
+    case 'biellmann':
+      trick('KeyF');
+      break;
+    case 'espiral':
+      trick('KeyG');
+      break;
+    case 'mortal':
+      trick('ArrowUp');
+      break;
+    case 'camel':
+      trick('KeyC');
+      break;
+    case 'sentada':
+      trick('KeyX');
+      break;
+    case 'giro360':
+      spin360(pad.turn < -0.1 ? -1 : 1);
+      break;
+    case 'turbo':
+      if (endlessMode) {
+        turbo = !turbo;
+        turboIdle = 0;
+        say(turbo ? 'Turbo activado' : 'Turbo desactivado', 1.4);
+      }
+      break;
+    case 'rail':
+      spawnParkAhead('rail');
+      break;
+    case 'quarter':
+      spawnParkAhead('quarter');
+      break;
+  }
+}
+
 // ——— gesto circular con el ratón: tres vueltas completas lanzan el giro de 360 ———
 const CIRCLE_TURN = Math.PI * 6;
 let gesture = null;
@@ -1159,6 +1210,8 @@ addEventListener('keydown', (e) => {
   if (isTypingTarget(e)) return;
   // con el panel de salas abierto el juego está en pausa: no se salta ni se hacen trucos
   if (document.getElementById('mp-overlay')) return;
+  // el panel de mando captura los botones y bloquea la acción
+  if (document.getElementById('pad-overlay')) return;
   // el menú de partida del modo infinito también congela la acción
   if (document.getElementById('endless-menu')) return;
   if (stopped) return;
@@ -1377,11 +1430,31 @@ function tick() {
     }
     if (groundSpin.t >= groundSpin.dur) finishGroundSpin();
   }
+  // ——— mando de PC (Gamepad API) ———
+  // Se consulta siempre para que los flancos no se acumulen, pero solo se
+  // aplica al juego cuando no hay ningún panel abierto.
+  const pad = pollGamepad();
+  const padUi =
+    !!document.getElementById('mp-overlay') ||
+    !!document.getElementById('endless-menu') ||
+    !!document.getElementById('pad-overlay');
+  const padPlay =
+    !padUi &&
+    !menuOpen &&
+    !parkOpen &&
+    !stopped &&
+    !arriving &&
+    !introActive &&
+    !photoCine &&
+    !fallen &&
+    waterT <= 0;
+  const padSteering = padPlay && (pad.push || Math.abs(pad.turn) > 0.12);
+  const padBrake = padPlay && pad.brake;
   // el turbo dura hasta que el jugador lo desactive (otros 6 clics o frenando)
-  if (turbo && (keys.ArrowDown || keys.KeyS)) turbo = false;
+  if (turbo && (keys.ArrowDown || keys.KeyS || padBrake)) turbo = false;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
-  if (ptr && !arriving && !menuOpen && !introActive && !photoCine) {
+  if (ptr && !padSteering && !arriving && !menuOpen && !introActive && !photoCine) {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
@@ -1390,6 +1463,13 @@ function tick() {
       turn = Math.abs(d) < 0.06 ? 0 : Math.max(-1, Math.min(1, d * 2.2));
       push = Math.hypot(hit.x - x, hit.z - z) > 1.5 ? 1 : 0;
     }
+  }
+  // el mando se suma al teclado: stick para girar, gatillo para acelerar y
+  // botones para saltar/trucos (por flanco)
+  if (padPlay) {
+    if (Math.abs(pad.turn) > 0.12) turn = pad.turn;
+    if (pad.push) push = 1;
+    for (const a of pad.pressed) padAction(a, pad);
   }
   if (fallen || waterT > 0 || arriving || introActive || photoCine) turn = push = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
@@ -1418,7 +1498,7 @@ function tick() {
       // en modo turbo acelera sola, pero solo mientras se impulse
       if (turbo && push) f += 17 * dt;
       s *= Math.exp(-3.5 * dt);
-      f *= Math.exp(-(keys.ArrowDown || keys.KeyS ? 2.5 : 0.25) * dt);
+      f *= Math.exp(-(keys.ArrowDown || keys.KeyS || padBrake ? 2.5 : 0.25) * dt);
       // los cantos muerden al girar: cuanto más cerrado el giro, más se frena
       f *= Math.exp(-steer * steer * 0.38 * dt);
     }
@@ -1654,7 +1734,7 @@ function tick() {
   if (isClassic()) {
     const pump = turbo ? 1.35 : 1,
       spN = Math.min(sp / 8, 1),
-      braking = !!(keys.ArrowDown || keys.KeyS),
+      braking = !!(keys.ArrowDown || keys.KeyS || padBrake),
       // flexión base algo más marcada al deslizar; crece al girar o frenar
       bendBase = 0.2 + spN * 0.1 + Math.abs(steer) * 0.12,
       kT = [bendBase, bendBase];
@@ -1833,7 +1913,7 @@ function tick() {
       sp,
       push: go ? 1 : 0,
       turn: steer,
-      brake: !!(keys.ArrowDown || keys.KeyS),
+      brake: !!(keys.ArrowDown || keys.KeyS || padBrake),
       air,
       stride,
       t,

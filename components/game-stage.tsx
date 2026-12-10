@@ -5,6 +5,7 @@ import { ArrowUp, Check, Construction, Pause, SkipBack, SkipForward, Sparkles, U
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
+import GamepadPanel from '@/components/gamepad-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
 
 const MOBILE_TRICKS = [
@@ -31,6 +32,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
   const [parkOpen, setParkOpen] = useState(false)
   const [mobileHint, setMobileHint] = useState(false)
   const [mpOpen, setMpOpen] = useState(false)
+  const [padOpen, setPadOpen] = useState(false)
   const [connectedTick, setConnectedTick] = useState(false)
   const prevMpStatus = useRef<string>('idle')
   const mpState = useMultiplayer()
@@ -388,6 +390,20 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
           <button type="button" data-c="alejandra" className="on">
             Alejandra 3D
           </button>
+          {!touchUI && (
+            <button
+              id="pad-open"
+              type="button"
+              onClick={() => {
+                document.getElementById('charList')?.classList.remove('open')
+                document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+                document.getElementById('chars')?.classList.remove('show')
+                setPadOpen(true)
+              }}
+            >
+              Mando
+            </button>
+          )}
           {endless && (
             <button
               id="run-open"
@@ -698,6 +714,7 @@ export default function GameStage({ onArrive, endless = false }: { onArrive?: ()
         </div>
       )}
       {endless && mpOpen && <MultiplayerPanel onClose={closeMultiplayer} />}
+      {!touchUI && padOpen && <GamepadPanel onClose={() => setPadOpen(false)} />}
       {touchUI && (
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">

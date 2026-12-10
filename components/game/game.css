@@ -2537,7 +2537,8 @@
 }
 
 /* ——— panel de salas ——— */
-.game-root #mp-overlay {
+.game-root #mp-overlay,
+.game-root #pad-overlay {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -3151,4 +3152,239 @@
 }
 .game-root.game-mobile .light-reset {
   min-height: 46px;
+}
+
+/* ——— panel de mando (PC) ——— */
+.game-root .pad-panel {
+  width: min(94vw, 540px);
+}
+.game-root .pad-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  font: 600 13px 'Segoe UI', system-ui, sans-serif;
+}
+.game-root .pad-switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.game-root .pad-switch-copy b {
+  font: 600 13px 'Segoe UI', system-ui, sans-serif;
+}
+.game-root .pad-switch-copy small {
+  font: 500 11.5px/1.4 'Segoe UI', system-ui, sans-serif;
+  color: rgba(218, 207, 240, 0.66);
+}
+.game-root .pad-toggle {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.game-root .pad-toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #cfc4e6;
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.game-root .pad-toggle.on {
+  border-color: rgba(159, 227, 255, 0.8);
+  background: rgba(159, 227, 255, 0.26);
+}
+.game-root .pad-toggle.on::after {
+  transform: translateX(22px);
+  background: #9fe3ff;
+  box-shadow: 0 0 12px rgba(159, 227, 255, 0.65);
+}
+.game-root .pad-section {
+  margin-top: 16px;
+}
+.game-root .pad-note {
+  margin: 8px 0 0;
+  font: 500 12.5px/1.45 'Segoe UI', system-ui, sans-serif;
+  color: rgba(225, 216, 245, 0.72);
+}
+.game-root .pad-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.game-root .pad-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f5edff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.game-root .pad-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.game-root .pad-item.on {
+  border-color: rgba(159, 227, 255, 0.75);
+  background: rgba(159, 227, 255, 0.12);
+}
+.game-root .pad-item > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: #9fe3ff;
+}
+.game-root .pad-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.game-root .pad-item-copy b {
+  font: 600 13px 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-root .pad-item-copy small {
+  font: 500 11px 'Segoe UI', system-ui, sans-serif;
+  color: rgba(218, 207, 240, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-root .pad-active-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font: 600 11px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c9b6e8;
+}
+.game-root .pad-mini {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f5edff;
+  font: 600 11px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.game-root .pad-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  max-height: 37vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-right: 2px;
+}
+.game-root .pad-grid::-webkit-scrollbar {
+  display: none;
+}
+.game-root .pad-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  font: 500 13px 'Segoe UI', system-ui, sans-serif;
+}
+.game-root .pad-row > span {
+  min-width: 0;
+}
+.game-root .pad-bind {
+  min-width: 132px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 8, 26, 0.55);
+  color: #f5edff;
+  font: 600 12px 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+.game-root .pad-bind:hover {
+  border-color: rgba(159, 227, 255, 0.6);
+}
+.game-root .pad-bind.capture {
+  border-color: #9fe3ff;
+  color: #9fe3ff;
+  background: rgba(159, 227, 255, 0.12);
+  animation: pad-blink 1s ease-in-out infinite;
+}
+@keyframes pad-blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+.game-root .pad-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.game-root .pad-actions button {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 14px;
+  cursor: pointer;
+  font: 600 13px 'Segoe UI', system-ui, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.game-root .pad-reset {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f5edff;
+}
+.game-root .pad-reset svg {
+  width: 15px;
+  height: 15px;
+}
+.game-root .pad-done {
+  border: 1px solid rgba(159, 227, 255, 0.55);
+  background: linear-gradient(135deg, rgba(159, 227, 255, 0.28), rgba(122, 170, 255, 0.22));
+  color: #f5edff;
+}
+.game-root .pad-status {
+  margin: 12px 0 0;
+  min-height: 16px;
+  font: 500 12px 'Segoe UI', system-ui, sans-serif;
+  color: #9fe3ff;
+  text-align: center;
 }
