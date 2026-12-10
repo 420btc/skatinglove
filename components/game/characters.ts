@@ -218,8 +218,14 @@ function setupAlejandra(g: any) {
   const mixer = new T.AnimationMixer(root);
   const actions: Record<string, any> = {};
   for (const clip of g.animations || []) actions[clip.name] = mixer.clipAction(clip);
+  // copia limpia sin teñir: los avatares remotos se clonan de aquí para que el
+  // tinte local (verde/azul/…) no se herede y cada plaza tenga su color real
+  const raw = SkeletonUtils.clone(root);
+  raw.visible = true;
   alejandra = {
     root,
+    raw,
+    clips: g.animations || [],
     mixer,
     actions,
     current: '',
@@ -447,7 +453,8 @@ export function createAlejandraRig(slot = 0) {
   if (!alejandra) return null;
   const holder = new T.Group();
   holder.rotation.order = 'YXZ';
-  const inner = SkeletonUtils.clone(alejandra.root);
+  // siempre desde la copia limpia, nunca desde el modelo local ya teñido
+  const inner = SkeletonUtils.clone(alejandra.raw || alejandra.root);
   // el clon hereda la visibilidad del modelo local: si aún estaba oculto,
   // el avatar remoto quedaría invisible; se fuerza visible siempre
   inner.visible = true;
@@ -465,8 +472,8 @@ export function createAlejandraRig(slot = 0) {
   holder.add(inner);
   const mixer = new T.AnimationMixer(inner);
   const actions: Record<string, any> = {};
-  for (const name of Object.keys(alejandra.actions))
-    actions[name] = mixer.clipAction(alejandra.actions[name].getClip());
+  for (const clip of alejandra.clips || [])
+    actions[clip.name] = mixer.clipAction(clip);
   return {
     root: holder,
     mixer,

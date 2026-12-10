@@ -997,8 +997,12 @@
   top: auto;
   right: auto;
   flex: none;
-  min-height: 0;
-  padding: 6px 11px;
+  min-height: 42px;
+  padding: 7px 11px;
+  border-radius: 15px;
+  background: linear-gradient(160deg, rgba(48, 38, 92, 0.62), rgba(24, 18, 52, 0.42));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 22px rgba(8, 4, 24, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   pointer-events: auto;
 }
 .game-root #hanna-widget {
@@ -2921,8 +2925,8 @@
     left: auto;
     bottom: auto;
     min-height: 24px;
-    padding: 2px 8px;
-    gap: 5px;
+    padding: 2px 9px;
+    gap: 6px;
     font-size: 10px;
     border-radius: 999px;
   }
@@ -2988,8 +2992,8 @@
 }
 .game-root.game-mobile #mp-badge {
   min-height: 24px;
-  padding: 2px 8px;
-  gap: 5px;
+  padding: 2px 9px;
+  gap: 6px;
   font-size: 10px;
   border-radius: 999px;
 }
