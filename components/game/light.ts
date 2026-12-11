@@ -564,7 +564,11 @@ export function initLight(iceMaterial: any, endless: boolean) {
   state.cycle = endlessMode;
   if (endlessMode) {
     state.manual = false;
-    if (!saved) state.intensity = 1;
+    // primera aparición en el río infinito: amanece a las 7:00
+    if (!saved) {
+      state.hour = SUNRISE;
+      state.intensity = 1;
+    }
   } else if (!saved) {
     state.hour = H0;
     state.elev = 41.2;
