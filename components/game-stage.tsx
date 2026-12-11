@@ -1,12 +1,53 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowUp, Check, Construction, SkipBack, SkipForward, Sparkles, Star, Users } from 'lucide-react'
+import { ArrowUp, Check, Construction, SkipBack, SkipForward, Sparkles, Star, Users, X } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
 import GamepadPanel from '@/components/gamepad-panel'
 import { useMultiplayer } from '@/components/game/multiplayer'
+
+// paleta del vestuario: los mismos tonos fríos del resto de menús
+type WardrobePart = 'hoodie' | 'pants' | 'boots'
+const WARDROBE_GROUPS: { key: WardrobePart; label: string; hint: string; colors: string[] }[] = [
+  {
+    key: 'hoodie',
+    label: 'Sudadera',
+    hint: 'Color principal',
+    colors: ['#184acf', '#9fe3ff', '#7df9ff', '#b49bff', '#ffc8ec', '#ff8fc7', '#f5f0ff', '#0a0a0a', '#ffd166', '#7dffb0'],
+  },
+  {
+    key: 'pants',
+    label: 'Pantalón',
+    hint: 'Color de la prenda',
+    colors: ['#0a0a0a', '#2a2b33', '#3a3f52', '#f5f0ff', '#c3b2df', '#184acf', '#7f609c', '#8a2f4f', '#ffd166', '#7dffb0'],
+  },
+  {
+    key: 'boots',
+    label: 'Botas',
+    hint: 'Detalle secundario',
+    colors: ['#7f609c', '#9fe3ff', '#ff8fc7', '#f5f0ff', '#ffd166', '#7dffb0', '#ff6b6b', '#0a0a0a', '#184acf', '#b49bff'],
+  },
+]
+const WARDROBE_COLOR_NAMES: Record<string, string> = {
+  '#184acf': 'azul hielo',
+  '#9fe3ff': 'celeste',
+  '#7df9ff': 'turquesa',
+  '#b49bff': 'violeta',
+  '#ffc8ec': 'rosa claro',
+  '#ff8fc7': 'rosa',
+  '#f5f0ff': 'blanco',
+  '#0a0a0a': 'negro',
+  '#ffd166': 'ámbar',
+  '#7dffb0': 'verde menta',
+  '#2a2b33': 'grafito',
+  '#3a3f52': 'pizarra',
+  '#c3b2df': 'lila',
+  '#7f609c': 'morado',
+  '#8a2f4f': 'burdeos',
+  '#ff6b6b': 'coral',
+}
 
 // icono de trineo para la bolita móvil que alterna entre patinar y deslizarse
 function SledIcon() {
@@ -56,6 +97,13 @@ export default function GameStage({
   const [connectedTick, setConnectedTick] = useState(false)
   const prevMpStatus = useRef<string>('idle')
   const mpState = useMultiplayer()
+  // vestuario: el motor abre la cinemática al tocar tres veces a la patinadora
+  const [wardrobeOpen, setWardrobeOpen] = useState(false)
+  const [wardrobeColors, setWardrobeColors] = useState<Record<WardrobePart, string>>({
+    hoodie: '#184acf',
+    pants: '#0a0a0a',
+    boots: '#7f609c',
+  })
 
   useEffect(() => {
     let alive = true
@@ -115,6 +163,33 @@ export default function GameStage({
     },
     [endless, sled],
   )
+
+  // el motor avisa al abrir o cerrar la cinemática del vestuario
+  useEffect(() => {
+    const onWardrobe = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {}
+      setWardrobeOpen(!!detail.open)
+      if (detail.open && detail.colors)
+        setWardrobeColors((prev) => ({ ...prev, ...detail.colors }))
+    }
+    window.addEventListener('rio:wardrobe', onWardrobe)
+    return () => window.removeEventListener('rio:wardrobe', onWardrobe)
+  }, [])
+
+  const pickWardrobeColor = useCallback((part: WardrobePart, color: string) => {
+    setWardrobeColors((prev) => ({ ...prev, [part]: color }))
+    gameRef.current?.setWardrobeColor?.(part, color)
+  }, [])
+
+  const closeWardrobePanel = useCallback(() => {
+    setWardrobeOpen(false)
+    gameRef.current?.closeWardrobe?.()
+  }, [])
+
+  const resetWardrobePanel = useCallback(() => {
+    const colors = gameRef.current?.resetWardrobe?.()
+    if (colors) setWardrobeColors((prev) => ({ ...prev, ...colors }))
+  }, [])
 
   const openMultiplayer = useCallback(() => {
     if (!endless) return
@@ -271,7 +346,7 @@ export default function GameStage({
   return (
     <div
       id="game-stage"
-      className={`${endless ? 'game-root endless' : 'game-root'}${touchUI ? ' game-mobile' : ''}`}
+      className={`${endless ? 'game-root endless' : 'game-root'}${touchUI ? ' game-mobile' : ''}${wardrobeOpen ? ' wardrobe-open' : ''}`}
     >
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
@@ -949,6 +1024,60 @@ export default function GameStage({
             </div>
             {saveStatus && <p className="endless-status">{saveStatus}</p>}
           </div>
+        </div>
+      )}
+      {endless && wardrobeOpen && (
+        <div id="wardrobe-menu">
+          <aside className="wardrobe-panel" role="dialog" aria-label="Vestuario">
+            <button
+              type="button"
+              className="wardrobe-close"
+              onClick={closeWardrobePanel}
+              aria-label="Cerrar el vestuario"
+            >
+              <X aria-hidden="true" />
+            </button>
+            <p className="wardrobe-eyebrow">Vestuario</p>
+            <h2 className="wardrobe-title">A tu gusto</h2>
+            <p className="wardrobe-note">Elige los colores y mírate de cerca.</p>
+            {WARDROBE_GROUPS.map((group) => (
+              <section className="wardrobe-group" key={group.key}>
+                <div className="wardrobe-group-head">
+                  <span
+                    className="wardrobe-dot"
+                    style={{
+                      background: wardrobeColors[group.key],
+                      boxShadow: `0 0 10px ${wardrobeColors[group.key]}`,
+                    }}
+                  />
+                  <span className="wardrobe-label">{group.label}</span>
+                  <span className="wardrobe-hint">{group.hint}</span>
+                </div>
+                <div className="wardrobe-swatches">
+                  {group.colors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`wardrobe-swatch${wardrobeColors[group.key] === color ? ' on' : ''}`}
+                      style={{ color, background: color }}
+                      onClick={() => pickWardrobeColor(group.key, color)}
+                      aria-label={`${group.label}: ${WARDROBE_COLOR_NAMES[color] || color}`}
+                      aria-pressed={wardrobeColors[group.key] === color}
+                      title={WARDROBE_COLOR_NAMES[color] || color}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+            <div className="wardrobe-footer">
+              <button type="button" className="wardrobe-reset" onClick={resetWardrobePanel}>
+                Restaurar
+              </button>
+              <button type="button" className="wardrobe-done" onClick={closeWardrobePanel}>
+                Volver a patinar
+              </button>
+            </div>
+          </aside>
         </div>
       )}
       {endless && mpOpen && <MultiplayerPanel onClose={closeMultiplayer} />}

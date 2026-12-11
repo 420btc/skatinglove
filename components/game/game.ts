@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips, isAlejandraReady, boostNextGetUp } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips, isAlejandraReady, boostNextGetUp, getLocalRigRoot, getWardrobeColors as readWardrobeColors, setWardrobeColor as applyWardrobeColor, resetWardrobeColors } from './characters';
 import { loadSled, setSledVisible, getSledRails } from './sled';
 import { pollGamepad } from './gamepad';
 import {
@@ -117,6 +117,9 @@ let running = false,
   guideT = 0,
   stage = 0,
   photoCine = null,
+  // cinemática del vestuario: la cámara se planta de frente para ver el cuerpo
+  // entero y se queda ahí hasta que el panel de colores se cierra
+  wardrobeCine = null,
   besoDone = false,
   mouseTutShown = false;
 let introT = 0,
@@ -128,7 +131,10 @@ let turbo = false,
   turboFx = 0,
   turboIdle = 0,
   clicks = [],
-  hannaClicks = [];
+  hannaClicks = [],
+  // toques seguidos sobre la propia patinadora: abren el vestuario
+  girlClicks = [],
+  wardrobeHintShown = false;
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
   distOffset = 0,
@@ -1402,6 +1408,7 @@ function applyEndlessState(saved) {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  wardrobeCine = null;
   hideFeedBone();
   setHannaFocus(false);
   releaseDuo();
@@ -1469,6 +1476,7 @@ function resetEndlessState() {
   arriveT = 0;
   arriveSent = false;
   photoCine = null;
+  wardrobeCine = null;
   hideFeedBone();
   setHannaFocus(false);
   releaseDuo();
@@ -1960,6 +1968,14 @@ addEventListener('keydown', (e) => {
   // el menú de partida del modo infinito también congela la acción
   if (document.getElementById('endless-menu')) return;
   if (stopped) return;
+  // durante la cinemática del vestuario solo Escape la cierra
+  if (wardrobeCine) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeWardrobe();
+    }
+    return;
+  }
   // la coreografía automática se puede cancelar con Escape
   if (routine) {
     if (e.code === 'Escape') {
@@ -2018,6 +2034,7 @@ function turboClick() {
 }
 cv.onpointerdown = (e) => {
   if (stopped) return;
+  if (wardrobeCine) return;
   if (menuOpen) {
     // en táctil el truco se confirma al soltar el botón Trucos, no con un toque
     if (e.button === 0 && e.pointerType !== 'touch') performTrickFromMenu();
@@ -2071,6 +2088,35 @@ cv.onpointerdown = (e) => {
       }
     }
   }
+  // triple toque sobre la propia patinadora: cinemática de vestuario
+  if (
+    endlessMode &&
+    !arriving &&
+    !introActive &&
+    !photoCine &&
+    !wardrobeCine &&
+    !sledRiding &&
+    !duoId &&
+    !fallen &&
+    y === 0 &&
+    !routine &&
+    tappedOwnCharacter(e)
+  ) {
+    const now = performance.now();
+    girlClicks = girlClicks.filter((c) => now - c < 1400);
+    girlClicks.push(now);
+    if (!wardrobeHintShown) {
+      wardrobeHintShown = true;
+      say('Toca 3 veces tu personaje · Vestuario', 1.7);
+    }
+    if (girlClicks.length >= 3) {
+      girlClicks = [];
+      openWardrobeView();
+      return;
+    }
+    // tocar el cuerpo no arrastra la vista ni suma clics para el turbo
+    return;
+  }
   if (photoCine) return;
   turboClick();
   cv.setPointerCapture(e.pointerId);
@@ -2081,7 +2127,7 @@ cv.onpointerdown = (e) => {
 cv.addEventListener('mousedown', (e) => {
   if (e.button !== 2 && e.button !== 1) return;
   e.preventDefault();
-  if (stopped || arriving || introActive || photoCine) return;
+  if (stopped || arriving || introActive || photoCine || wardrobeCine) return;
   sound();
   // botón central: un clic abre Skatepark y un doble clic abre las rutinas
   if (e.button === 1) {
@@ -2100,6 +2146,7 @@ cv.addEventListener('mousedown', (e) => {
   else setTrickMenu(true);
 });
 cv.onpointermove = (e) => {
+  if (wardrobeCine) return;
   if (menuOpen) {
     updateTrickMenuSelection(e.clientX, e.clientY);
     return;
@@ -2282,6 +2329,7 @@ function tick() {
     !arriving &&
     !introActive &&
     !photoCine &&
+    !wardrobeCine &&
     !fallen &&
     waterT <= 0;
   const padSteering = padPlay && (pad.push || Math.abs(pad.turn) > 0.12);
@@ -2290,7 +2338,7 @@ function tick() {
   if (turbo && (keys.ArrowDown || keys.KeyS || padBrake)) turbo = false;
   let turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
     push = keys.ArrowUp || keys.KeyW ? 1 : 0;
-  if (ptr && !padSteering && !arriving && !menuOpen && !introActive && !photoCine) {
+  if (ptr && !padSteering && !arriving && !menuOpen && !introActive && !photoCine && !wardrobeCine) {
     ray.setFromCamera(ptr, cam);
     if (ray.ray.intersectPlane(floor, hit)) {
       const a = Math.atan2(hit.x - x, hit.z - z) - h;
@@ -2315,6 +2363,7 @@ function tick() {
     arriving ||
     introActive ||
     photoCine ||
+    wardrobeCine ||
     duoRole === 'ride' ||
     skyFallArmed ||
     routine
@@ -2558,7 +2607,7 @@ function tick() {
   }
   const sp = Math.hypot(vx, vz);
   dist = Math.max(dist, -z);
-  const go = !!push || turbo;
+  const go = (!!push || turbo) && !wardrobeCine;
   stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
   // la espiral apoya una sola cuchilla: el roce suena más agudo
   const onSpiral = spiral >= 0;
@@ -2602,7 +2651,7 @@ function tick() {
     }
   } else sledFx = 0;
   // pareja de la mano: si soy el seguidor me pego al que impulsa
-  if (endlessMode && !photoCine && !arriving && !introActive) updateDuo(dt);
+  if (endlessMode && !photoCine && !wardrobeCine && !arriving && !introActive) updateDuo(dt);
   // hundimiento en el agua: se hunde un par de metros antes de reaparecer
   const sink = waterT > 0 ? (1 - waterT / WATER_FALL) * 1.7 : 0;
   girl.position.set(x, y - sink, z);
@@ -3211,6 +3260,30 @@ function tick() {
       arriveSent = true;
       window.dispatchEvent(new CustomEvent('rio:arrive'));
     }
+  } else if (wardrobeCine) {
+    // ——— primer plano del vestuario: de frente y con el cuerpo entero ———
+    const w = wardrobeCine,
+      ease = (k) => k * k * (3 - 2 * k);
+    if (w.closing) {
+      w.closeT += dt;
+      const e = ease(Math.min(1, w.closeT / 1.15));
+      // se vuelve a la misma cámara de juego que había antes del acercamiento
+      cineCam.set(look.x + 12, 25, look.z + 25);
+      cam.position.lerpVectors(w.closeFrom, cineCam, e);
+      cineLook.lerpVectors(w.closeLook, look, e);
+      cam.lookAt(cineLook);
+      if (w.closeT >= 1.15) {
+        cam.position.copy(cineCam);
+        cam.lookAt(look);
+        wardrobeCine = null;
+      }
+    } else {
+      w.t += dt;
+      const e = ease(Math.min(1, w.t / 1.45));
+      cam.position.lerpVectors(w.fromPos, w.camPos, e);
+      cineLook.lerpVectors(w.fromLook, w.target, e);
+      cam.lookAt(cineLook);
+    }
   } else if (photoCine) {
     // ——— cinemática de la foto: zoom en primera persona y vuelta ———
     // la de dar de comer a Hanna es algo más rápida que las demás
@@ -3343,13 +3416,19 @@ function tick() {
   // en la cinemática del restaurante la profundidad de campo se desactiva sola;
   // en la cinemática de la foto se fuerza enfocando justo la foto. En la caída
   // de entrada y en trineo el foco sigue al personaje para no desenfocarlo.
+  // El vestuario tiene su propio foco: la patinadora siempre nítida de cerca.
+  const focusOverride = photoCine
+    ? cam.position.distanceTo(photoCine.target)
+    : wardrobeCine
+      ? characterFocusDepth()
+      : null;
   const followFocus =
-    !photoCine && (skyFalling || sledRiding || duoRole === 'ride')
+    !photoCine && !wardrobeCine && (skyFalling || sledRiding || duoRole === 'ride')
       ? characterFocusDepth()
       : null;
   renderFrame(
     arriving,
-    photoCine ? cam.position.distanceTo(photoCine.target) : null,
+    focusOverride,
     !!photoCine,
     introActive ? introDof : 1,
     followFocus,
@@ -3378,7 +3457,7 @@ function updateHannaRing(forceHide = false) {
     showFood = false;
   hannaScreenOn = false;
   const info =
-    !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !menuOpen && !parkOpen && !routine
+    !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !wardrobeCine && !menuOpen && !parkOpen && !routine
       ? getHannaFaceInfo()
       : null;
   if (info && info.onShore && info.waiting) {
@@ -3589,6 +3668,111 @@ function startPhotoView(view) {
     hold: view.hold ?? 3.2,
   };
 }
+
+// ——— vestuario: triple toque sobre la propia patinadora ———
+// la cámara se coloca delante de su cara (siempre el frente real, esté donde
+// esté) a la distancia justa para que el cuerpo entero quepa en pantalla
+function wardrobeFrame() {
+  const halfTan = Math.tan((cam.fov * Math.PI) / 360),
+    hfovTan = Math.max(0.2, halfTan * cam.aspect),
+    portrait = cam.aspect < 0.85;
+  let dist = (1.5 / halfTan) * (portrait ? 1.5 : 1);
+  dist = Math.max(dist, 0.68 / hfovTan);
+  dist *= 1.04;
+  // en vertical el panel queda a la derecha: la figura se desplaza a la izquierda
+  const rx = Math.cos(h),
+    rz = -Math.sin(h),
+    shift = portrait ? dist * hfovTan * 0.5 : 0;
+  return {
+    camPos: new T.Vector3(x + Math.sin(h) * dist, y + 1.32, z + Math.cos(h) * dist),
+    target: new T.Vector3(x + rx * shift, y + 1.2, z + rz * shift),
+  };
+}
+function openWardrobeView() {
+  if (wardrobeCine || stopped || arriving || introActive || photoCine || !endlessMode) return;
+  if (fallen || waterT > 0 || y > 0 || sledRiding || duoId || routine) return;
+  const frame = wardrobeFrame();
+  wardrobeCine = {
+    t: 0,
+    closing: false,
+    closeT: 0,
+    fromPos: cam.position.clone(),
+    fromLook: look.clone(),
+    camPos: frame.camPos,
+    target: frame.target,
+    closeFrom: null,
+    closeLook: null,
+  };
+  // la patinadora se queda quieta y de frente durante la cinemática
+  vx = vz = y = vy = 0;
+  steer = 0;
+  fakie = false;
+  fakieVis = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  spiral = -1;
+  endGroundSpin(true);
+  tilt = 0;
+  gyaw = 0;
+  fallen = 0;
+  feet = [null, null];
+  ptr = null;
+  for (const k in keys) keys[k] = 0;
+  setTrickMenu(false);
+  setParkMenu(false);
+  setRoutineMenu(false);
+  // el selector de personajes de la esquina queda plegado al volver
+  const charList = document.getElementById('charList');
+  if (charList) charList.classList.remove('open');
+  const charBtn = document.getElementById('charBtn');
+  if (charBtn) {
+    charBtn.setAttribute('aria-expanded', 'false');
+    charBtn.parentElement?.classList.remove('show');
+  }
+  hideSay();
+  clicks = [];
+  girlClicks = [];
+  window.dispatchEvent(
+    new CustomEvent('rio:wardrobe', { detail: { open: true, colors: readWardrobeColors() } }),
+  );
+}
+export function closeWardrobe() {
+  if (!wardrobeCine || wardrobeCine.closing) return;
+  wardrobeCine.closing = true;
+  wardrobeCine.closeT = 0;
+  wardrobeCine.closeFrom = cam.position.clone();
+  wardrobeCine.closeLook = cineLook.clone();
+  window.dispatchEvent(new CustomEvent('rio:wardrobe', { detail: { open: false } }));
+}
+export function setWardrobeColor(part, color) {
+  applyWardrobeColor(part, color);
+}
+export function resetWardrobe() {
+  resetWardrobeColors();
+  return readWardrobeColors();
+}
+const tapPoint = new T.Vector3();
+function tappedOwnCharacter(e) {
+  const rect = cv.getBoundingClientRect();
+  const ndc = new T.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    1 - ((e.clientY - rect.top) / rect.height) * 2,
+  );
+  const root = getLocalRigRoot();
+  if (root) {
+    ray.setFromCamera(ndc, cam);
+    if (ray.intersectObject(root, true).length) return true;
+  }
+  // área táctil generosa alrededor del cuerpo, para que en móvil sea fácil
+  tapPoint.set(x, y + 1.2, z).project(cam);
+  if (tapPoint.z >= 1) return false;
+  const sx = (tapPoint.x * 0.5 + 0.5) * rect.width + rect.left,
+    sy = (-tapPoint.y * 0.5 + 0.5) * rect.height + rect.top,
+    radius = e.pointerType === 'touch' ? 92 : 42;
+  return Math.hypot(e.clientX - sx, e.clientY - sy) < radius;
+}
+
 
 export function teleportToRestaurant() {
   if (stopped || arriving) return;
@@ -3872,18 +4056,18 @@ export function restartEndlessRun() {
 // Se abren al mantener pulsado su botón, se eligen moviendo el dedo y se
 // confirman al soltar: el mismo rosco para las tres.
 export function beginMobileTrickWheel() {
-  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0) return false;
+  if (stopped || arriving || introActive || photoCine || wardrobeCine || fallen || waterT > 0) return false;
   setTrickMenu(true);
   return menuOpen;
 }
 export function beginMobileParkWheel() {
-  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0 || routine)
+  if (stopped || arriving || introActive || photoCine || wardrobeCine || fallen || waterT > 0 || routine)
     return false;
   setParkMenu(true);
   return parkOpen;
 }
 export function beginMobileRoutineWheel() {
-  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0 || routine)
+  if (stopped || arriving || introActive || photoCine || wardrobeCine || fallen || waterT > 0 || routine)
     return false;
   setRoutineMenu(true);
   return routineOpen;
@@ -3910,7 +4094,7 @@ export function endMobileWheel(commit: boolean) {
 
 // ——— acciones de los controles táctiles (salto, trucos y piezas) ———
 export function triggerMobileAction(action) {
-  if (stopped || arriving || introActive || photoCine || menuOpen || parkOpen || routine) return;
+  if (stopped || arriving || introActive || photoCine || wardrobeCine || menuOpen || parkOpen || routine) return;
   if (action === 'jump') {
     if (grind) grindJump();
     else jump();
@@ -3949,6 +4133,8 @@ export function stopGame() {
   turboIdle = 0;
   clicks = [];
   hannaClicks = [];
+  girlClicks = [];
+  wardrobeCine = null;
   hideFeedBone();
   setHannaFocus(false);
   updateHannaRing(true);

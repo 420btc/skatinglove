@@ -254,6 +254,11 @@ function setupAlejandra(g: any) {
   };
   body.add(root);
   apply();
+  captureWardrobeBase();
+  loadWardrobeState();
+  // si la sala pidió el tinte antes de que cargara el modelo, se aplica ahora
+  if (pendingTint != null) applyLocalTint(pendingTint);
+  else applyWardrobeSkin();
 }
 
 function loadAlejandra() {
@@ -330,26 +335,31 @@ function applyLocalTint(slot: number | null) {
     return;
   }
   pendingTint = null;
-  if (slot === tintAppliedSlot) return;
-  tintAppliedSlot = slot;
-  for (const rec of localTintRecs) {
-    rec.mesh.material = rec.orig;
-    const list = Array.isArray(rec.tinted) ? rec.tinted : [rec.tinted];
-    for (const m of list) if (m && m.dispose) m.dispose();
+  // la ropa personalizada va encima del tinte: se retira antes de volver a teñir
+  detachWardrobeSkin();
+  if (slot !== tintAppliedSlot) {
+    tintAppliedSlot = slot;
+    for (const rec of localTintRecs) {
+      rec.mesh.material = rec.orig;
+      const list = Array.isArray(rec.tinted) ? rec.tinted : [rec.tinted];
+      for (const m of list) if (m && m.dispose) m.dispose();
+    }
+    localTintRecs.length = 0;
+    if (slot != null) {
+      alejandra.root.traverse((o: any) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        const tinted = mats.map((m: any) => tintRigMaterial(m, slot));
+        localTintRecs.push({
+          mesh: o,
+          orig: o.material,
+          tinted: Array.isArray(o.material) ? tinted : tinted[0],
+        });
+        o.material = Array.isArray(o.material) ? tinted : tinted[0];
+      });
+    }
   }
-  localTintRecs.length = 0;
-  if (slot == null) return;
-  alejandra.root.traverse((o: any) => {
-    if (!o.isMesh) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    const tinted = mats.map((m: any) => tintRigMaterial(m, slot));
-    localTintRecs.push({
-      mesh: o,
-      orig: o.material,
-      tinted: Array.isArray(o.material) ? tinted : tinted[0],
-    });
-    o.material = Array.isArray(o.material) ? tinted : tinted[0];
-  });
+  applyWardrobeSkin();
 }
 
 export function setMultiplayerLook(on: boolean, slot = 0) {
@@ -985,4 +995,281 @@ export function bindCharUi() {
     };
   });
   markActive(mode);
+}
+
+// ——— vestuario: colores de la sudadera, el pantalón y el detalle de las botas ———
+// El GLB de Alejandra usa una única textura para todo el cuerpo, así que los
+// colores se aplican por zonas de esa textura (azul de la sudadera, negro del
+// pantalón y morado de las botas), conservando las luces y sombras originales.
+export type WardrobePart = 'hoodie' | 'pants' | 'boots';
+export type WardrobeColors = Record<WardrobePart, string>;
+
+const WARDROBE_KEY = 'rio:vestuario:v1';
+const WARDROBE_DEFAULTS: WardrobeColors = {
+  hoodie: '#184acf',
+  pants: '#0a0a0a',
+  boots: '#7f609c',
+};
+const WARDROBE_PARTS: WardrobePart[] = ['hoodie', 'pants', 'boots'];
+
+let wardrobe: WardrobeColors = { ...WARDROBE_DEFAULTS };
+let wardrobeLoaded = false;
+let wardrobeBaseImage: any = null;
+let wardrobeMask: {
+  hoodie: Uint32Array;
+  pants: Uint32Array;
+  boots: Uint32Array;
+  hoodieShade: Float32Array;
+  pantsShade: Float32Array;
+  bootsShade: Float32Array;
+  width: number;
+  height: number;
+} | null = null;
+let wardrobeBackups: { mesh: any; material: any }[] = [];
+let wardrobeTextures: T.Texture[] = [];
+let wardrobeApplied = false;
+
+function isHexColor(value: any) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+}
+function isWardrobeCustom() {
+  return WARDROBE_PARTS.some((p) => wardrobe[p] !== WARDROBE_DEFAULTS[p]);
+}
+function loadWardrobeState() {
+  if (wardrobeLoaded) return;
+  wardrobeLoaded = true;
+  try {
+    const raw = localStorage.getItem(WARDROBE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    for (const part of WARDROBE_PARTS)
+      if (isHexColor(saved[part])) wardrobe[part] = String(saved[part]).toLowerCase();
+  } catch {}
+}
+// guarda la textura original del GLB: las máscaras de las prendas salen de ahí
+function captureWardrobeBase() {
+  if (wardrobeBaseImage || !alejandra) return;
+  alejandra.root.traverse((o: any) => {
+    if (wardrobeBaseImage) return;
+    const m = o.isMesh && o.material;
+    if (m && !Array.isArray(m) && m.map && m.map.image) wardrobeBaseImage = m.map.image;
+  });
+}
+
+function rgbToHsl(r: number, g: number, b: number) {
+  const mx = Math.max(r, g, b),
+    mn = Math.min(r, g, b),
+    d = mx - mn,
+    l = (mx + mn) / 2;
+  let h = 0;
+  if (d > 1e-4) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const s = l <= 0 || l >= 1 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return { h, s, l };
+}
+function hexToRgb(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+}
+
+// separa los píxeles de la textura por prenda una sola vez
+function buildWardrobeMask() {
+  if (wardrobeMask) return true;
+  const img = wardrobeBaseImage;
+  const w = img?.width || img?.videoWidth || 0,
+    h = img?.height || img?.videoHeight || 0;
+  if (!w || !h) return false;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true } as any);
+  if (!g) return false;
+  g.drawImage(img, 0, 0, w, h);
+  let data: Uint8ClampedArray;
+  try {
+    data = g.getImageData(0, 0, w, h).data;
+  } catch {
+    return false;
+  }
+  const hoodie: number[] = [],
+    pants: number[] = [],
+    boots: number[] = [],
+    hoodieShade: number[] = [],
+    pantsShade: number[] = [],
+    bootsShade: number[] = [];
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    if (data[i + 3] < 8) continue;
+    const { h: hue, s, l } = rgbToHsl(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+    const px = p % w,
+      py = (p / w) | 0;
+    if (hue >= 196 && hue <= 252 && s > 0.4 && l > 0.045) {
+      hoodie.push(p);
+      hoodieShade.push(clamp(l / 0.42 || 0.7, 0.4, 1.4));
+    } else if (hue >= 252 && hue <= 330 && s > 0.08 && l > 0.1 && l < 0.82) {
+      boots.push(p);
+      bootsShade.push(clamp(l / 0.44 || 0.7, 0.4, 1.4));
+    } else if (s < 0.18 && l < 0.12 && !(px > 868 && py > 868)) {
+      // (se excluye la cara de la esquina inferior derecha para no pintar el ojo)
+      pants.push(p);
+      // el pantalón original es casi negro: se le da un mínimo de luz para que
+      // el color elegido se note sin perder los pliegues
+      pantsShade.push(0.5 + 0.5 * Math.min(1, l / 0.09));
+    }
+  }
+  wardrobeMask = {
+    hoodie: Uint32Array.from(hoodie),
+    pants: Uint32Array.from(pants),
+    boots: Uint32Array.from(boots),
+    hoodieShade: Float32Array.from(hoodieShade),
+    pantsShade: Float32Array.from(pantsShade),
+    bootsShade: Float32Array.from(bootsShade),
+    width: w,
+    height: h,
+  };
+  return true;
+}
+
+// repinta solo los píxeles de una prenda manteniendo el claroscuro original:
+// el color elegido se multiplica por la luz que tenía cada píxel en la textura
+// base, así los pliegues siguen ahí y cambiar de color no altera el resultado
+function paintWardrobePixels(
+  data: Uint8ClampedArray,
+  pixels: Uint32Array,
+  shades: Float32Array,
+  target: { r: number; g: number; b: number },
+  flat: boolean,
+) {
+  for (let k = 0; k < pixels.length; k++) {
+    const i = pixels[k] * 4,
+      factor = flat ? shades[k] : 0.3 + 0.7 * shades[k];
+    data[i] = target.r * factor * 255;
+    data[i + 1] = target.g * factor * 255;
+    data[i + 2] = target.b * factor * 255;
+  }
+}
+
+function recolorSkinImage(img: any, w: number, h: number) {
+  if (!wardrobeMask) return null;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true } as any);
+  if (!g) return null;
+  g.drawImage(img, 0, 0, w, h);
+  let image: ImageData;
+  try {
+    image = g.getImageData(0, 0, w, h);
+  } catch {
+    return null;
+  }
+  const data = image.data;
+  paintWardrobePixels(
+    data,
+    wardrobeMask.hoodie,
+    wardrobeMask.hoodieShade,
+    hexToRgb(wardrobe.hoodie),
+    false,
+  );
+  paintWardrobePixels(
+    data,
+    wardrobeMask.pants,
+    wardrobeMask.pantsShade,
+    hexToRgb(wardrobe.pants),
+    true,
+  );
+  paintWardrobePixels(
+    data,
+    wardrobeMask.boots,
+    wardrobeMask.bootsShade,
+    hexToRgb(wardrobe.boots),
+    false,
+  );
+  g.putImageData(image, 0, 0);
+  return cv;
+}
+
+function detachWardrobeSkin() {
+  if (!wardrobeApplied) return;
+  for (const rec of wardrobeBackups) rec.mesh.material = rec.material;
+  wardrobeBackups = [];
+  for (const tex of wardrobeTextures) tex.dispose();
+  wardrobeTextures = [];
+  wardrobeApplied = false;
+}
+
+function applyWardrobeSkin() {
+  if (!alejandra) return;
+  if (!isWardrobeCustom()) {
+    detachWardrobeSkin();
+    return;
+  }
+  if (!buildWardrobeMask() || !wardrobeMask) return;
+  const targets: any[] = [];
+  alejandra.root.traverse((o: any) => {
+    if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.map) targets.push(o);
+  });
+  if (!targets.length) return;
+  if (!wardrobeApplied) {
+    wardrobeBackups = targets.map((mesh) => ({ mesh, material: mesh.material }));
+    wardrobeApplied = true;
+  }
+  const oldTextures = wardrobeTextures;
+  wardrobeTextures = [];
+  for (const mesh of targets) {
+    const mat = mesh.material;
+    const tex = mat?.map;
+    const img = tex?.image;
+    if (!img) continue;
+    const w = img.width || img.videoWidth || 0,
+      h = img.height || img.videoHeight || 0;
+    if (w !== wardrobeMask.width || h !== wardrobeMask.height) continue;
+    const canvas = recolorSkinImage(img, w, h);
+    if (!canvas) continue;
+    const out = new T.CanvasTexture(canvas);
+    out.flipY = tex.flipY;
+    out.encoding = T.LinearEncoding;
+    out.wrapS = tex.wrapS;
+    out.wrapT = tex.wrapT;
+    out.anisotropy = 4;
+    const next = mat.clone ? mat.clone() : mat;
+    next.map = out;
+    next.needsUpdate = true;
+    mesh.material = next;
+    wardrobeTextures.push(out);
+  }
+  for (const tex of oldTextures) tex.dispose();
+}
+
+export function getWardrobeColors(): WardrobeColors {
+  loadWardrobeState();
+  return { ...wardrobe };
+}
+export function setWardrobeColor(part: WardrobePart, color: string) {
+  if (!WARDROBE_PARTS.includes(part) || !isHexColor(color)) return;
+  loadWardrobeState();
+  const next = color.toLowerCase();
+  if (wardrobe[part] === next) return;
+  wardrobe = { ...wardrobe, [part]: next };
+  try {
+    localStorage.setItem(WARDROBE_KEY, JSON.stringify(wardrobe));
+  } catch {}
+  applyWardrobeSkin();
+}
+export function resetWardrobeColors() {
+  wardrobe = { ...WARDROBE_DEFAULTS };
+  try {
+    localStorage.removeItem(WARDROBE_KEY);
+  } catch {}
+  applyWardrobeSkin();
+}
+// raíz del modelo local (para poder pulsarla con el ratón o el dedo)
+export function getLocalRigRoot() {
+  return alejandra ? alejandra.root : null;
 }
