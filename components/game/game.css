@@ -807,10 +807,16 @@
   font-weight: 700;
   transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
-/* salto entre mundos: primero del menú, aislado y con brillo propio */
+/* salto entre mundos: único, primero del menú, aislado y bien destacado */
 .game-root #charList > :is(#endless-jump, #finite-jump) {
   align-self: stretch;
-  margin: 2px 0 8px;
+  margin: 2px 0 10px;
+  min-height: 52px;
+  padding: 12px 18px;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  border-width: 1.5px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
   animation: endless-jump-glow 2.8s ease-in-out infinite;
 }
 @keyframes endless-jump-glow {

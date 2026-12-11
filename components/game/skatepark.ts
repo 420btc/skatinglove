@@ -237,8 +237,9 @@ export function buildEndlessPark(parent, z0, chunk, blockers = []) {
     return;
   }
 
-  // el resto de piezas van siempre pegadas a los lados del río
-  if (rand() < 0.62) {
+  // el resto de piezas van siempre pegadas a los lados del río; se generan
+  // con menos frecuencia para que el río no parezca un skatepark lleno
+  if (rand() < 0.3) {
     for (let tries = 0; tries < 4; tries++) {
       const z = freeZ(9, 10, 30);
       if (z == null) break;
@@ -255,7 +256,7 @@ export function buildEndlessPark(parent, z0, chunk, blockers = []) {
       break;
     }
   }
-  if (rand() < 0.5) {
+  if (rand() < 0.2) {
     for (let tries = 0; tries < 4; tries++) {
       const z = freeZ(11, 6, 33);
       if (z == null) break;
