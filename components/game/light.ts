@@ -20,7 +20,7 @@ const SUN_R = 34.9;
 const H0 = 8.49; // hora que reproduce la luz original
 const AZ0 = 188.75; // azimut original en grados
 const MAX_ELEV = 68;
-const CYCLE_SECONDS = 600; // un día completo a velocidad 1 (20 % más lento)
+const CYCLE_SECONDS = 750; // un día completo a velocidad 1 (20 % más lento)
 // horario del río infinito: el sol sale a las 7:00 y la noche cerrada
 // empieza a las 21:30 (antes oscurecía demasiado pronto)
 const SUNRISE = 7;
