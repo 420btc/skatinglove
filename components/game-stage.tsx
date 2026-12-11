@@ -439,8 +439,18 @@ export default function GameStage({
         </div>
       )}
       {endless && (
+        <div id="routine-menu" aria-hidden="true">
+          <div className="trick-row on">Clásica</div>
+          <div className="trick-row">Tornado</div>
+          <div className="trick-row">Estrella</div>
+          <div className="trick-hint">10-15 s · Esc cancela</div>
+        </div>
+      )}
+      {endless && (
         <div id="park-tut" aria-hidden="true">
           Clic central · Skatepark
+          <br />
+          Doble clic central · Rutinas
         </div>
       )}
       <div id="chars">

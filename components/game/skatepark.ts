@@ -124,6 +124,19 @@ export function createQuarter(parent, x, z, ry, chunk = -1, R = 2.6, W = 3.6) {
   return g;
 }
 
+// ——— consulta de cercanía: otros sistemas (rutinas) pueden rodear las piezas ———
+export function parkNear(x, z, pad = 1.2) {
+  for (const r of rails) {
+    const ex = r.bx - r.ax,
+      ez = r.bz - r.az,
+      l2 = ex * ex + ez * ez || 1,
+      u = Math.max(0, Math.min(1, ((x - r.ax) * ex + (z - r.az) * ez) / l2));
+    if (Math.hypot(x - (r.ax + ex * u), z - (r.az + ez * u)) < pad + 0.35) return true;
+  }
+  for (const q of quarters) if (Math.hypot(x - q.x, z - q.z) < q.R + pad) return true;
+  return false;
+}
+
 // ——— búsqueda de la barra más cercana para engancharse ———
 export function findGrind(x, z, dirx, dirz) {
   let best = null;

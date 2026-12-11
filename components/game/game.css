@@ -511,7 +511,8 @@
   }
 }
 .game-root #trick-menu,
-.game-root #park-menu {
+.game-root #park-menu,
+.game-root #routine-menu {
   position: fixed;
   left: 0;
   top: 0;
@@ -524,13 +525,15 @@
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
 .game-root #trick-menu.open,
-.game-root #park-menu.open {
+.game-root #park-menu.open,
+.game-root #routine-menu.open {
   opacity: 1;
   transform: scale(1);
 }
 /* aro decorativo: el centro queda libre para ver a la patinadora */
 .game-root #trick-menu::before,
-.game-root #park-menu::before {
+.game-root #park-menu::before,
+.game-root #routine-menu::before {
   content: '';
   position: absolute;
   inset: 6%;
@@ -542,6 +545,11 @@
 .game-root #park-menu::before {
   border-color: rgba(255, 196, 236, 0.3);
   box-shadow: inset 0 0 70px rgba(60, 10, 40, 0.16);
+}
+/* la rueda de rutinas lleva un aro dorado */
+.game-root #routine-menu::before {
+  border-color: rgba(255, 226, 160, 0.3);
+  box-shadow: inset 0 0 70px rgba(50, 38, 8, 0.16);
 }
 .game-root .trick-row {
   position: absolute;
@@ -651,7 +659,8 @@
   letter-spacing: 0.03em;
 }
 .game-root #trick-menu .trick-hint,
-.game-root #park-menu .trick-hint {
+.game-root #park-menu .trick-hint,
+.game-root #routine-menu .trick-hint {
   position: absolute;
   left: 50%;
   bottom: -24px;
@@ -2345,6 +2354,7 @@
    la rueda de trucos sí se reutiliza, abierta con el botón Trucos */
 .game-root.game-mobile #tut-mouse,
 .game-root.game-mobile #park-menu,
+.game-root.game-mobile #routine-menu,
 .game-root.game-mobile #park-tut {
   display: none;
 }

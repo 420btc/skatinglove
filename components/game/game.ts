@@ -70,7 +70,7 @@ import {
   updateHearts,
 } from './hearts';
 import { photoButtons, updatePhotoButtons } from './signs';
-import { createRail, createQuarter, findGrind, findLaunch } from './skatepark';
+import { createRail, createQuarter, findGrind, findLaunch, parkNear } from './skatepark';
 import { mp } from './multiplayer';
 import {
   applyMpPlayers,
@@ -247,6 +247,62 @@ const PARK_ITEMS: { spawn: 'rail' | 'quarter'; label: string }[] = [
   { spawn: 'rail', label: 'Barra de grind' },
   { spawn: 'quarter', label: 'Quarter' },
 ];
+// ——— rutinas automáticas: coreografías encadenadas (10-15 s) ———
+// cada opción de la rueda calcula su trayectoria y va lanzando trucos sola
+const ROUTINES = [
+  {
+    label: 'Clásica',
+    speed: 6.4,
+    sway: 2.4,
+    swayRate: 0.55,
+    steps: [
+      { kind: 'glide', dur: 0.6 },
+      { kind: 'spiral' },
+      { kind: 'glide', dur: 0.5 },
+      { kind: 'jump', pose: 'KeyQ', spin: 1 },
+      { kind: 'glide', dur: 0.55 },
+      { kind: 'spin', spin: 'camel' },
+      { kind: 'glide', dur: 0.5 },
+      { kind: 'jump', pose: 'KeyF', spin: 1 },
+    ],
+  },
+  {
+    label: 'Tornado',
+    speed: 7.2,
+    sway: 3.4,
+    swayRate: 0.8,
+    steps: [
+      { kind: 'glide', dur: 0.5 },
+      { kind: 'jump', pose: 'KeyE', spin: 1 },
+      { kind: 'glide', dur: 0.3 },
+      { kind: 'jump', flip: 1, spin: 1 },
+      { kind: 'glide', dur: 0.4 },
+      { kind: 'spin', spin: 'sit' },
+      { kind: 'glide', dur: 0.45 },
+      { kind: 'jump', pose: 'KeyQ', spin: 1 },
+      { kind: 'glide', dur: 0.35 },
+      { kind: 'spin', spin: 'camel' },
+    ],
+  },
+  {
+    label: 'Estrella',
+    speed: 6.8,
+    sway: 2.9,
+    swayRate: 0.7,
+    steps: [
+      { kind: 'glide', dur: 0.45 },
+      { kind: 'jump', pose: 'KeyR', spin: 1 },
+      { kind: 'glide', dur: 0.35 },
+      { kind: 'jump', pose: 'KeyF', spin: 1 },
+      { kind: 'glide', dur: 0.4 },
+      { kind: 'spiral' },
+      { kind: 'glide', dur: 0.35 },
+      { kind: 'spin', spin: 'sit' },
+      { kind: 'glide', dur: 0.3 },
+      { kind: 'jump', flip: 1, spin: 1 },
+    ],
+  },
+];
 // rueda del trineo: reutiliza la rueda de trucos para previsualizar sus clips
 const SLED_ACTIONS = [
   { clip: 'sled_grab', label: 'Agarrar' },
@@ -270,10 +326,16 @@ let menuOpen = false,
   menuSub: '' | 'sit' | 'star' = '',
   parkOpen = false,
   parkIndex = 0,
+  routineOpen = false,
+  routineIndex = 0,
+  routine = null,
+  routineActing = false,
   wheelCenterX = 0,
   wheelCenterY = 0,
   wheelSize = 340,
-  menuFollowStamp = 0;
+  menuFollowStamp = 0,
+  // marca del primer clic central para detectar el doble clic de rutinas
+  parkClickStamp = 0;
 const menuPoint = new T.Vector3();
 
 function wheelRows(menuId: string) {
@@ -381,13 +443,14 @@ function performSledFromMenu() {
   say(item.label, 1.4);
 }
 function setTrickMenu(open: boolean) {
-  if (stopped || arriving) open = false;
+  if (stopped || arriving || routine) open = false;
   const menu = document.getElementById('trick-menu');
   if (!menu) {
     menuOpen = false;
     return;
   }
   if (open) setParkMenu(false);
+  if (open) setRoutineMenu(false);
   menuOpen = open;
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
@@ -415,13 +478,14 @@ function setTrickMenu(open: boolean) {
   }
 }
 function setParkMenu(open: boolean) {
-  if (!endlessMode || stopped || arriving) open = false;
+  if (!endlessMode || stopped || arriving || routine) open = false;
   const menu = document.getElementById('park-menu');
   if (!menu) {
     parkOpen = false;
     return;
   }
   if (open) setTrickMenu(false);
+  if (open) setRoutineMenu(false);
   parkOpen = open;
   menu.classList.toggle('open', open);
   menu.setAttribute('aria-hidden', String(!open));
@@ -429,6 +493,28 @@ function setParkMenu(open: boolean) {
     markWheelRows('park-menu', parkIndex);
     layoutWheel('park-menu');
     positionWheel('park-menu');
+    menuFollowStamp = performance.now();
+  }
+}
+// tercera rueda: coreografías automáticas (solo mundo infinito)
+function setRoutineMenu(open: boolean) {
+  if (!endlessMode || stopped || arriving || routine) open = false;
+  const menu = document.getElementById('routine-menu');
+  if (!menu) {
+    routineOpen = false;
+    return;
+  }
+  if (open) {
+    setTrickMenu(false);
+    setParkMenu(false);
+  }
+  routineOpen = open;
+  menu.classList.toggle('open', open);
+  menu.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    markWheelRows('routine-menu', routineIndex);
+    layoutWheel('routine-menu');
+    positionWheel('routine-menu');
     menuFollowStamp = performance.now();
   }
 }
@@ -495,6 +581,13 @@ function updateParkMenuSelection(clientX: number, clientY: number) {
   if (slot < 0 || slot === parkIndex) return;
   parkIndex = slot;
   markWheelRows('park-menu', parkIndex);
+}
+function updateRoutineMenuSelection(clientX: number, clientY: number) {
+  if (!routineOpen) return;
+  const slot = wheelSlot(clientX, clientY, ROUTINES.length);
+  if (slot < 0 || slot === routineIndex) return;
+  routineIndex = slot;
+  markWheelRows('routine-menu', routineIndex);
 }
 function positionWheel(menuId: string) {
   const menu = document.getElementById(menuId);
@@ -595,6 +688,224 @@ function spawnParkAhead(kind: 'rail' | 'quarter') {
     return;
   }
   say('No hay hueco despejado, prueba más adelante', 2);
+}
+
+// ——— rutinas automáticas: piloto, trayectoria y coreografía ———
+// devuelve true si el punto cae sobre agua abierta o demasiado cerca de un islote
+function routineBlocked(px, pz, pad) {
+  if (waterAt(px, pz)) return true;
+  if (parkNear(px, pz, pad + 0.6)) return true;
+  for (const a of islands)
+    if (Math.hypot(a.x - px, a.z - pz) < a.r + pad) return true;
+  return false;
+}
+
+// deja que la rutina use las acciones normales sin que el jugador las bloquee
+function autoAct(fn) {
+  routineActing = true;
+  try {
+    fn();
+  } finally {
+    routineActing = false;
+  }
+}
+
+function startRoutine(def) {
+  if (!endlessMode || stopped || arriving || introActive || photoCine) return;
+  if (sledRiding) {
+    say('Bájate del trineo para la rutina', 1.8);
+    return;
+  }
+  if (duoId) {
+    say('Suelta la mano para la rutina', 1.8);
+    return;
+  }
+  if (fallen || waterT > 0) {
+    say('Espera a recuperarte', 1.8);
+    return;
+  }
+  if (y > 0.02 || air) {
+    say('Aterriza para empezar la rutina', 1.8);
+    return;
+  }
+  if (grind) grind = null;
+  if (ramp) ramp = null;
+  endGroundSpin(true);
+  spiral = -1;
+  fakie = false;
+  fakieT = 0;
+  fakieVis = 0;
+  y = 0;
+  vy = 0;
+  tilt = 0;
+  gyaw = 0;
+  turbo = false;
+  turboIdle = 0;
+  ptr = null;
+  gestureEnd();
+  const sp = Math.hypot(vx, vz);
+  routine = {
+    def,
+    i: 0,
+    stepT: 0,
+    elapsed: 0,
+    speed: Math.max(3, Math.min(8, sp || 4)),
+    launched: false,
+    settle: 0,
+    seed: R() * TAU,
+  };
+  setRoutineMenu(false);
+  say(`Rutina ${def.label}`, 1.6, true);
+}
+
+function routineNext() {
+  if (!routine) return;
+  routine.i++;
+  routine.stepT = 0;
+  routine.launched = false;
+  routine.settle = 0;
+  if (routine.i >= routine.def.steps.length) finishRoutine();
+}
+
+function finishRoutine() {
+  if (!routine) return;
+  const label = routine.def.label;
+  routine = null;
+  routineActing = false;
+  points += 300;
+  if (endlessMode) endlessTricks += 2;
+  say(`Rutina ${label} completada  +300`, 2.6, true);
+  ptr = null;
+  gestureEnd();
+}
+
+function cancelRoutine(silent = false) {
+  if (!routine) return;
+  routine = null;
+  routineActing = false;
+  if (!silent) say('Rutina cancelada', 1.8);
+}
+
+// trayectoria: busca un punto seguro delante y gira hacia él con suavidad
+function routinePath(dt) {
+  const def = routine.def,
+    step = def.steps[routine.i],
+    slow = step && (step.kind === 'spin' || step.kind === 'spiral'),
+    target = slow ? Math.min(def.speed, 4.8) : def.speed;
+  routine.speed += (target - routine.speed) * (1 - Math.exp(-2.2 * dt));
+
+  if (!air) {
+    const look = 9 + routine.speed * 1.4,
+      tz = z - look,
+      lim = Math.max(0.5, hw(tz) - 3),
+      wave = Math.sin(routine.elapsed * def.swayRate + routine.seed) * def.sway;
+    let tx = cx(tz) + Math.max(-lim, Math.min(lim, wave));
+    if (routineBlocked(tx, tz, 1.1)) {
+      const alt = cx(tz) - Math.max(-lim, Math.min(lim, wave));
+      if (!routineBlocked(alt, tz, 1.1)) tx = alt;
+      else {
+        // último recurso: buscar un lateral libre dentro del cauce
+        let free = false;
+        for (const off of [3.2, -3.2, 5.2, -5.2]) {
+          const cand = cx(tz) + Math.max(-lim, Math.min(lim, off));
+          if (!routineBlocked(cand, tz, 1.1)) {
+            tx = cand;
+            free = true;
+            break;
+          }
+        }
+        if (!free) tx = cx(tz);
+      }
+    }
+    const desired = Math.atan2(tx - x, tz - z),
+      delta = Math.atan2(Math.sin(desired - h), Math.cos(desired - h)),
+      // en una pirueta el rumbo se corrige más despacio para no romper el giro
+      turnMax = (groundSpin ? 0.7 : 2.1) * dt;
+    h += Math.max(-turnMax, Math.min(turnMax, delta));
+    // inclinación del cuerpo acompañando la curva
+    const want = Math.max(-1, Math.min(1, delta * 1.6));
+    steer += (want - steer) * (1 - Math.exp(-6 * dt));
+  } else {
+    steer *= Math.exp(-6 * dt);
+  }
+  vx = Math.sin(h) * routine.speed;
+  vz = Math.cos(h) * routine.speed;
+}
+
+// avanza la coreografía: cada paso espera a que el anterior termine de verdad
+function updateRoutine(dt) {
+  if (!routine) return;
+  if (fallen || waterT > 0 || introActive || photoCine) {
+    cancelRoutine(true);
+    return;
+  }
+  routine.elapsed += dt;
+  routine.stepT += dt;
+  routinePath(dt);
+
+  const step = routine.def.steps[routine.i];
+  if (!step) {
+    finishRoutine();
+    return;
+  }
+  if (step.kind === 'glide') {
+    if (routine.stepT >= step.dur) routineNext();
+    return;
+  }
+  // red de seguridad: ningún paso debe colgar la rutina para siempre
+  if (routine.stepT > 10) {
+    routineNext();
+    return;
+  }
+  if (step.kind === 'jump') {
+    if (!routine.launched) {
+      if (!air && y === 0 && !groundSpin) {
+        routine.launched = true;
+        routine.settle = 0;
+        autoAct(() => {
+          jump();
+          if (step.pose) trick(step.pose);
+          if (step.spin) trick('Spin');
+          if (step.flip) trick(step.flip > 0 ? 'ArrowUp' : 'ArrowDown');
+        });
+      }
+    } else if (!air) {
+      routine.settle += dt;
+      if (routine.settle > 0.35) routineNext();
+    }
+    return;
+  }
+  if (step.kind === 'spin') {
+    if (!routine.launched) {
+      if (!air && y === 0 && !groundSpin) {
+        routine.launched = true;
+        routine.settle = 0;
+        autoAct(() => startGroundSpin(step.spin, step.spin === 'sit'));
+      }
+    } else if (!groundSpin) {
+      routine.settle += dt;
+      if (routine.settle > 0.3) routineNext();
+    }
+    return;
+  }
+  if (step.kind === 'spiral') {
+    if (!routine.launched) {
+      if (!air && y === 0 && !groundSpin && !grind && !ramp) {
+        routine.launched = true;
+        routine.settle = 0;
+        autoAct(() => trick('KeyG'));
+      }
+    } else if (spiral < 0) {
+      routine.settle += dt;
+      if (routine.settle > 0.25) routineNext();
+    }
+  }
+}
+
+function performRoutineFromMenu() {
+  const def = ROUTINES[routineIndex];
+  setRoutineMenu(false);
+  if (def) startRoutine(def);
 }
 
 function sound() {
@@ -1027,6 +1338,7 @@ function localNetState() {
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
 function spawnBesideHost(spawn) {
   if (stopped || !endlessMode || !spawn) return;
+  cancelRoutine(true);
   const sx = Number(spawn.x),
     sz = Number(spawn.z);
   if (!Number.isFinite(sx) || !Number.isFinite(sz)) return;
@@ -1062,6 +1374,7 @@ function spawnBesideHost(spawn) {
   say('Patina junto a tu sala', 2.6, true);
 }
 function applyEndlessState(saved) {
+  cancelRoutine(true);
   z = Number.isFinite(saved.z) ? saved.z : ENDLESS_START;
   x = Number.isFinite(saved.x) ? saved.x : endlessCenter(z);
   const lim = hw(z) - 0.7;
@@ -1130,6 +1443,7 @@ function applySkyFall() {
   feet = [null, null];
 }
 function resetEndlessState() {
+  cancelRoutine(true);
   z = ENDLESS_START;
   x = endlessCenter(z);
   h = Math.PI;
@@ -1232,6 +1546,7 @@ addEventListener('rio:play', () => {
   startIntroCinematic();
 });
 function jump(v?: number) {
+  if (routine && !routineActing) return;
   if (stopped || arriving || photoCine || fallen || waterT > 0 || sledRiding) return;
   // el pasajero se baja del trineo compartido con un salto
   if (duoId && duoRole === 'ride') {
@@ -1270,6 +1585,7 @@ function launchFromRamp() {
 }
 // salto desde la barra: se suelta del raíl y sigue en el aire
 function grindJump() {
+  if (routine && !routineActing) return;
   if (!grind) return;
   const r = grind.rail,
     sp = Math.max(4.5, grind.speed);
@@ -1285,6 +1601,7 @@ function grindJump() {
   sound();
 }
 function trick(k) {
+  if (routine && !routineActing) return;
   if (stopped || arriving || introActive || photoCine || sledRiding) return;
   if (duoLocked()) return;
   // espiral arabesque: solo en el suelo, deslizando sobre una pierna
@@ -1328,6 +1645,7 @@ const flipName = () => (air.flip > 0 ? 'Mortal adelante' : 'Mortal atrás');
 
 // ——— mando de PC: acciones por flanco (saltar, trucos, turbo, skatepark) ———
 function padAction(a, pad) {
+  if (routine) return;
   switch (a) {
     case 'jump':
       if (grind) grindJump();
@@ -1415,6 +1733,7 @@ function gestureEnd() {
   gesture = null;
 }
 function spin360(dir: number) {
+  if (routine && !routineActing) return;
   if (stopped || arriving || introActive || photoCine || sledRiding) return;
   if (!air) jump();
   if (!air) return;
@@ -1450,8 +1769,9 @@ function land(impact = 0.5) {
     );
   // margen de fallo humano: al empezar 1 de cada 10 trucos y sube con los metros
   const didTrick = !!(air.flip || turns || air.list.length),
-    failFall = didTrick && Math.random() < fallChance();
-  if (!skyDrop && (bad || failFall)) {
+    failFall = didTrick && !routine && Math.random() < fallChance();
+  // durante una rutina la coreografía está calculada: siempre aterriza limpia
+  if (!skyDrop && !routine && (bad || failFall)) {
     fallen = 1.1;
     fakie = false;
     fakieT = 0;
@@ -1565,6 +1885,7 @@ function respawnFromWater() {
 }
 // ——— piruetas de suelo (camel y sentada) ———
 function startGroundSpin(kind, autoSpin = false) {
+  if (routine && !routineActing) return;
   if (stopped || arriving || introActive || photoCine) return;
   if (y !== 0 || fallen || grind || ramp) return;
   // repetir la sentada alarga la pirueta sin reiniciar la animación
@@ -1635,6 +1956,18 @@ addEventListener('keydown', (e) => {
   // el menú de partida del modo infinito también congela la acción
   if (document.getElementById('endless-menu')) return;
   if (stopped) return;
+  // la coreografía automática se puede cancelar con Escape
+  if (routine) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      cancelRoutine();
+    }
+    return;
+  }
+  if (e.code === 'Escape' && routineOpen) {
+    setRoutineMenu(false);
+    return;
+  }
   keys[e.code] = 1;
   sound();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -1658,6 +1991,7 @@ addEventListener('blur', () => {
   gestureEnd();
   if (menuOpen) setTrickMenu(false);
   if (parkOpen) setParkMenu(false);
+  if (routineOpen) setRoutineMenu(false);
 });
 const cv = ren.domElement,
   setP = (e) =>
@@ -1689,6 +2023,11 @@ cv.onpointerdown = (e) => {
     if (e.button === 0) performParkFromMenu();
     return;
   }
+  if (routineOpen) {
+    if (e.button === 0 && e.pointerType !== 'touch') performRoutineFromMenu();
+    return;
+  }
+  if (routine) return;
   if (e.button !== 0) return;
   const rect = cv.getBoundingClientRect();
   // clic izquierdo sobre el botón VER de un cartel → cinemática de la foto
@@ -1740,9 +2079,16 @@ cv.addEventListener('mousedown', (e) => {
   e.preventDefault();
   if (stopped || arriving || introActive || photoCine) return;
   sound();
-  // botón central: rueda rápida del skatepark (solo mundo infinito)
+  // botón central: un clic abre Skatepark y un doble clic abre las rutinas
   if (e.button === 1) {
-    if (parkOpen) setParkMenu(false);
+    const now = performance.now(),
+      doubleClick = !menuOpen && now - parkClickStamp < 380;
+    parkClickStamp = now;
+    if (routineOpen) {
+      setRoutineMenu(false);
+      parkClickStamp = 0;
+    } else if (doubleClick) setRoutineMenu(true);
+    else if (parkOpen) setParkMenu(false);
     else setParkMenu(true);
     return;
   }
@@ -1756,6 +2102,10 @@ cv.onpointermove = (e) => {
   }
   if (parkOpen) {
     updateParkMenuSelection(e.clientX, e.clientY);
+    return;
+  }
+  if (routineOpen) {
+    updateRoutineMenuSelection(e.clientX, e.clientY);
     return;
   }
   // sobre el raíl, mover el ratón cambia el tipo de grind
@@ -1781,6 +2131,7 @@ cv.onpointerup = (e) => {
 cv.onpointercancel = () => {
   if (menuOpen) setTrickMenu(false);
   if (parkOpen) setParkMenu(false);
+  if (routineOpen) setRoutineMenu(false);
   ptr = null;
   gestureEnd();
 };
@@ -1921,6 +2272,8 @@ function tick() {
     !padUi &&
     !menuOpen &&
     !parkOpen &&
+    !routineOpen &&
+    !routine &&
     !stopped &&
     !arriving &&
     !introActive &&
@@ -1959,7 +2312,8 @@ function tick() {
     introActive ||
     photoCine ||
     duoRole === 'ride' ||
-    skyFallArmed
+    skyFallArmed ||
+    routine
   )
     turn = push = 0;
   // el turbo se apaga solo al dejar de impulsar: vuelve al modo normal y
@@ -1977,7 +2331,8 @@ function tick() {
   const steerK = 1 - Math.exp(-(Math.abs(turn) >= Math.abs(steer) ? 16 : 9) * dt);
   steer += (turn - steer) * steerK;
   // durante las piruetas de suelo el rumbo no se gira: el giro lo marca la pirueta
-  h += y || groundSpin ? 0 : steer * dt * 4.5;
+  // (en una rutina el rumbo lo lleva el piloto automático)
+  h += y || groundSpin || routine ? 0 : steer * dt * 4.5;
   const fx = Math.sin(h),
     fz = Math.cos(h);
   let f = vx * fx + vz * fz,
@@ -2031,6 +2386,8 @@ function tick() {
     vx *= Math.exp(-2.6 * dt);
     vz *= Math.exp(-2.6 * dt);
   }
+  // piloto automático de la rutina: decide rumbo, velocidad y siguientes trucos
+  if (routine) updateRoutine(dt);
   x += vx * dt;
   z += vz * dt;
   const lim = hw(z) - 0.7,
@@ -2042,7 +2399,7 @@ function tick() {
     burst(x, z, 0, 0, 12, 2);
   }
   // ——— skatepark: engancharse a una barra, grindar y salir despedida ———
-  if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen && !sledRiding) {
+  if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen && !sledRiding && !routine) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.2) {
       const g = findGrind(x, z, vx / sp, vz / sp);
@@ -2097,7 +2454,7 @@ function tick() {
     }
   }
   // quarter: se sube toda la curva y se salta desde el labio
-  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine && !sledRiding) {
+  if (!grind && !ramp && y === 0 && !fallen && !arriving && !photoCine && !sledRiding && !routine) {
     const sp = Math.hypot(vx, vz);
     if (sp > 2.5) {
       const q = findLaunch(x, z, vx / sp, vz / sp);
@@ -2948,10 +3305,10 @@ function tick() {
   }
   if (!endlessMode) sun.position.set(x - 26, 23, z - 4);
   sun.target.position.set(x, 0, z);
-  // la rueda abierta (trucos o skatepark) sigue a la patinadora sin bloquear la vista
-  if ((menuOpen || parkOpen) && performance.now() - menuFollowStamp > 45) {
+  // la rueda abierta (trucos, skatepark o rutinas) sigue a la patinadora
+  if ((menuOpen || parkOpen || routineOpen) && performance.now() - menuFollowStamp > 45) {
     menuFollowStamp = performance.now();
-    positionWheel(menuOpen ? 'trick-menu' : 'park-menu');
+    positionWheel(routineOpen ? 'routine-menu' : menuOpen ? 'trick-menu' : 'park-menu');
   }
   // fauna viva del río: ciervos y oso polar
   updateFauna(dt, x, z);
@@ -3017,7 +3374,7 @@ function updateHannaRing(forceHide = false) {
     showFood = false;
   hannaScreenOn = false;
   const info =
-    !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !menuOpen && !parkOpen
+    !forceHide && endlessMode && !stopped && !arriving && !introActive && !photoCine && !menuOpen && !parkOpen && !routine
       ? getHannaFaceInfo()
       : null;
   if (info && info.onShore && info.waiting) {
