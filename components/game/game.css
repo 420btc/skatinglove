@@ -808,7 +808,8 @@
   transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 /* entrada al otro mundo: primera del menú, aislada y con brillo propio */
-.game-root #charList .menu-grid #endless-jump {
+.game-root #charList > #endless-jump {
+  align-self: stretch;
   margin: 2px 0 8px;
   animation: endless-jump-glow 2.8s ease-in-out infinite;
 }

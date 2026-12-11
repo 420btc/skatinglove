@@ -472,6 +472,18 @@ export default function GameStage({
           Menu
         </button>
         <div id="charList">
+          {!endless && (
+            <button
+              id="endless-jump"
+              type="button"
+              className="menu-wide"
+              onClick={() => {
+                window.location.href = '/seguir'
+              }}
+            >
+              Mundo infinito
+            </button>
+          )}
           <div className="ice-title">Música</div>
           <div className="music-actions">
             <button id="music-toggle" type="button">
@@ -507,18 +519,6 @@ export default function GameStage({
           </label>
           <div className="ice-title">Juego</div>
           <div className="menu-grid">
-            {!endless && (
-              <button
-                id="endless-jump"
-                type="button"
-                className="menu-wide"
-                onClick={() => {
-                  window.location.href = '/seguir'
-                }}
-              >
-                Mundo infinito
-              </button>
-            )}
             {!touchUI && (
               <button
                 id="pad-open"
