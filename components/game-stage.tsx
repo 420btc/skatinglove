@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowUp, Check, Construction, Pause, SkipBack, SkipForward, Sparkles, Users, X } from 'lucide-react'
+import { ArrowUp, Check, Construction, SkipBack, SkipForward, Sparkles, Star, Users } from 'lucide-react'
 import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
@@ -48,9 +48,8 @@ export default function GameStage({
   // sentado en el trineo de otro jugador de la sala
   const [sledSeat, setSledSeat] = useState(false)
   const touchUI = useTouchUI()
-  const [parkOpen, setParkOpen] = useState(false)
-  const [tricksHolding, setTricksHolding] = useState(false)
-  const tricksHoldRef = useRef<number | null>(null)
+  const [wheelMode, setWheelMode] = useState<'' | 'tricks' | 'park' | 'routines'>('')
+  const wheelHoldRef = useRef<number | null>(null)
   const [mobileHint, setMobileHint] = useState(false)
   const [mpOpen, setMpOpen] = useState(false)
   const [padOpen, setPadOpen] = useState(false)
@@ -100,8 +99,7 @@ export default function GameStage({
       menuOpenRef.current = next
       setMenuOpen(next)
       if (next) {
-        setParkOpen(false)
-        gameRef.current?.endMobileTrickWheel(false)
+        gameRef.current?.endMobileWheel(false)
       }
       gameRef.current?.setEndlessPaused(next)
       if (next) {
@@ -121,7 +119,6 @@ export default function GameStage({
   const openMultiplayer = useCallback(() => {
     if (!endless) return
     toggleMenu(false)
-    setParkOpen(false)
     document.getElementById('charList')?.classList.remove('open')
     document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
     setMpOpen(true)
@@ -197,6 +194,11 @@ export default function GameStage({
     }
   }, [touchUI, endless])
 
+  function closeCharMenu() {
+    document.getElementById('charList')?.classList.remove('open')
+    document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
+    document.getElementById('chars')?.classList.remove('show')
+  }
   function saveNow() {
     const m = gameRef.current?.saveEndlessCheckpoint() ?? 0
     setMeters(m)
@@ -223,7 +225,6 @@ export default function GameStage({
   }
   function runMobileAction(action: string) {
     gameRef.current?.triggerMobileAction(action)
-    setParkOpen(false)
   }
   // bolita táctil: coge el trineo o bájate para volver a los trucos
   function toggleSled() {
@@ -235,29 +236,36 @@ export default function GameStage({
     setSledSeat(false)
     setSledOn(next)
   }
-  // rueda radial táctil: mantener Trucos, mover el dedo y soltar para hacerlo
-  function tricksDown(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (tricksHoldRef.current !== null) return
-    if (!gameRef.current?.beginMobileTrickWheel()) return
-    tricksHoldRef.current = e.pointerId
-    setTricksHolding(true)
+  // rueda radial táctil: mantener pulsado, mover el dedo y soltar para elegir
+  function wheelDown(mode: 'tricks' | 'park' | 'routines', e: ReactPointerEvent<HTMLButtonElement>) {
+    if (wheelHoldRef.current !== null) return
+    const m = gameRef.current
+    const opened =
+      mode === 'tricks'
+        ? m?.beginMobileTrickWheel()
+        : mode === 'park'
+          ? m?.beginMobileParkWheel()
+          : m?.beginMobileRoutineWheel()
+    if (!opened) return
+    wheelHoldRef.current = e.pointerId
+    setWheelMode(mode)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  function tricksMove(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (tricksHoldRef.current !== e.pointerId) return
-    gameRef.current?.moveMobileTrickWheel(e.clientX, e.clientY)
+  function wheelMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (wheelHoldRef.current !== e.pointerId) return
+    gameRef.current?.moveMobileWheel(e.clientX, e.clientY)
   }
-  function tricksUp(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (tricksHoldRef.current !== e.pointerId) return
-    tricksHoldRef.current = null
-    setTricksHolding(false)
-    gameRef.current?.endMobileTrickWheel(true)
+  function wheelUp(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (wheelHoldRef.current !== e.pointerId) return
+    wheelHoldRef.current = null
+    setWheelMode('')
+    gameRef.current?.endMobileWheel(true)
   }
-  function tricksCancel(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (tricksHoldRef.current !== e.pointerId) return
-    tricksHoldRef.current = null
-    setTricksHolding(false)
-    gameRef.current?.endMobileTrickWheel(false)
+  function wheelCancel(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (wheelHoldRef.current !== e.pointerId) return
+    wheelHoldRef.current = null
+    setWheelMode('')
+    gameRef.current?.endMobileWheel(false)
   }
 
   return (
@@ -435,7 +443,10 @@ export default function GameStage({
         <div id="park-menu" aria-hidden="true">
           <div className="trick-row on">Barra de grind</div>
           <div className="trick-row">Quarter</div>
-          <div className="trick-hint">Mueve el ratón · Clic izq.</div>
+          <div className="trick-hint">
+            <span className="hint-pc">Mueve el ratón · Clic izq.</span>
+            <span className="hint-touch">Arrastra y suelta</span>
+          </div>
         </div>
       )}
       {endless && (
@@ -443,7 +454,10 @@ export default function GameStage({
           <div className="trick-row on">Clásica</div>
           <div className="trick-row">Tornado</div>
           <div className="trick-row">Estrella</div>
-          <div className="trick-hint">10-15 s · Esc cancela</div>
+          <div className="trick-hint">
+            <span className="hint-pc">10-15 s · Esc cancela</span>
+            <span className="hint-touch">Arrastra y suelta</span>
+          </div>
         </div>
       )}
       {endless && (
@@ -507,7 +521,7 @@ export default function GameStage({
                 Mando
               </button>
             )}
-            {endless && (
+            {endless && !touchUI && (
               <button
                 id="run-open"
                 type="button"
@@ -519,6 +533,35 @@ export default function GameStage({
               >
                 Partida
               </button>
+            )}
+            {touchUI && endless && (
+              <>
+                <button type="button" onClick={saveNow}>
+                  Guardar partida
+                </button>
+                <button
+                  type="button"
+                  disabled={!hasSave}
+                  onClick={() => {
+                    closeCharMenu()
+                    loadNow()
+                  }}
+                >
+                  Cargar partida
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeCharMenu()
+                    restartNow()
+                  }}
+                >
+                  Empezar de nuevo
+                </button>
+                <button type="button" onClick={exitRun}>
+                  Volver al inicio
+                </button>
+              </>
             )}
             {endless && (
               <button id="mp-open" type="button" onClick={openMultiplayer}>
@@ -575,6 +618,9 @@ export default function GameStage({
               </button>
             )}
           </div>
+          {touchUI && endless && saveStatus && (
+            <p className="endless-status">{saveStatus}</p>
+          )}
           <div id="atmo-editor">
             <div className="ice-title">Niebla</div>
             <label className="ice-row">
@@ -919,11 +965,11 @@ export default function GameStage({
               )}
               <button
                 type="button"
-                className={`ma-btn ma-tricks${tricksHolding ? ' holding' : ''}`}
-                onPointerDown={tricksDown}
-                onPointerMove={tricksMove}
-                onPointerUp={tricksUp}
-                onPointerCancel={tricksCancel}
+                className={`ma-btn ma-tricks${wheelMode === 'tricks' ? ' holding' : ''}`}
+                onPointerDown={(e) => wheelDown('tricks', e)}
+                onPointerMove={wheelMove}
+                onPointerUp={wheelUp}
+                onPointerCancel={wheelCancel}
                 aria-label={sledActive ? 'Mantén pulsado para elegir animación de trineo' : 'Mantén pulsado para elegir truco'}
               >
                 {sledActive ? <SledIcon /> : <Sparkles aria-hidden="true" />}
@@ -932,12 +978,15 @@ export default function GameStage({
               {endless && (
                 <button
                   type="button"
-                  className="ma-btn"
-                  onClick={() => toggleMenu(true)}
-                  aria-label="Abrir menú de partida"
+                  className={`ma-btn${wheelMode === 'routines' ? ' holding' : ''}`}
+                  onPointerDown={(e) => wheelDown('routines', e)}
+                  onPointerMove={wheelMove}
+                  onPointerUp={wheelUp}
+                  onPointerCancel={wheelCancel}
+                  aria-label="Mantén pulsado para elegir rutina automática"
                 >
-                  <Pause aria-hidden="true" />
-                  <span>Pausa</span>
+                  <Star aria-hidden="true" />
+                  <span>Rutinas</span>
                 </button>
               )}
             </div>
@@ -945,12 +994,12 @@ export default function GameStage({
               {endless && (
                 <button
                   type="button"
-                  className="ma-btn"
-                  onClick={() => {
-                    gameRef.current?.endMobileTrickWheel(false)
-                    setParkOpen(true)
-                  }}
-                  aria-label="Abrir skatepark"
+                  className={`ma-btn${wheelMode === 'park' ? ' holding' : ''}`}
+                  onPointerDown={(e) => wheelDown('park', e)}
+                  onPointerMove={wheelMove}
+                  onPointerUp={wheelUp}
+                  onPointerCancel={wheelCancel}
+                  aria-label="Mantén pulsado para colocar una pieza de skatepark"
                 >
                   <Construction aria-hidden="true" />
                   <span>Park</span>
@@ -967,37 +1016,11 @@ export default function GameStage({
               </button>
             </div>
           </div>
-          {mobileHint && !parkOpen && !tricksHolding && (
+          {mobileHint && !wheelMode && (
             <div className="mobile-hint" role="status">
               {sledActive
                 ? 'Arrastra para bajar · mantén Trineo'
                 : 'Arrastra para patinar · mantén Trucos'}
-            </div>
-          )}
-          {endless && parkOpen && (
-            <div
-              id="mobile-park"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Skatepark"
-              onClick={() => setParkOpen(false)}
-            >
-              <div className="mts-panel" onClick={(event) => event.stopPropagation()}>
-                <p className="mts-eyebrow">Mundo infinito</p>
-                <h2 className="mts-title">Skatepark</h2>
-                <p className="mts-sub">Coloca una pieza delante de ti.</p>
-                <div className="mts-grid">
-                  <button type="button" onClick={() => runMobileAction('spawn:rail')}>
-                    Barra de grind
-                  </button>
-                  <button type="button" onClick={() => runMobileAction('spawn:quarter')}>
-                    Quarter
-                  </button>
-                </div>
-                <button type="button" className="mts-close" onClick={() => setParkOpen(false)}>
-                  <X aria-hidden="true" /> Cerrar
-                </button>
-              </div>
             </div>
           )}
         </>

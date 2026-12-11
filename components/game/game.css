@@ -541,16 +541,6 @@
   border: 1px dashed rgba(159, 227, 255, 0.18);
   box-shadow: inset 0 0 70px rgba(10, 6, 30, 0.18);
 }
-/* la rueda del skatepark lleva un aro rosado para distinguirla de los trucos */
-.game-root #park-menu::before {
-  border-color: rgba(255, 196, 236, 0.3);
-  box-shadow: inset 0 0 70px rgba(60, 10, 40, 0.16);
-}
-/* la rueda de rutinas lleva un aro dorado */
-.game-root #routine-menu::before {
-  border-color: rgba(255, 226, 160, 0.3);
-  box-shadow: inset 0 0 70px rgba(50, 38, 8, 0.16);
-}
 .game-root .trick-row {
   position: absolute;
   left: 50%;
@@ -2353,13 +2343,11 @@
 /* el tutorial del clic derecho y el antiguo menú contextual no aplican en táctil;
    la rueda de trucos sí se reutiliza, abierta con el botón Trucos */
 .game-root.game-mobile #tut-mouse,
-.game-root.game-mobile #park-menu,
-.game-root.game-mobile #routine-menu,
 .game-root.game-mobile #park-tut {
   display: none;
 }
-/* la rueda táctil es algo más compacta para que quepa entre los pulgares */
-.game-root.game-mobile #trick-menu .trick-row {
+/* en móvil las tres ruedas usan el mismo rosco compacto */
+.game-root.game-mobile :is(#trick-menu, #park-menu, #routine-menu) .trick-row {
   font-size: 13px;
   padding: 5px 8px;
 }
@@ -2444,7 +2432,7 @@
   -webkit-touch-callout: none;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
-.game-root.game-mobile .ma-tricks.holding {
+.game-root.game-mobile .ma-btn.holding {
   background: linear-gradient(150deg, rgba(159, 227, 255, 0.55), rgba(255, 200, 236, 0.42));
   border-color: rgba(159, 227, 255, 0.9);
   color: #fff;
@@ -2636,6 +2624,16 @@
   min-height: 52px;
   font-size: 15px;
 }
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
 /* ——— pista táctil inicial ——— */
 .game-root.game-mobile .mobile-hint {
@@ -2671,115 +2669,6 @@
   }
   100% {
     opacity: 0;
-  }
-}
-
-/* ——— hojas táctiles de trucos y skatepark ——— */
-#mobile-tricks,
-#mobile-park {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 14px calc(10px + env(safe-area-inset-right, 0px))
-    calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
-  background: rgba(8, 6, 20, 0.55);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  font-family: 'Segoe UI', system-ui, sans-serif;
-}
-#mobile-tricks .mts-panel,
-#mobile-park .mts-panel {
-  width: 100%;
-  max-width: 480px;
-  padding: 20px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-  border-radius: 26px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: linear-gradient(165deg, rgba(44, 35, 88, 0.98), rgba(20, 15, 44, 0.97));
-  box-shadow: 0 28px 80px rgba(4, 2, 14, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  animation: sheet-up 0.26s cubic-bezier(0.22, 0.9, 0.3, 1) both;
-}
-#mobile-tricks .mts-eyebrow,
-#mobile-park .mts-eyebrow {
-  margin: 0;
-  font: 600 10px 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: #c9b6e8;
-}
-#mobile-tricks .mts-title,
-#mobile-park .mts-title {
-  margin: 6px 0 0;
-  font: italic 600 28px/1.1 'Cormorant Garamond', Georgia, serif;
-  color: #fdf5ff;
-}
-#mobile-tricks .mts-sub,
-#mobile-park .mts-sub {
-  margin: 6px 0 14px;
-  font: 400 13px/1.4 'Segoe UI', system-ui, sans-serif;
-  color: #cbbfe4;
-}
-#mobile-tricks .mts-grid,
-#mobile-park .mts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  max-height: 46vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-#mobile-tricks .mts-grid::-webkit-scrollbar,
-#mobile-park .mts-grid::-webkit-scrollbar {
-  display: none;
-}
-#mobile-tricks .mts-grid button,
-#mobile-park .mts-grid button {
-  min-height: 54px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f5edff;
-  font: 600 15px 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-#mobile-tricks .mts-grid button:active,
-#mobile-park .mts-grid button:active {
-  background: rgba(159, 227, 255, 0.24);
-  transform: scale(0.98);
-}
-#mobile-tricks .mts-close,
-#mobile-park .mts-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 50px;
-  margin-top: 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
-  color: #e9e0ff;
-  font: 600 14px 'Segoe UI', system-ui, sans-serif;
-}
-#mobile-tricks .mts-close svg,
-#mobile-park .mts-close svg {
-  width: 17px;
-  height: 17px;
-}
-@keyframes sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(26px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 

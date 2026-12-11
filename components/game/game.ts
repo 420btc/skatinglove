@@ -712,6 +712,10 @@ function autoAct(fn) {
 
 function startRoutine(def) {
   if (!endlessMode || stopped || arriving || introActive || photoCine) return;
+  if (routine) {
+    say('Ya hay una rutina en curso', 1.6);
+    return;
+  }
   if (sledRiding) {
     say('Bájate del trineo para la rutina', 1.8);
     return;
@@ -3864,27 +3868,49 @@ export function restartEndlessRun() {
   say('Empezamos de nuevo', 3, true);
 }
 
-// ——— rueda radial de trucos en pantalla táctil ———
-// Se abre siempre al pulsar Trucos (finito e infinito).
+// ——— ruedas radiales en pantalla táctil (trucos, skatepark y rutinas) ———
+// Se abren al mantener pulsado su botón, se eligen moviendo el dedo y se
+// confirman al soltar: el mismo rosco para las tres.
 export function beginMobileTrickWheel() {
   if (stopped || arriving || introActive || photoCine || fallen || waterT > 0) return false;
   setTrickMenu(true);
   return menuOpen;
 }
-// el dedo marca el truco moviéndose alrededor del círculo
-export function moveMobileTrickWheel(clientX: number, clientY: number) {
-  if (menuOpen) updateTrickMenuSelection(clientX, clientY);
+export function beginMobileParkWheel() {
+  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0 || routine)
+    return false;
+  setParkMenu(true);
+  return parkOpen;
 }
-// al soltar se ejecuta el truco marcado; cancelar simplemente cierra
-export function endMobileTrickWheel(commit: boolean) {
-  if (!menuOpen) return;
-  if (commit) performTrickFromMenu();
-  else setTrickMenu(false);
+export function beginMobileRoutineWheel() {
+  if (stopped || arriving || introActive || photoCine || fallen || waterT > 0 || routine)
+    return false;
+  setRoutineMenu(true);
+  return routineOpen;
+}
+// el dedo marca la opción moviéndose alrededor del círculo
+export function moveMobileWheel(clientX: number, clientY: number) {
+  if (menuOpen) updateTrickMenuSelection(clientX, clientY);
+  else if (parkOpen) updateParkMenuSelection(clientX, clientY);
+  else if (routineOpen) updateRoutineMenuSelection(clientX, clientY);
+}
+// al soltar se confirma la opción marcada; cancelar simplemente cierra
+export function endMobileWheel(commit: boolean) {
+  if (menuOpen) {
+    if (commit) performTrickFromMenu();
+    else setTrickMenu(false);
+  } else if (parkOpen) {
+    if (commit) performParkFromMenu();
+    else setParkMenu(false);
+  } else if (routineOpen) {
+    if (commit) performRoutineFromMenu();
+    else setRoutineMenu(false);
+  }
 }
 
 // ——— acciones de los controles táctiles (salto, trucos y piezas) ———
 export function triggerMobileAction(action) {
-  if (stopped || arriving || introActive || photoCine || menuOpen || parkOpen) return;
+  if (stopped || arriving || introActive || photoCine || menuOpen || parkOpen || routine) return;
   if (action === 'jump') {
     if (grind) grindJump();
     else jump();
