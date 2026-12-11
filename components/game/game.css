@@ -2262,10 +2262,11 @@
 .mobile-start .start-credit {
   left: calc(10px + env(safe-area-inset-left, 0px));
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  min-height: 48px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
-  padding: 9px 14px;
+  padding: 7px 12px;
+  font-size: 9.5px;
 }
 
 /* ——— HUD compacto: información arriba, controles abajo ——— */
