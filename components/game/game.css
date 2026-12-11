@@ -3934,77 +3934,124 @@
 .game-root .wardrobe-done:hover {
   filter: brightness(1.08);
 }
-/* en móvil el panel se estrecha y se queda pegado al borde derecho */
+/* en móvil el panel se convierte en un cajón compacto pegado al borde derecho */
 .game-root.game-mobile .wardrobe-panel {
-  right: 10px;
-  width: min(218px, 56vw);
-  padding: 18px 14px 16px;
-  border-radius: 22px;
+  right: 0;
+  width: min(198px, 54vw);
+  max-height: calc(100vh - 24px);
+  padding: 16px 12px 14px;
+  border-right: 0;
+  border-radius: 20px 0 0 20px;
+  box-shadow: -18px 24px 60px rgba(6, 4, 20, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: wardrobe-in-side 0.45s cubic-bezier(0.2, 0.8, 0.25, 1) 0.08s both;
+}
+@keyframes wardrobe-in-side {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+}
+.game-root.game-mobile .wardrobe-eyebrow {
+  font-size: 9px;
 }
 .game-root.game-mobile .wardrobe-title {
-  font-size: 24px;
+  padding-right: 40px;
+  font-size: 21px;
 }
 .game-root.game-mobile .wardrobe-note {
-  font-size: 10.5px;
-  margin-bottom: 2px;
+  display: none;
+}
+.game-root.game-mobile .wardrobe-group {
+  margin-top: 10px;
+}
+.game-root.game-mobile .wardrobe-label {
+  font-size: 10px;
 }
 .game-root.game-mobile .wardrobe-swatches {
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  gap: 5px;
+  margin-top: 6px;
 }
 .game-root.game-mobile .wardrobe-swatch {
-  min-height: 44px;
+  min-height: 36px;
 }
 .game-root.game-mobile .wardrobe-hint {
   display: none;
 }
 .game-root.game-mobile .wardrobe-close {
-  width: 44px;
-  height: 44px;
+  top: 8px;
+  right: 8px;
+  width: 38px;
+  height: 38px;
 }
 .game-root.game-mobile .wardrobe-footer {
   gap: 6px;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 .game-root.game-mobile .wardrobe-reset {
-  padding: 0 12px;
-  font-size: 9.5px;
+  padding: 0 10px;
+  font-size: 9px;
 }
 .game-root.game-mobile .wardrobe-done {
-  font-size: 11px;
+  font-size: 10px;
 }
 @media (max-width: 760px) {
   .game-root .wardrobe-panel {
-    right: 10px;
-    width: min(218px, 56vw);
-    padding: 18px 14px 16px;
-    border-radius: 22px;
+    right: 0;
+    width: min(198px, 54vw);
+    max-height: calc(100vh - 24px);
+    padding: 16px 12px 14px;
+    border-right: 0;
+    border-radius: 20px 0 0 20px;
+    box-shadow: -18px 24px 60px rgba(6, 4, 20, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    animation: wardrobe-in-side 0.45s cubic-bezier(0.2, 0.8, 0.25, 1) 0.08s both;
+  }
+  .game-root .wardrobe-eyebrow {
+    font-size: 9px;
   }
   .game-root .wardrobe-title {
-    font-size: 24px;
+    padding-right: 40px;
+    font-size: 21px;
   }
   .game-root .wardrobe-note {
-    font-size: 10.5px;
+    display: none;
+  }
+  .game-root .wardrobe-group {
+    margin-top: 10px;
+  }
+  .game-root .wardrobe-label {
+    font-size: 10px;
   }
   .game-root .wardrobe-swatches {
     grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
+    gap: 5px;
+    margin-top: 6px;
   }
   .game-root .wardrobe-swatch {
-    min-height: 44px;
+    min-height: 36px;
   }
   .game-root .wardrobe-hint {
     display: none;
   }
+  .game-root .wardrobe-close {
+    top: 8px;
+    right: 8px;
+    width: 38px;
+    height: 38px;
+  }
   .game-root .wardrobe-footer {
     gap: 6px;
-    margin-top: 16px;
+    margin-top: 12px;
   }
   .game-root .wardrobe-reset {
-    padding: 0 12px;
-    font-size: 9.5px;
+    padding: 0 10px;
+    font-size: 9px;
   }
   .game-root .wardrobe-done {
-    font-size: 11px;
+    font-size: 10px;
   }
 }
