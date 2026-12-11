@@ -472,6 +472,11 @@ export default function GameStage({
           Menu
         </button>
         <div id="charList">
+          {endless && (
+            <button id="finite-jump" type="button" className="menu-wide" onClick={exitRun}>
+              Mundo finito
+            </button>
+          )}
           {!endless && (
             <button
               id="endless-jump"
