@@ -807,6 +807,22 @@
   font-weight: 700;
   transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
+/* entrada al otro mundo: primera del menú, aislada y con brillo propio */
+.game-root #charList .menu-grid #endless-jump {
+  margin: 2px 0 8px;
+  animation: endless-jump-glow 2.8s ease-in-out infinite;
+}
+@keyframes endless-jump-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(126, 208, 255, 0.4), 0 10px 26px rgba(90, 185, 255, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(126, 208, 255, 0.85), 0 12px 32px rgba(90, 185, 255, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+}
 .game-root #endless-jump::after {
   content: '∞';
   margin-left: 7px;

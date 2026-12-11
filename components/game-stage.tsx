@@ -507,6 +507,18 @@ export default function GameStage({
           </label>
           <div className="ice-title">Juego</div>
           <div className="menu-grid">
+            {!endless && (
+              <button
+                id="endless-jump"
+                type="button"
+                className="menu-wide"
+                onClick={() => {
+                  window.location.href = '/seguir'
+                }}
+              >
+                Mundo infinito
+              </button>
+            )}
             {!touchUI && (
               <button
                 id="pad-open"
@@ -568,7 +580,11 @@ export default function GameStage({
                 Multijugador
               </button>
             )}
-            <button id="light-open" type="button">
+            <button
+              id="light-open"
+              type="button"
+              className={touchUI && !endless ? 'menu-wide' : undefined}
+            >
               {endless ? 'Luz y hora' : 'Luz'}
             </button>
             {endless && !touchUI && (
@@ -603,18 +619,6 @@ export default function GameStage({
             {!endless && (
               <button id="teleport" type="button" className="menu-wide">
                 Ir al restaurante
-              </button>
-            )}
-            {!endless && (
-              <button
-                id="endless-jump"
-                type="button"
-                className="menu-wide"
-                onClick={() => {
-                  window.location.href = '/seguir'
-                }}
-              >
-                Mundo infinito
               </button>
             )}
           </div>
