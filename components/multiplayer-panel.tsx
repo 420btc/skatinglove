@@ -1,12 +1,19 @@
 'use client'
 
-// Panel de salas multijugador P2P del mundo infinito.
+// Panel de salas multijugador P2P del mundo infinito y la Plaza.
 // Misma interfaz para escritorio y móvil, sin pestañas: crear y unirse a la vista.
+// En la Plaza el emparejamiento es automático; aquí solo se muestra la sala.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Copy, LogOut, Send, UserX, X } from 'lucide-react'
 import { mp, useMultiplayer } from '@/components/game/multiplayer'
 
-export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
+export default function MultiplayerPanel({
+  onClose,
+  plaza = false,
+}: {
+  onClose: () => void
+  plaza?: boolean
+}) {
   const st = useMultiplayer()
   const inRoom = !!st.room && (st.status === 'joined' || st.status === 'reconnecting')
   const busy = st.status === 'connecting' || st.status === 'reconnecting'
@@ -73,9 +80,9 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
       <div className="mp-panel" onClick={(event) => event.stopPropagation()}>
         <div className="mp-head">
           <div>
-            <p className="mp-eyebrow">Multijugador P2P</p>
+            <p className="mp-eyebrow">{plaza ? 'Plaza siempre online' : 'Multijugador P2P'}</p>
             <h2 id="mp-title" className="mp-title">
-              {inRoom ? 'Sala compartida' : 'Patinar juntos'}
+              {inRoom ? (plaza ? 'La Plaza' : 'Sala compartida') : 'Patinar juntos'}
             </h2>
           </div>
           <button type="button" className="mp-close" onClick={onClose} aria-label="Cerrar multijugador">
@@ -86,13 +93,15 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
         {inRoom && st.room ? (
           <>
             <div className="mp-room-card">
-              <span className="mp-room-label">Nombre de la sala</span>
+              <span className="mp-room-label">{plaza ? 'Canal de la Plaza' : 'Nombre de la sala'}</span>
               <div className="mp-code-row">
                 <strong className="mp-code mp-room-title">{st.room.name}</strong>
-                <button type="button" className="mp-copy" onClick={copyRoom} aria-label="Copiar nombre de la sala">
-                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                  <span>{copied ? 'Copiado' : 'Copiar'}</span>
-                </button>
+                {!plaza && (
+                  <button type="button" className="mp-copy" onClick={copyRoom} aria-label="Copiar nombre de la sala">
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    <span>{copied ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+                )}
               </div>
               <span className="mp-room-name">ID P2P · {st.room.code}</span>
               <span className="mp-room-meta">
@@ -111,7 +120,7 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
                   </span>
                   {p.host && <span className="mp-tag">Anfitrión</span>}
                   {!p.online && <span className="mp-tag offline">Reconectando…</span>}
-                  {isHost && !p.host && p.online && (
+                  {isHost && !p.host && p.online && !plaza && (
                     <button
                       type="button"
                       className="mp-kick"
@@ -127,8 +136,9 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
             </ul>
 
             <p className="mp-hint">
-              Los datos viajan directos entre navegadores. Comparte el nombre y la contraseña: quien entre
-              aparecerá patinando a tu lado. Si se corta la conexión, la plaza se guarda 60 segundos.
+              {plaza
+                ? 'La Plaza es siempre online: al entrar te unimos automáticamente a una pista con hasta 3 patinadores más. Si el anfitrión sale, se vuelve a emparejar solo.'
+                : 'Los datos viajan directos entre navegadores. Comparte el nombre y la contraseña: quien entre aparecerá patinando a tu lado. Si se corta la conexión, la plaza se guarda 60 segundos.'}
             </p>
 
             <div className="mp-chat" aria-label="Chat de la sala">
@@ -172,10 +182,23 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
             )}
 
             <div className="mp-actions">
-              <button type="button" className="mp-btn mp-danger" onClick={() => mp.leave()}>
-                <LogOut aria-hidden="true" />
-                Salir de la sala
-              </button>
+              {plaza ? (
+                <button
+                  type="button"
+                  className="mp-btn mp-ghost"
+                  onClick={() => {
+                    mp.leave()
+                    window.setTimeout(() => mp.autoJoinPlaza(), 400)
+                  }}
+                >
+                  Volver a emparejar
+                </button>
+              ) : (
+                <button type="button" className="mp-btn mp-danger" onClick={() => mp.leave()}>
+                  <LogOut aria-hidden="true" />
+                  Salir de la sala
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -193,93 +216,121 @@ export default function MultiplayerPanel({ onClose }: { onClose: () => void }) {
               />
             </label>
 
-            {busy && (
-              <div className="mp-status">
-                <span className="mp-live-dot waiting" />
-                {st.status === 'reconnecting'
-                  ? 'Reconectando con la sala…'
-                  : 'Emparejando navegadores (PeerJS)…'}
-              </div>
+            {plaza ? (
+              <>
+                <div className="mp-status">
+                  <span className={`mp-live-dot${busy ? ' waiting' : ''}`} />
+                  {busy ? 'Emparejando con la Plaza…' : 'Sin sala por ahora'}
+                </div>
+                {st.error && (
+                  <p className="mp-error" role="alert">
+                    {st.error}
+                  </p>
+                )}
+                <p className="mp-hint">
+                  La Plaza es solo online: te unimos a una pista con hasta 3 patinadores más. Si no hay
+                  ninguna sala abierta, se crea al momento.
+                </p>
+                <button
+                  type="button"
+                  className="mp-btn mp-primary"
+                  onClick={() => mp.autoJoinPlaza({ name })}
+                  disabled={busy}
+                >
+                  Buscar partida
+                </button>
+              </>
+            ) : (
+              <>
+                {busy && (
+                  <div className="mp-status">
+                    <span className="mp-live-dot waiting" />
+                    {st.status === 'reconnecting'
+                      ? 'Reconectando con la sala…'
+                      : 'Emparejando navegadores (PeerJS)…'}
+                  </div>
+                )}
+
+                {busy && (
+                  <button type="button" className="mp-btn mp-ghost" onClick={() => mp.leave()}>
+                    Cancelar
+                  </button>
+                )}
+
+                {st.error && (
+                  <p className="mp-error" role="alert">
+                    {st.error}
+                  </p>
+                )}
+
+                <section className="mp-card">
+                  <h3>Crear una sala</h3>
+                  <p className="mp-hint">
+                    Hasta 4 patinadores (tú + 3). La sala vive en tu navegador y se cierra al salir.
+                  </p>
+                  <label className="mp-field">
+                    <span>Nombre de la sala</span>
+                    <input
+                      type="text"
+                      value={roomName}
+                      maxLength={24}
+                      onChange={(event) => setRoomName(event.target.value)}
+                      placeholder="Nieve compartida"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <label className="mp-field">
+                    <span>Contraseña</span>
+                    <input
+                      type="password"
+                      value={password}
+                      maxLength={32}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="4–32 caracteres"
+                      autoComplete="new-password"
+                    />
+                  </label>
+                  <button type="button" className="mp-btn mp-primary" onClick={submitCreate} disabled={busy}>
+                    Crear sala P2P
+                  </button>
+                </section>
+
+                <section className="mp-card">
+                  <h3>Unirse a una sala</h3>
+                  <p className="mp-hint">Escribe el mismo nombre de sala y la contraseña que te compartan.</p>
+                  <label className="mp-field">
+                    <span>Nombre de la sala</span>
+                    <input
+                      type="text"
+                      value={joinRoomName}
+                      maxLength={24}
+                      onChange={(event) => setJoinRoomName(event.target.value)}
+                      placeholder="Nieve compartida"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <label className="mp-field">
+                    <span>Contraseña</span>
+                    <input
+                      type="password"
+                      value={joinPassword}
+                      maxLength={32}
+                      onChange={(event) => setJoinPassword(event.target.value)}
+                      placeholder="••••"
+                      autoComplete="current-password"
+                    />
+                  </label>
+                  <button type="button" className="mp-btn mp-primary" onClick={submitJoin} disabled={busy}>
+                    Entrar en la sala
+                  </button>
+                </section>
+
+                <p className="mp-hint mp-server-line">
+                  WebRTC directo · PeerJS 1.5.4 solo empareja · sin servidor de juego ni base de datos
+                </p>
+              </>
             )}
-
-            {busy && (
-              <button type="button" className="mp-btn mp-ghost" onClick={() => mp.leave()}>
-                Cancelar
-              </button>
-            )}
-
-            {st.error && (
-              <p className="mp-error" role="alert">
-                {st.error}
-              </p>
-            )}
-
-            <section className="mp-card">
-              <h3>Crear una sala</h3>
-              <p className="mp-hint">
-                Hasta 4 patinadores (tú + 3). La sala vive en tu navegador y se cierra al salir.
-              </p>
-              <label className="mp-field">
-                <span>Nombre de la sala</span>
-                <input
-                  type="text"
-                  value={roomName}
-                  maxLength={24}
-                  onChange={(event) => setRoomName(event.target.value)}
-                  placeholder="Nieve compartida"
-                  spellCheck={false}
-                />
-              </label>
-              <label className="mp-field">
-                <span>Contraseña</span>
-                <input
-                  type="password"
-                  value={password}
-                  maxLength={32}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="4–32 caracteres"
-                  autoComplete="new-password"
-                />
-              </label>
-              <button type="button" className="mp-btn mp-primary" onClick={submitCreate} disabled={busy}>
-                Crear sala P2P
-              </button>
-            </section>
-
-            <section className="mp-card">
-              <h3>Unirse a una sala</h3>
-              <p className="mp-hint">Escribe el mismo nombre de sala y la contraseña que te compartan.</p>
-              <label className="mp-field">
-                <span>Nombre de la sala</span>
-                <input
-                  type="text"
-                  value={joinRoomName}
-                  maxLength={24}
-                  onChange={(event) => setJoinRoomName(event.target.value)}
-                  placeholder="Nieve compartida"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <label className="mp-field">
-                <span>Contraseña</span>
-                <input
-                  type="password"
-                  value={joinPassword}
-                  maxLength={32}
-                  onChange={(event) => setJoinPassword(event.target.value)}
-                  placeholder="••••"
-                  autoComplete="current-password"
-                />
-              </label>
-              <button type="button" className="mp-btn mp-primary" onClick={submitJoin} disabled={busy}>
-                Entrar en la sala
-              </button>
-            </section>
-
-            <p className="mp-hint mp-server-line">
-              WebRTC directo · PeerJS 1.5.4 solo empareja · sin servidor de juego ni base de datos
-            </p>
           </>
         )}
       </div>

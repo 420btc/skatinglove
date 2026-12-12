@@ -153,7 +153,7 @@ function snowman(p, x, z, ry, y0 = 0) {
   soft(part(g, CYL_S, coalM, 0, 2.28, 0, 0.22, 0.3, 0.22));
 }
 
-function xmasTree(p, x, z, h, y0 = 0) {
+export function xmasTree(p, x, z, h, y0 = 0) {
   const g = new T.Group();
   g.position.set(x, y0, z);
   g.scale.setScalar(h);
@@ -285,9 +285,9 @@ function cabin(parent, x, z, s, rand, ry = (-s * Math.PI) / 2, baseY = 0.7) {
 }
 
 // ——— farol de pie ———
-function lampPost(parent, x, z, ry) {
+export function lampPost(parent, x, z, ry, baseY = 0.7) {
   const g = new T.Group();
-  g.position.set(x, 0.7, z);
+  g.position.set(x, baseY, z);
   g.rotation.y = ry;
   parent.add(g);
   part(g, CYL_S, metalM, 0, 0.09, 0, 0.17, 0.18, 0.17);
@@ -410,11 +410,11 @@ export function islandCabin(parent, x, y, z, ry = 0) {
 // ——— casa compacta de ciudad ———
 // Versión ligera de la cabaña (unas 10 mallas) para poder poblar una ciudad
 // sin cargar la escena: cuerpo, tejado, nieve, ventanas, puerta y farolillo.
-function townHouse(parent, x, z, s, rand, chunk = -1) {
+function townHouse(parent, x, z, s, rand, chunk = -1, ry = (-s * Math.PI) / 2, baseY = 0.7) {
   const g = new T.Group();
-  g.position.set(x, 0.7, z);
+  g.position.set(x, baseY, z);
   // la fachada (+Z local) mira siempre al río
-  g.rotation.y = (-s * Math.PI) / 2;
+  g.rotation.y = ry;
   parent.add(g);
   const W = rr(rand, 3, 4.3),
     D = rr(rand, 2.5, 3.3),
@@ -446,6 +446,12 @@ function townHouse(parent, x, z, s, rand, chunk = -1) {
   // la ventana de la casa alimenta el pool de luces cálidas de la noche
   registerLamp(chunk, x - s * 2, 2.2, z);
   addObstacle(chunk, x, z, 2.1);
+}
+
+// casa de ciudad con orientación libre, para rodear la pista de la Plaza
+export function plazaHouse(parent, x, z, ry, seed, baseY = 0.12, chunk = -1) {
+  const rand = rngFor((Math.abs(seed) >>> 0) || 1);
+  townHouse(parent, x, z, 1, rand, chunk, ry, baseY);
 }
 
 // construye las casas de un tramo de ciudad en su propio grupo (para poder

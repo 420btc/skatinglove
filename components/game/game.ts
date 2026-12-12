@@ -26,7 +26,7 @@ import {
 } from './audio';
 import { bindIceUi, iceMat } from './ice';
 import { bindAtmosphereUi, renderFrame, setDynamicFog, pushIntroFog, popIntroFog } from './atmosphere';
-import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus, hannaLoveBurst } from './fauna';
+import { loadFauna, updateFauna, resetFauna, setGoldenCompanion, getHannaFaceInfo, setHannaFocus, hannaLoveBurst, setFaunaVisible } from './fauna';
 import { initHannaCare, resetHannaCare, updateHannaCare, isHannaHungry, getHannaBones, feedHanna } from './hanna-care';
 import { updateHannaBones, resetHannaBones, createBoneProp } from './hanna-bones';
 import { updateValePickup } from './vale-pickup';
@@ -44,7 +44,7 @@ import {
   updateSnow,
   celebrateTrail,
 } from './effects';
-import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo, updateRestaurantDog } from './journey';
+import { GOAL, DOOR, STAGES, updateGuide, playHallVideo, stopHallVideo, updateRestaurantDog, setJourneyVisible } from './journey';
 import {
   ENDLESS_START,
   endlessCenter,
@@ -62,16 +62,24 @@ import {
   getLettersFlags,
   collectLetter,
   updateLetters,
+  setLettersVisible,
 } from './letters';
 import {
   heartsTotal,
   getHeartsFound,
   collectHeart,
   updateHearts,
+  setHeartsVisible,
 } from './hearts';
-import { photoButtons, updatePhotoButtons } from './signs';
+import { photoButtons, updatePhotoButtons, setSignsVisible } from './signs';
 import { createRail, createQuarter, findGrind, findLaunch, parkNear } from './skatepark';
 import { mp } from './multiplayer';
+import {
+  buildPlazaWorld,
+  dropPlazaWorld,
+  PLAZA_ISLAND_R,
+  PLAZA_LIMIT,
+} from './plaza';
 import {
   applyMpPlayers,
   applyMpStates,
@@ -137,6 +145,8 @@ let turbo = false,
   wardrobeHintShown = false;
 // modo infinito: se entra más allá del restaurante y no hay meta
 let endlessMode = false,
+  // mundo Plaza: pista cuadrada estática, siempre online y sin río
+  plazaMode = false,
   distOffset = 0,
   endlessPaused = false,
   endlessTricks = 0,
@@ -187,7 +197,7 @@ function announceRoster(players, self) {
 }
 
 mp.onPlayers((players, self) => {
-  if (!endlessMode) return;
+  if (!endlessMode && !plazaMode) return;
   mpSelfId = self || null;
   applyMpPlayers(players, self);
   announceRoster(players, self);
@@ -198,20 +208,20 @@ mp.onPlayers((players, self) => {
   setMultiplayerLook(Array.isArray(players) && players.length > 0 && !!self, slot);
 });
 mp.onStates((list) => {
-  if (!endlessMode) return;
+  if (!endlessMode && !plazaMode) return;
   applyMpStates(list);
 });
 mp.onSpawn((spawn) => {
-  if (!endlessMode) return;
+  if (!endlessMode && !plazaMode) return;
   spawnBesideHost(spawn);
 });
 mp.onSelfJoined(() => {
-  if (!endlessMode) return;
+  if (!endlessMode && !plazaMode) return;
   mp.publishState(localNetState(), true);
 });
 // los mensajes de la sala aparecen como burbujas sobre el avatar que los envía
 mp.onChat((msg) => {
-  if (!endlessMode || !msg || msg.self) return;
+  if ((!endlessMode && !plazaMode) || !msg || msg.self) return;
   showRemoteBubble(msg.id, msg.text);
 });
 // medición de FPS del contador de la esquina
@@ -1100,6 +1110,22 @@ function placeEndlessCamera() {
   cam.position.set(look.x + 12, 25, look.z + 25);
   cam.lookAt(look);
 }
+// cámara de la Plaza: mismo encuadre que finito e infinito para que la
+// profundidad de campo se comporte exactamente igual
+function placePlazaCamera() {
+  look.set(x, 0, z - 3);
+  cam.position.set(look.x + 12, 25, look.z + 25);
+  cam.lookAt(look);
+}
+// activa o retira el decorado del río: la Plaza debe quedar aislada, sin
+// carteles, corazones, rastro, restaurante ni perro compartiendo escena
+function setRiverWorldVisible(visible) {
+  setJourneyVisible(visible);
+  setLettersVisible(visible);
+  setHeartsVisible(visible);
+  setSignsVisible(visible);
+  setFaunaVisible(visible);
+}
 function primeEndlessChunks() {
   const cur = Math.floor(z / L);
   // los cercanos se crean ya; los dos tramos extra los va pidiendo el bucle
@@ -1162,7 +1188,7 @@ function releaseDuo() {
 
 function updateDuo(dt: number) {
   duoCooldown = Math.max(0, duoCooldown - dt);
-  if (!endlessMode || !mpSelfId) {
+  if ((!endlessMode && !plazaMode) || !mpSelfId) {
     if (duoId) releaseDuo();
     showDuoRing(false);
     return;
@@ -1347,15 +1373,28 @@ function localNetState() {
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos
 function spawnBesideHost(spawn) {
-  if (stopped || !endlessMode || !spawn) return;
+  if (stopped || (!endlessMode && !plazaMode) || !spawn) return;
   cancelRoutine(true);
   const sx = Number(spawn.x),
     sz = Number(spawn.z);
   if (!Number.isFinite(sx) || !Number.isFinite(sz)) return;
   const heading = Number.isFinite(spawn.h) ? spawn.h : Math.PI;
-  const nz = sz - Math.cos(heading) * 3;
-  const lim = Math.max(0, hw(nz) - 0.8);
-  const nx = cx(nz) + Math.max(-lim, Math.min(lim, sx - Math.sin(heading) * 3 - cx(nz)));
+  let nz = sz - Math.cos(heading) * 3;
+  let nx = sx - Math.sin(heading) * 3;
+  if (plazaMode) {
+    // pista cuadrada: se entra detrás del anfitrión sin salir de la banda
+    nx = Math.max(-PLAZA_LIMIT, Math.min(PLAZA_LIMIT, nx));
+    nz = Math.max(-PLAZA_LIMIT, Math.min(PLAZA_LIMIT, nz));
+    const d = Math.hypot(nx, nz);
+    if (d < PLAZA_ISLAND_R + 1.2) {
+      const k = (PLAZA_ISLAND_R + 1.2) / (d || 1);
+      nx *= k;
+      nz *= k;
+    }
+  } else {
+    const lim = Math.max(0, hw(nz) - 0.8);
+    nx = cx(nz) + Math.max(-lim, Math.min(lim, nx - cx(nz)));
+  }
   x = nx;
   z = nz;
   h = heading;
@@ -1376,10 +1415,13 @@ function spawnBesideHost(spawn) {
   ptr = null;
   setTrickMenu(false);
   setParkMenu(false);
-  placeEndlessCamera();
+  if (plazaMode) placePlazaCamera();
+  else placeEndlessCamera();
   resetWaterFall();
-  syncEndlessBiome();
-  primeEndlessChunks();
+  if (!plazaMode) {
+    syncEndlessBiome();
+    primeEndlessChunks();
+  }
   clock.getDelta();
   say('Patina junto a tu sala', 2.6, true);
 }
@@ -1487,6 +1529,35 @@ function resetEndlessState() {
   syncEndlessBiome();
   primeEndlessChunks();
   startSkyFall();
+}
+// ——— estado inicial de la Plaza: centro-sur de la pista, mirando al árbol ———
+function resetPlazaState() {
+  cancelRoutine(true);
+  x = 0;
+  z = 24;
+  h = Math.PI;
+  vx = vz = y = vy = 0;
+  dist = 0;
+  air = null;
+  grind = null;
+  ramp = null;
+  spiral = -1;
+  groundSpin = null;
+  tilt = 0;
+  gyaw = 0;
+  fallen = 0;
+  feet = [null, null];
+  arriving = false;
+  arriveT = 0;
+  arriveSent = false;
+  photoCine = null;
+  wardrobeCine = null;
+  hideFeedBone();
+  setHannaFocus(false);
+  releaseDuo();
+  resetWaterFall();
+  placePlazaCamera();
+  clock.getDelta();
 }
 function updateEndless(dt, t) {
   const meters = endlessMeters();
@@ -2052,7 +2123,7 @@ cv.onpointerdown = (e) => {
   if (e.button !== 0) return;
   const rect = cv.getBoundingClientRect();
   // clic izquierdo sobre el botón VER de un cartel → cinemática de la foto
-  if (!arriving && !introActive && !photoCine) {
+  if (!plazaMode && !arriving && !introActive && !photoCine) {
     const ndc = new T.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((e.clientY - rect.top) / rect.height) * 2,
@@ -2216,7 +2287,7 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.04),
     t = clock.elapsedTime;
   wind.value = t;
-  if (endlessMode && endlessPaused) {
+  if ((endlessMode || plazaMode) && endlessPaused) {
     updateHannaRing(true);
     showDuoRing(false);
     renderFrame(false);
@@ -2443,13 +2514,41 @@ function tick() {
   if (routine) updateRoutine(dt);
   x += vx * dt;
   z += vz * dt;
-  const lim = hw(z) - 0.7,
-    off = x - cx(z);
-  if (Math.abs(off) > lim) {
-    x = cx(z) + Math.sign(off) * lim;
-    vx *= -0.4;
-    vz *= 0.9;
-    burst(x, z, 0, 0, 12, 2);
+  if (plazaMode) {
+    // pista cuadrada: rebote en las bandas y choque con la isla central
+    if (Math.abs(x) > PLAZA_LIMIT) {
+      x = Math.sign(x) * PLAZA_LIMIT;
+      vx *= -0.4;
+      vz *= 0.9;
+      burst(x, z, 0, 0, 12, 2);
+    }
+    if (Math.abs(z) > PLAZA_LIMIT) {
+      z = Math.sign(z) * PLAZA_LIMIT;
+      vz *= -0.4;
+      vx *= 0.9;
+      burst(x, z, 0, 0, 12, 2);
+    }
+    const cd = Math.hypot(x, z),
+      minD = PLAZA_ISLAND_R + 0.5;
+    if (cd < minD && y < 1.5 && !grind && !ramp) {
+      const nx = cd > 0.001 ? x / cd : 0,
+        nz = cd > 0.001 ? z / cd : 1;
+      x = nx * minD;
+      z = nz * minD;
+      const vn = Math.min(0, vx * nx + vz * nz);
+      vx -= 1.4 * vn * nx;
+      vz -= 1.4 * vn * nz;
+      burst(x, z, 0, 0, 10, 1.4);
+    }
+  } else {
+    const lim = hw(z) - 0.7,
+      off = x - cx(z);
+    if (Math.abs(off) > lim) {
+      x = cx(z) + Math.sign(off) * lim;
+      vx *= -0.4;
+      vz *= 0.9;
+      burst(x, z, 0, 0, 12, 2);
+    }
   }
   // ——— skatepark: engancharse a una barra, grindar y salir despedida ———
   if (!grind && !ramp && !fallen && !arriving && !photoCine && !menuOpen && !sledRiding && !routine) {
@@ -2653,7 +2752,7 @@ function tick() {
     }
   } else sledFx = 0;
   // pareja de la mano: si soy el seguidor me pego al que impulsa
-  if (endlessMode && !photoCine && !wardrobeCine && !arriving && !introActive) updateDuo(dt);
+  if ((endlessMode || plazaMode) && !photoCine && !wardrobeCine && !arriving && !introActive) updateDuo(dt);
   // hundimiento en el agua: se hunde un par de metros antes de reaparecer
   const sink = waterT > 0 ? (1 - waterT / WATER_FALL) * 1.7 : 0;
   girl.position.set(x, y - sink, z);
@@ -3064,39 +3163,41 @@ function tick() {
       }
     } else if (sp > 3.5) burst(x, z, -vx * 0.15, -vz * 0.15, 2, 0.9);
   }
-  const cur = Math.floor(z / L);
-  // los tramos donde va la patinadora y el de delante, de inmediato
-  for (const i of [cur, cur - 1, cur - 2, cur + 1]) if (!chunks.has(i)) makeChunk(i);
-  // precarga dos tramos más por delante: como mucho uno cada 80 ms para que
-  // no haya picos de trabajo ni se note la generación
-  chunkTimer -= dt;
-  if (chunkTimer <= 0) {
-    for (const i of [cur - 3, cur - 4, cur - 5, cur + 2]) {
-      if (!chunks.has(i)) {
-        makeChunk(i);
-        chunkTimer = 0.08;
-        break;
+  if (!plazaMode) {
+    const cur = Math.floor(z / L);
+    // los tramos donde va la patinadora y el de delante, de inmediato
+    for (const i of [cur, cur - 1, cur - 2, cur + 1]) if (!chunks.has(i)) makeChunk(i);
+    // precarga dos tramos más por delante: como mucho uno cada 80 ms para que
+    // no haya picos de trabajo ni se note la generación
+    chunkTimer -= dt;
+    if (chunkTimer <= 0) {
+      for (const i of [cur - 3, cur - 4, cur - 5, cur + 2]) {
+        if (!chunks.has(i)) {
+          makeChunk(i);
+          chunkTimer = 0.08;
+          break;
+        }
       }
     }
-  }
-  // el descarte respeta la precarga: no se borra lo que acaba de crearse
-  for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
-  // las casas de ciudad se ocultan cuando el tramo queda lejos
-  updateTownCulling(x, z);
-  for (const a of islands) {
-    const dx = x - a.x,
-      dz = z - a.z,
-      d = Math.hypot(dx, dz) || 1;
-    // mientras grinda o sube una rampa no se empuja contra los islotes:
-    // la pieza ya está libre de ellos y así nunca se atasca
-    if (d < a.r && y < 1.5 && !grind && !ramp) {
-      const nx = dx / d,
-        nz = dz / d,
-        vn = Math.min(0, vx * nx + vz * nz);
-      x = a.x + nx * a.r;
-      z = a.z + nz * a.r;
-      vx -= 1.4 * vn * nx;
-      vz -= 1.4 * vn * nz;
+    // el descarte respeta la precarga: no se borra lo que acaba de crearse
+    for (const i of [...chunks.keys()]) if (i < cur - 5 || i > cur + 3) dropChunk(i);
+    // las casas de ciudad se ocultan cuando el tramo queda lejos
+    updateTownCulling(x, z);
+    for (const a of islands) {
+      const dx = x - a.x,
+        dz = z - a.z,
+        d = Math.hypot(dx, dz) || 1;
+      // mientras grinda o sube una rampa no se empuja contra los islotes:
+      // la pieza ya está libre de ellos y así nunca se atasca
+      if (d < a.r && y < 1.5 && !grind && !ramp) {
+        const nx = dx / d,
+          nz = dz / d,
+          vn = Math.min(0, vx * nx + vz * nz);
+        x = a.x + nx * a.r;
+        z = a.z + nz * a.r;
+        vx -= 1.4 * vn * nx;
+        vz -= 1.4 * vn * nz;
+      }
     }
   }
   // hielo roto: pisar el agua hace caer a la patinadora; el resto del río se
@@ -3136,7 +3237,7 @@ function tick() {
       window.setTimeout(() => tut.classList.remove('show'), 5600);
     }
   }
-  const letter = collectLetter(x, z);
+  const letter = plazaMode ? null : collectLetter(x, z);
   if (letter) {
     burst(x, z, 0, 0, 36, 2.2);
     for (let j = 0; j < 18; j++)
@@ -3151,7 +3252,7 @@ function tick() {
     } else
       say(letter.letter === 'E' ? 'Pronto patinaremos juntos...' : `${letter.word} · ${letter.n}/${letter.total}`, 3);
   }
-  const heart = collectHeart(x, z);
+  const heart = plazaMode ? null : collectHeart(x, z);
   if (heart) {
     burst(x, z, 0, 0, 26, 1.8);
     for (let j = 0; j < 14; j++)
@@ -3160,10 +3261,12 @@ function tick() {
       flakes.add(heart.x + rnd(-1, 1), heart.z + rnd(-1, 1));
     sayCount(`♥ ${heart.n}/${heart.total}`, 1.5);
   }
-  updateGuide(t, (guideT += dt));
-  updateLetters(t);
-  updateHearts(t);
-  updatePhotoButtons(t);
+  if (!plazaMode) {
+    updateGuide(t, (guideT += dt));
+    updateLetters(t);
+    updateHearts(t);
+    updatePhotoButtons(t);
+  }
   // la cola de frases sale en orden, nunca durante una cinemática de cartel
   if (!photoCine && sayQueue.length && performance.now() >= sayUntil) {
     const p = sayQueue.shift();
@@ -3171,6 +3274,7 @@ function tick() {
   }
   if (
     !endlessMode &&
+    !plazaMode &&
     !arriving &&
     !photoCine &&
     (Math.hypot(x - DOOR.x, z - DOOR.z) < 12 || z <= -GOAL + 3)
@@ -3208,7 +3312,7 @@ function tick() {
   if (heartsEl) heartsEl.textContent = `♥ ${getHeartsFound()} / ${heartsTotal}`;
   const fill = document.getElementById('prog-fill');
   if (fill) fill.style.width = `${Math.min(100, (dist / GOAL) * 100).toFixed(1)}%`;
-  if (endlessMode) {
+  if (endlessMode || plazaMode) {
     // avatares remotos + envío del estado propio a la sala
     const localSeat =
       sledRiding && duoId && duoRole === 'drive'
@@ -3216,7 +3320,7 @@ function tick() {
         : null;
     updateRemoteSkaters(dt, t, localSeat);
     mp.publishState(localNetState());
-    updateEndless(dt, t);
+    if (endlessMode) updateEndless(dt, t);
   }
 
   if (arriving) {
@@ -3392,8 +3496,8 @@ function tick() {
     menuFollowStamp = performance.now();
     positionWheel(routineOpen ? 'routine-menu' : menuOpen ? 'trick-menu' : 'park-menu');
   }
-  // fauna viva del río: ciervos y oso polar
-  updateFauna(dt, x, z);
+  // fauna viva del río: ciervos y oso polar (la Plaza no tiene fauna)
+  if (!plazaMode) updateFauna(dt, x, z);
   updateHannaRing();
   if (endlessMode) {
     // cuidado de Hanna y huesos que se recogen por el cauce
@@ -3405,8 +3509,8 @@ function tick() {
         glints[1].add(bone.x + rnd(-0.8, 0.8), bone.z + rnd(-0.8, 0.8));
     }
   }
-  updateRestaurantDog(dt, x, z);
-  if (!endlessMode) {
+  if (!plazaMode) updateRestaurantDog(dt, x, z);
+  if (!endlessMode && !plazaMode) {
     // vale único en mitad del cauce, a 600 m del recorrido
     const vale = updateValePickup(dt, x, z);
     if (vale) {
@@ -3694,7 +3798,7 @@ function wardrobeFrame() {
   };
 }
 function openWardrobeView() {
-  if (wardrobeCine || stopped || arriving || introActive || photoCine || !endlessMode) return;
+  if (wardrobeCine || stopped || arriving || introActive || photoCine || (!endlessMode && !plazaMode)) return;
   if (fallen || waterT > 0 || y > 0 || sledRiding || duoId || routine) return;
   const frame = wardrobeFrame();
   wardrobeCine = {
@@ -3851,10 +3955,11 @@ function bindRangeFills() {
   });
 }
 
-export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
+export function startGame(opts: { endless?: boolean; sled?: boolean; plaza?: boolean } = {}) {
   if (running) return;
-  sledMode = !!opts.sled;
-  endlessMode = !!opts.endless || sledMode;
+  plazaMode = !!opts.plaza;
+  sledMode = !plazaMode && !!opts.sled;
+  endlessMode = !plazaMode && (!!opts.endless || sledMode);
   stopped = false;
   fakie = false;
   fakieT = 0;
@@ -3867,9 +3972,34 @@ export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
   sledPhase = sledMode ? 'mount' : '';
   sledT = sledMode ? SLED_MOUNT_T : 0;
   if (!sledMode) setSledVisible(false);
-  // la fauna se carga en segundo plano; aparece en cuanto los GLB están listos
-  loadFauna();
-  if (endlessMode) {
+  // la fauna se carga en segundo plano; aparece en cuanto los GLB están listos.
+  // En la Plaza no hay fauna del río.
+  if (!plazaMode) loadFauna();
+  if (plazaMode) {
+    // pista cuadrada estática, sin río ni chunks
+    distOffset = 0;
+    setRiverShape();
+    setEndlessWorld(false);
+    ren.toneMapping = T.ACESFilmicToneMapping;
+    ren.toneMappingExposure = 1;
+    sun.intensity = 1.15;
+    sun.color.setHex(0xffe9cf);
+    endlessPaused = false;
+    stage = STAGES.length;
+    guideT = 1e9;
+    mouseTutShown = true;
+    introActive = false;
+    introRequested = false;
+    // la Plaza es un mundo aparte: retira cualquier tramo del río que pudiera
+    // seguir en escena (por ejemplo al cambiar de mundo sin recargar)
+    for (const i of [...chunks.keys()]) dropChunk(i);
+    for (let k = islands.length; k--; ) if (islands[k].i === 1e9) islands.splice(k, 1);
+    buildPlazaWorld();
+    resetPlazaState();
+    // el modelo 3D queda listo para el multijugador desde el principio
+    preloadAlejandra();
+    window.setTimeout(() => say('Plaza de hielo', 3, true), 900);
+  } else if (endlessMode) {
     // arrancamos más allá del restaurante y seguimos sin meta
     distOffset = -ENDLESS_START;
     setRiverShape(endlessCenter, endlessHalfWidth);
@@ -3899,7 +4029,24 @@ export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
     ren.toneMappingExposure = 1;
     sun.intensity = 1.15;
     sun.color.setHex(0xffe9cf);
+    // recorrido normal desde el principio, aunque se venga de otro mundo
+    endlessPaused = false;
+    x = cx(0);
+    z = 0;
+    h = Math.PI;
+    vx = vz = y = vy = 0;
+    dist = 0;
+    stage = 0;
+    guideT = 0;
+    mouseTutShown = false;
+    arriving = false;
+    arriveT = 0;
+    arriveSent = false;
+    clock.getDelta();
   }
+  // el río (restaurante, carteles, corazones, rastro y perro) solo se activa
+  // en los mundos del recorrido; en la Plaza ni se crea ni se muestra
+  setRiverWorldVisible(!plazaMode);
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
@@ -3932,8 +4079,8 @@ export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
   setTrickMenu(false);
   setParkMenu(false);
   clock.getDelta();
-  if (endlessMode) {
-    // sin portada ni cinemática: el río continúa directamente
+  if (endlessMode || plazaMode) {
+    // sin portada ni cinemática: el mundo arranca directamente
     ren.domElement.style.filter = '';
     const fade = document.getElementById('cine-fade');
     if (fade) {
@@ -3951,16 +4098,16 @@ export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
     }
   }
   running = true;
-  mouseTutShown = endlessMode;
+  mouseTutShown = endlessMode || plazaMode;
   besoDone = false;
   const besoEl = document.getElementById('beso');
   if (besoEl) besoEl.classList.remove('complete');
   fpsCount = 0;
   fpsStamp = performance.now();
   setGoldenCompanion(endlessMode);
-  resetFauna(x, z);
+  if (!plazaMode) resetFauna(x, z);
   requestAnimationFrame(tick);
-  if (endlessMode) return;
+  if (endlessMode || plazaMode) return;
   if (introRequested) startIntroCinematic();
   else
     window.setTimeout(() => {
@@ -3975,9 +4122,9 @@ export function startGame(opts: { endless?: boolean; sled?: boolean } = {}) {
     }, 12000);
 }
 
-// ——— API del menú de partida (solo modo infinito) ———
+// ——— API del menú de partida (solo modo infinito y Plaza) ———
 export function setEndlessPaused(value) {
-  if (!endlessMode) return;
+  if (!endlessMode && !plazaMode) return;
   endlessPaused = !!value;
   if (endlessPaused) {
     stopGlide();
@@ -4003,7 +4150,7 @@ export function setSledRide(on: boolean) {
     // en una sala se puede coger el trineo sin recargar: el mundo es el mismo
     // y al rig local solo hay que añadirle los clips sled_*
     if (!sledMode) {
-      if (!endlessMode) return;
+      if (!endlessMode && !plazaMode) return;
       sledMode = true;
       ensureLocalSledClips();
       refreshWheelRows();
@@ -4159,6 +4306,9 @@ export function stopGame() {
   mp.leave();
   mpRoster = null;
   clearRemoteSkaters();
+  // retirar la pista de la Plaza si era el mundo activo
+  dropPlazaWorld();
+  plazaMode = false;
   const tut = document.getElementById('tut-mouse');
   if (tut) tut.classList.remove('show');
   try {

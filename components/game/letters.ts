@@ -44,30 +44,42 @@ const letters = [];
 const WORD = ['B', 'E', 'S', 'O'];
 const ZS = [-85, -340, -520, -700];
 const XS = [0.8, -0.9, 0.7, -0.8];
-for (let i = 0; i < WORD.length; i++) {
-  const z = ZS[i];
-  const geo = new T.TextGeometry(WORD[i], {
-    font,
-    size: 1.25,
-    height: 0.32,
-    curveSegments: 10,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.035,
-    bevelSegments: 3,
-  });
-  geo.center();
-  const g = new T.Group();
-  const mesh = new T.Mesh(geo, letterMat);
-  mesh.castShadow = true;
-  const halo = new T.Sprite(glowMat);
-  halo.scale.setScalar(2.7);
-  halo.position.z = -0.42;
-  g.add(mesh, halo);
-  g.rotation.x = -0.1;
-  g.position.set(cx(z) + XS[i], 2.5, z);
-  scene.add(g);
-  letters.push({ g, ph: i * 1.1, found: false, letter: WORD[i] });
+let built = false;
+// las letras se crean solo cuando el mundo del río está activo: la Plaza no
+// carga geometría ni texturas que no le pertenecen
+function buildLetters() {
+  if (built) return;
+  built = true;
+  for (let i = 0; i < WORD.length; i++) {
+    const z = ZS[i];
+    const geo = new T.TextGeometry(WORD[i], {
+      font,
+      size: 1.25,
+      height: 0.32,
+      curveSegments: 10,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.035,
+      bevelSegments: 3,
+    });
+    geo.center();
+    const g = new T.Group();
+    const mesh = new T.Mesh(geo, letterMat);
+    mesh.castShadow = true;
+    const halo = new T.Sprite(glowMat);
+    halo.scale.setScalar(2.7);
+    halo.position.z = -0.42;
+    g.add(mesh, halo);
+    g.rotation.x = -0.1;
+    g.position.set(cx(z) + XS[i], 2.5, z);
+    scene.add(g);
+    letters.push({ g, ph: i * 1.1, found: false, letter: WORD[i] });
+  }
+}
+
+export function setLettersVisible(visible: boolean) {
+  if (visible) buildLetters();
+  for (const l of letters) l.g.visible = !!visible && !l.found;
 }
 
 export function collectLetter(x, z) {

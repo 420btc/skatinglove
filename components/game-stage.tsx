@@ -6,7 +6,7 @@ import { useTouchUI } from '@/lib/use-touch-ui'
 import { startEndlessSoundtrack } from '@/lib/soundtrack'
 import MultiplayerPanel from '@/components/multiplayer-panel'
 import GamepadPanel from '@/components/gamepad-panel'
-import { useMultiplayer } from '@/components/game/multiplayer'
+import { useMultiplayer, mp } from '@/components/game/multiplayer'
 
 // paleta del vestuario: los mismos tonos fríos del resto de menús
 type WardrobePart = 'hoodie' | 'pants' | 'boots'
@@ -72,10 +72,12 @@ export default function GameStage({
   onArrive,
   endless = false,
   sled = false,
+  plaza = false,
 }: {
   onArrive?: () => void
   endless?: boolean
   sled?: boolean
+  plaza?: boolean
 }) {
   const gameRef = useRef<any>(null)
   const menuOpenRef = useRef(false)
@@ -107,12 +109,14 @@ export default function GameStage({
 
   useEffect(() => {
     let alive = true
-    if (endless) startEndlessSoundtrack()
+    if (endless || plaza) startEndlessSoundtrack()
     import('./game/game').then((m) => {
       if (!alive) return
       gameRef.current = m
-      m.startGame({ endless, sled })
+      m.startGame({ endless, sled, plaza })
       if (endless) setHasSave(m.hasEndlessCheckpoint())
+      // la Plaza es siempre online: al entrar se busca sala automáticamente
+      if (plaza) mp.autoJoinPlaza()
     })
     const handler = () => onArrive?.()
     if (onArrive) window.addEventListener('rio:arrive', handler)
@@ -120,9 +124,10 @@ export default function GameStage({
       alive = false
       if (onArrive) window.removeEventListener('rio:arrive', handler)
       gameRef.current = null
+      mp.stopPlazaAuto()
       import('./game/game').then((m) => m.stopGame())
     }
-  }, [onArrive, endless, sled])
+  }, [onArrive, endless, sled, plaza])
 
   // el motor puede montar o bajar del trineo (rueda o asiento compartido):
   // se sincroniza el estado para que la bolita y la rueda cambien solas
@@ -192,13 +197,13 @@ export default function GameStage({
   }, [])
 
   const openMultiplayer = useCallback(() => {
-    if (!endless) return
+    if (!endless && !plaza) return
     toggleMenu(false)
     document.getElementById('charList')?.classList.remove('open')
     document.getElementById('charBtn')?.setAttribute('aria-expanded', 'false')
     setMpOpen(true)
     gameRef.current?.setEndlessPaused(true)
-  }, [endless, toggleMenu])
+  }, [endless, plaza, toggleMenu])
 
   const closeMultiplayer = useCallback(() => {
     setMpOpen(false)
@@ -212,8 +217,10 @@ export default function GameStage({
     if (mpOpen && prev !== 'joined' && mpState.status === 'joined') {
       closeMultiplayer()
       setConnectedTick(true)
+    } else if (plaza && prev !== 'joined' && mpState.status === 'joined') {
+      setConnectedTick(true)
     }
-  }, [mpState.status, mpOpen, closeMultiplayer])
+  }, [mpState.status, mpOpen, plaza, closeMultiplayer])
 
   // el tick se oculta solo pasados unos instantes
   useEffect(() => {
@@ -223,7 +230,7 @@ export default function GameStage({
   }, [connectedTick])
 
   useEffect(() => {
-    if (!endless) return
+    if (!endless && !plaza) return
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         e.preventDefault()
@@ -233,7 +240,7 @@ export default function GameStage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [endless, toggleMenu, mpOpen, closeMultiplayer])
+  }, [endless, plaza, toggleMenu, mpOpen, closeMultiplayer])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -260,14 +267,14 @@ export default function GameStage({
   // pista táctil breve: tras la cinemática de entrada o al arrancar el infinito
   useEffect(() => {
     if (!touchUI) return
-    const delay = endless ? 300 : 8600
+    const delay = endless || plaza ? 300 : 8600
     const show = window.setTimeout(() => setMobileHint(true), delay)
     const hide = window.setTimeout(() => setMobileHint(false), delay + 6000)
     return () => {
       window.clearTimeout(show)
       window.clearTimeout(hide)
     }
-  }, [touchUI, endless])
+  }, [touchUI, endless, plaza])
 
   function closeCharMenu() {
     document.getElementById('charList')?.classList.remove('open')
@@ -346,31 +353,38 @@ export default function GameStage({
   return (
     <div
       id="game-stage"
-      className={`${endless ? 'game-root endless' : 'game-root'}${touchUI ? ' game-mobile' : ''}${wardrobeOpen ? ' wardrobe-open' : ''}`}
+      className={`${endless ? 'game-root endless' : plaza ? 'game-root plaza' : 'game-root'}${touchUI ? ' game-mobile' : ''}${wardrobeOpen ? ' wardrobe-open' : ''}`}
     >
       <div className="fx" id="blur" />
       <div className="fx" id="vig" />
       <div id="cine-fade" aria-hidden="true" />
       <div id="hud">
         <h1>El invierno te espera</h1>
-        {!endless && <div id="hearts">♥ 0 / 13</div>}
-        <div id="score">
-          <span id="score-dist">0 m</span>
-          {!endless && (
+        {!endless && !plaza && <div id="hearts">♥ 0 / 13</div>}
+        {!endless && !plaza && (
+          <div id="score">
+            <span id="score-dist">0 m</span>
             <span id="beso" aria-label="Letras BESO">
               <span className="wl">B</span>
               <span className="wl">E</span>
               <span className="wl">S</span>
               <span className="wl">O</span>
             </span>
-          )}
-        </div>
-        {!endless && (
+          </div>
+        )}
+        {!endless && !plaza && (
           <div id="progress">
             <div id="prog-fill" />
           </div>
         )}
         {endless && <div id="biome">{sled ? 'Pendiente helada' : 'Bosque helado'}</div>}
+        {plaza && (
+          <div id="biome">
+            {mpState.status === 'joined'
+              ? `Plaza de hielo · ${mpState.players.filter((p) => p.online).length}/4`
+              : 'Plaza de hielo · emparejando…'}
+          </div>
+        )}
         {endless && (
           <div id="mission">
             <div className="mission-row">
@@ -432,6 +446,26 @@ export default function GameStage({
             )}
           </div>
         )}
+        {plaza && (
+          <div id="hud-badges">
+            <button
+              id="mp-badge"
+              type="button"
+              onClick={openMultiplayer}
+              aria-label="Abrir la sala automática de la Plaza"
+              title="Sala automática de la Plaza"
+            >
+              <span className={`mp-live-dot${mpState.status === 'joined' ? '' : ' waiting'}`} />
+              <span className="mp-badge-code">
+                {mpState.room?.name ?? (mpState.status === 'joined' ? 'PLAZA' : 'Emparejando…')}
+              </span>
+              <span className="mp-badge-count">
+                <Users aria-hidden="true" />
+                {mpState.players.filter((p) => p.online).length}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
       <div id="toast" aria-live="polite" />
       {endless && <div id="hanna-ring" aria-hidden="true" />}
@@ -446,14 +480,14 @@ export default function GameStage({
           </svg>
         </div>
       )}
-      {endless && (
+      {(endless || plaza) && (
         <div id="duo-ring" aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <path d="M12 21s-7.2-4.7-9.4-8.3C.8 9.5 2.1 5.7 5.6 5c2-.4 3.9.5 4.9 2.1C11.5 5.5 13.4 4.6 15.4 5c3.5.7 4.8 4.5 3 7.7C16.2 16.3 12 21 12 21z" />
           </svg>
         </div>
       )}
-      {endless && connectedTick && (
+      {(endless || plaza) && connectedTick && (
         <div id="mp-connected" role="status" aria-live="polite" aria-label="Conectado a la sala">
           <Check aria-hidden="true" />
         </div>
@@ -552,7 +586,7 @@ export default function GameStage({
               Mundo finito
             </button>
           )}
-          {!endless && (
+          {!endless && !plaza && (
             <button
               id="endless-jump"
               type="button"
@@ -562,6 +596,34 @@ export default function GameStage({
               }}
             >
               Mundo infinito
+            </button>
+          )}
+          {plaza && (
+            <>
+              <button
+                type="button"
+                className="menu-wide"
+                onClick={() => {
+                  window.location.href = '/seguir'
+                }}
+              >
+                Mundo infinito
+              </button>
+              <button type="button" className="menu-wide" onClick={exitRun}>
+                Mundo finito
+              </button>
+            </>
+          )}
+          {!plaza && (
+            <button
+              id="plaza-jump"
+              type="button"
+              className="menu-wide"
+              onClick={() => {
+                window.location.href = '/plaza'
+              }}
+            >
+              Plaza de hielo
             </button>
           )}
           <div className="ice-title">Música</div>
@@ -655,9 +717,9 @@ export default function GameStage({
                 </button>
               </>
             )}
-            {endless && (
+            {(endless || plaza) && (
               <button id="mp-open" type="button" onClick={openMultiplayer}>
-                Multijugador
+                {plaza ? 'Sala de la Plaza' : 'Multijugador'}
               </button>
             )}
             <button
@@ -696,7 +758,7 @@ export default function GameStage({
                     : 'Bajar en trineo'}
               </button>
             )}
-            {!endless && (
+            {!endless && !plaza && (
               <button id="teleport" type="button" className="menu-wide">
                 Ir al restaurante
               </button>
@@ -1026,7 +1088,7 @@ export default function GameStage({
           </div>
         </div>
       )}
-      {endless && wardrobeOpen && (
+      {(endless || plaza) && wardrobeOpen && (
         <div id="wardrobe-menu">
           <aside className="wardrobe-panel" role="dialog" aria-label="Vestuario">
             <button
@@ -1080,7 +1142,9 @@ export default function GameStage({
           </aside>
         </div>
       )}
-      {endless && mpOpen && <MultiplayerPanel onClose={closeMultiplayer} />}
+      {(endless || plaza) && mpOpen && (
+        <MultiplayerPanel onClose={closeMultiplayer} plaza={plaza} />
+      )}
       {!touchUI && padOpen && <GamepadPanel onClose={() => setPadOpen(false)} />}
       {touchUI && (
         <>

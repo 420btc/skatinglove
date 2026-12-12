@@ -47,7 +47,7 @@ const pineM = [mat(0x28443f, { flatShading: true }), mat(0x3b5145, { flatShading
   barkM = mat(0x70343f),
   redM = mat(0xa23a56),
   rockM = mat(0x6d6690, { flatShading: true });
-function pine(p, x, z, y0 = 0) {
+export function pine(p, x, z, y0 = 0) {
   // modelos del pack (Kenney Nature Kit); si aún no han cargado, pino procedural
   if (pineModels.length) {
     const t = pineModels[(R() * pineModels.length) | 0],

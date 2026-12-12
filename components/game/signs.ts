@@ -91,12 +91,17 @@ const verGlowBase = new T.SpriteMaterial({
 // meshes del botón que el juego usa para el raycast del clic
 export const photoButtons: any[] = [];
 const verPulses: any[] = [];
+// raíces del decorado (carteles, montículos y rocas) para poder ocultarlo
+const signRoots: any[] = [];
+let signsBuilt = false;
+let signsVisible = true;
 // en pantallas táctiles el botón VER (y su placa) se amplía para el dedo
 const TOUCH_BTN_SCALE =
   typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 1.35 : 1;
 
 // latido del botón: escala y brillo, para que se note que se puede pulsar
 export function updatePhotoButtons(t: number) {
+  if (!signsVisible) return;
   for (let i = 0; i < verPulses.length; i++) {
     const p = verPulses[i];
     const k = Math.sin(t * 3 + i * 0.7);
@@ -296,6 +301,7 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true, text = null
     mound.scale.set(2.1, 0.92, 1.8);
     mound.castShadow = mound.receiveShadow = true;
     scene.add(mound);
+    signRoots.push(mound);
     for (const [dx, dz, r] of [
       [-1.25, 0.4, 0.5],
       [1.2, -0.45, 0.4],
@@ -305,6 +311,7 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true, text = null
       rock.scale.set(r, r * 0.8, r);
       rock.castShadow = rock.receiveShadow = true;
       scene.add(rock);
+      signRoots.push(rock);
     }
     if (tree) addPine(g, -1.1, -0.5);
     islands.push({ x, z, r: 1.9, i: 1e9 });
@@ -313,6 +320,7 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true, text = null
   g.position.set(x, baseY, z);
   g.rotation.y = angle;
   scene.add(g);
+  signRoots.push(g);
   // datos de la "vista" para la cinemática al pulsar VER
   g.updateMatrixWorld(true);
   const viewTarget = g.localToWorld(new T.Vector3(0, 1.8, 0.3));
@@ -328,6 +336,11 @@ function buildSign(photoUrl, x, z, baseY, angle, islet, tree = true, text = null
   };
   photoButtons.push(btn);
 }
+
+// ——— construcción perezosa: la Plaza no descarga fotos ni crea carteles ———
+function buildSigns() {
+  if (signsBuilt) return;
+  signsBuilt = true;
 
 const LAYOUT = [
   // la primera foto va sobre un islote dentro del río, sin árbol que la tape
@@ -417,3 +430,11 @@ buildSign(
   true,
   'Este cartel es el de la suerte, si lo ves significa que podrás pedir abrazos infinitas veces durante infinito tiempo!',
 );
+}
+
+// oculta o muestra todos los carteles; al mostrarlos por primera vez se crean
+export function setSignsVisible(visible: boolean) {
+  signsVisible = !!visible;
+  if (signsVisible) buildSigns();
+  for (const o of signRoots) o.visible = signsVisible;
+}

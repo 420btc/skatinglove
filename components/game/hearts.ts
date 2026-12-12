@@ -60,25 +60,36 @@ const haloMat = new T.SpriteMaterial({
   blending: T.AdditiveBlending,
 });
 
-const geo = heartGeometry(0.9);
 const hearts = [];
 // 3 antes de la B (-70), 5 antes de la E (-340) y 5 hasta el restaurante (-850)
 const ZS = [-22, -42, -58, -120, -170, -225, -280, -325, -400, -500, -610, -720, -820];
 const XO = [3.0, -2.8, 3.6, -3.2, 4.0, -4.2, 2.8, -3.4, 4.2, -2.6, 3.8, -4.0, 2.4];
-for (let i = 0; i < ZS.length; i++) {
-  const z = ZS[i];
-  // el tercero va pegado a la orilla izquierda, justo delante del primer cartel
-  const px = i === 2 ? cx(z) - (hw(z) - 3) : cx(z) + XO[i];
-  const g = new T.Group();
-  const mesh = new T.Mesh(geo, heartMat);
-  mesh.castShadow = true;
-  const halo = new T.Sprite(haloMat.clone());
-  halo.scale.setScalar(2.3);
-  halo.position.z = -0.2;
-  g.add(mesh, halo);
-  g.position.set(px, 1.7, z);
-  scene.add(g);
-  hearts.push({ g, halo, ph: i * 1.3, found: false });
+let built = false;
+// los corazones se crean solo en los mundos del río; la Plaza queda limpia
+function buildHearts() {
+  if (built) return;
+  built = true;
+  const geo = heartGeometry(0.9);
+  for (let i = 0; i < ZS.length; i++) {
+    const z = ZS[i];
+    // el tercero va pegado a la orilla izquierda, justo delante del primer cartel
+    const px = i === 2 ? cx(z) - (hw(z) - 3) : cx(z) + XO[i];
+    const g = new T.Group();
+    const mesh = new T.Mesh(geo, heartMat);
+    mesh.castShadow = true;
+    const halo = new T.Sprite(haloMat.clone());
+    halo.scale.setScalar(2.3);
+    halo.position.z = -0.2;
+    g.add(mesh, halo);
+    g.position.set(px, 1.7, z);
+    scene.add(g);
+    hearts.push({ g, halo, ph: i * 1.3, found: false });
+  }
+}
+
+export function setHeartsVisible(visible: boolean) {
+  if (visible) buildHearts();
+  for (const hh of hearts) hh.g.visible = !!visible && !hh.found;
 }
 
 export function collectHeart(x, z) {

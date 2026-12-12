@@ -85,6 +85,13 @@ type Guest = {
 const NAME_KEY = 'c-a-mp-name';
 const SID_KEY = 'c-a-mp-sid';
 const MAX_PLAYERS = 4;
+// ——— Plaza: siempre online ———
+// Canales fijos con nombre y contraseña conocidos. El primero que entra crea
+// el canal (hace de anfitrión) y el resto se une; si un canal está lleno se
+// prueba el siguiente. Así no hay que escribir nada para patinar en la Plaza.
+export const PLAZA_PASSWORD = 'plaza-de-hielo';
+const PLAZA_BUCKETS = 6;
+const PLAZA_TIMEOUT = 16000;
 const STATE_INTERVAL = 33; // ~30 Hz
 const HOST_SYNC_INTERVAL = 200; // resincronización completa a 5 Hz
 const PING_INTERVAL = 1100;
@@ -1203,6 +1210,166 @@ async function joinRoom(options: { roomName?: string; password: string; name?: s
   startGuest(false);
 }
 
+// ——— emparejamiento automático de la Plaza ———
+// Reutiliza createRoom/joinRoom sobre canales deterministas: el nombre y la
+// contraseña fijos hacen que todos los jugadores calculen el mismo peer ID.
+let plazaAuto = false;
+let plazaBusy = false;
+let plazaToken = 0;
+let plazaRetry: number | null = null;
+let plazaWatch = false;
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+// espera a que el intento en curso termine en sala, error, corte o tiempo
+function plazaWaitStatus(
+  token: number,
+  timeout: number,
+): Promise<'joined' | 'error' | 'timeout' | 'offline'> {
+  return new Promise((resolve) => {
+    if (token !== plazaToken) return resolve('offline');
+    const state = () => {
+      if (current.status === 'joined') return 'joined' as const;
+      if (current.status === 'error') return 'error' as const;
+      if (current.status === 'offline') return 'offline' as const;
+      return null;
+    };
+    const now = state();
+    if (now) return resolve(now);
+    let settled = false;
+    const finish = (value: 'joined' | 'error' | 'timeout' | 'offline') => {
+      if (settled) return;
+      settled = true;
+      unsub();
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const unsub = subscribe(() => {
+      const value = state();
+      if (value) finish(value);
+    });
+    const timer = window.setTimeout(() => finish('timeout'), timeout);
+  });
+}
+
+function plazaInfraError() {
+  const text = current.error;
+  return (
+    text === ERROR_TEXT.broker ||
+    text === ERROR_TEXT.peerjs ||
+    text === ERROR_TEXT.browser ||
+    text === ERROR_TEXT.network ||
+    text === ERROR_TEXT.timeout
+  );
+}
+
+function schedulePlazaRetry(delay: number) {
+  if (!plazaAuto || plazaRetry !== null) return;
+  plazaRetry = window.setTimeout(() => {
+    plazaRetry = null;
+    void autoJoinPlaza();
+  }, delay);
+}
+
+// la sala se ha caído (el anfitrión salió, se cortó la red...): se vuelve a
+// emparejar sin que el jugador tenga que hacer nada
+function watchPlazaErrors() {
+  if (plazaWatch) return;
+  plazaWatch = true;
+  subscribe(() => {
+    if (!plazaAuto || plazaBusy) return;
+    if (current.status === 'error') schedulePlazaRetry(4000);
+  });
+}
+
+export function stopPlazaAuto() {
+  plazaAuto = false;
+  plazaBusy = false;
+  plazaToken++;
+  if (plazaRetry !== null) {
+    window.clearTimeout(plazaRetry);
+    plazaRetry = null;
+  }
+}
+
+async function autoJoinPlaza(options: { name?: string } = {}) {
+  if (typeof window === 'undefined') return;
+  if (current.status === 'joined') return;
+  if (plazaAuto && plazaBusy) return;
+  plazaAuto = true;
+  watchPlazaErrors();
+  const token = ++plazaToken;
+  plazaBusy = true;
+  if (options.name) setName(options.name);
+  let infra = false;
+  try {
+    for (let i = 1; i <= PLAZA_BUCKETS; i++) {
+      if (!plazaAuto || token !== plazaToken) return;
+      const rn = `Plaza ${i}`;
+      // primero se intenta entrar: el canal suele existir ya
+      joinRoom({ roomName: rn, password: PLAZA_PASSWORD });
+      let res = await plazaWaitStatus(token, PLAZA_TIMEOUT);
+      if (!plazaAuto || token !== plazaToken) return;
+      if (res === 'joined') return;
+      if (res === 'offline') return;
+      if (res === 'timeout') {
+        infra = true;
+        break;
+      }
+      if (current.error === ERROR_TEXT.room_full) continue;
+      if (current.error === ERROR_TEXT.not_found) {
+        // no hay anfitrión: se crea el canal
+        createRoom({ roomName: rn, password: PLAZA_PASSWORD });
+        res = await plazaWaitStatus(token, PLAZA_TIMEOUT);
+        if (!plazaAuto || token !== plazaToken) return;
+        if (res === 'joined') return;
+        if (res === 'offline') return;
+        if (res === 'timeout') {
+          infra = true;
+          break;
+        }
+        if (current.error === ERROR_TEXT.room_exists) {
+          // carrera: otro jugador creó el canal en el mismo instante
+          await sleep(700);
+          if (!plazaAuto || token !== plazaToken) return;
+          joinRoom({ roomName: rn, password: PLAZA_PASSWORD });
+          res = await plazaWaitStatus(token, PLAZA_TIMEOUT);
+          if (!plazaAuto || token !== plazaToken) return;
+          if (res === 'joined') return;
+          if (res === 'offline') return;
+          if (res === 'timeout') {
+            infra = true;
+            break;
+          }
+          if (current.error === ERROR_TEXT.room_full) continue;
+          if (current.error === ERROR_TEXT.not_found) continue;
+        }
+        if (plazaInfraError()) {
+          infra = true;
+          break;
+        }
+        continue;
+      }
+      if (plazaInfraError()) {
+        infra = true;
+        break;
+      }
+      // bad_room, bad_password u otro error de ese canal: siguiente
+    }
+    if (!plazaAuto || token !== plazaToken) return;
+    fail(
+      infra
+        ? 'No se pudo conectar con la Plaza. Reintentando…'
+        : 'La Plaza está completa. Reintentando…',
+    );
+  } finally {
+    if (token === plazaToken) plazaBusy = false;
+  }
+  if (plazaAuto && token === plazaToken) schedulePlazaRetry(infra ? 8000 : 6000);
+}
+
 function leave() {
   if (role === 'guest' && hostConn?.open) {
     try {
@@ -1210,6 +1377,7 @@ function leave() {
     } catch {}
   }
   if (role === 'host') hostBroadcast({ t: 'closed' });
+  stopPlazaAuto();
   manualClose = true;
   resetToOffline();
 }
@@ -1292,6 +1460,8 @@ export const mp = {
   sendChat,
   getSnapshot,
   subscribe,
+  autoJoinPlaza,
+  stopPlazaAuto,
   onPlayers(fn: PlayersHandler) {
     playersHandlers.add(fn);
     return () => playersHandlers.delete(fn);

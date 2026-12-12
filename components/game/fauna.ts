@@ -1413,6 +1413,14 @@ function build() {
   }
 }
 
+export function setFaunaVisible(visible: boolean) {
+  if (visible) return;
+  // la Plaza es otro mundo: ningún animal del río debe quedar en escena
+  for (const d of deerList) d.g.visible = false;
+  if (bear) bear.g.visible = false;
+  if (companion) companion.g.visible = false;
+}
+
 export function resetFauna(px: number, pz: number) {
   if (!ready || !built) return;
   aimProbe(px, pz);

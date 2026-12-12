@@ -103,6 +103,13 @@ export function updateGuide(t, elapsed) {
   trail.visible = show > 0.001;
 }
 
+// muestra u oculta todo el decorado del recorrido (restaurante, rastro, perro).
+// La Plaza es un mundo aparte y no debe ver nada de esto.
+export function setJourneyVisible(visible: boolean) {
+  G.visible = !!visible;
+  if (!visible) trail.visible = false;
+}
+
 // ——— restaurante 3D al final del río ———
 const wood = mat(0x5a3a33),
   woodL = mat(0x7a5145),
@@ -265,7 +272,7 @@ hallVideo.src = '/cocinero.mp4';
 hallVideo.muted = true;
 hallVideo.loop = true;
 hallVideo.playsInline = true;
-hallVideo.preload = 'auto';
+hallVideo.preload = 'none';
 const hallVideoTex = new T.VideoTexture(hallVideo);
 hallVideoTex.minFilter = T.LinearFilter;
 hallVideoTex.magFilter = T.LinearFilter;
@@ -287,7 +294,8 @@ hallVideo.addEventListener('loadedmetadata', () => {
   setFrame(w, h);
 });
 
-// arranca / detiene el vídeo de la pared al entrar y salir del restaurante
+// arranca / detiene el vídeo de la pared al entrar y salir del restaurante.
+// Con preload 'none' el archivo solo se descarga al llegar al restaurante.
 export function playHallVideo() {
   hallVideo.play().catch(() => {});
 }
