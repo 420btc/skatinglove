@@ -1759,16 +1759,16 @@ function fallChance() {
 }
 function land(impact = 0.5) {
   const skyDrop = !!air.sky;
-  const spinBiellmann = air.pose === 'KeyF',
-    // con el Biellmann giratorio se cuenta en medios giros: 180° y 360° se
-    // distinguen (antes 180° se redondeaba a giro completo y siempre daba 600)
-    half = spinBiellmann ? Math.round(Math.abs(air.spin) / Math.PI) : 0,
-    turns = spinBiellmann ? 0 : Math.round(Math.abs(air.spin) / TAU),
+  // el Biellmann y el Spagat girables se cuentan en medios giros: 180° y 360°
+  // se distinguen (antes 180° se redondeaba a giro completo y siempre daba 600)
+  const spinPose = air.pose === 'KeyF' || air.pose === 'KeyQ',
+    half = spinPose ? Math.round(Math.abs(air.spin) / Math.PI) : 0,
+    turns = spinPose ? 0 : Math.round(Math.abs(air.spin) / TAU),
     err = Math.abs(air.spin - Math.round(air.spin / TAU) * TAU),
     // misma tolerancia (0.33 s desde el inicio de la pose) aunque el Biellmann dure más
-    poseLimit = spinBiellmann ? 0.59 : 0.22,
-    // el Biellmann giratorio puede aterrizar a media vuelta (180°) sin caerse
-    bad = (err > 1.7 && !spinBiellmann) || (air.flip && air.fp < 0.8) || air.pt > poseLimit;
+    poseLimit = air.pose === 'KeyF' ? 0.59 : 0.22,
+    // los giros de pose (Biellmann y Spagat) pueden aterrizar a media vuelta (180°) sin caerse
+    bad = (err > 1.7 && !spinPose) || (air.flip && air.fp < 0.8) || air.pt > poseLimit;
   landImpact(impact);
   if (air.flip) add(flipName(), 250);
   if (turns)
@@ -1795,9 +1795,9 @@ function land(impact = 0.5) {
     const p = air.list.reduce((s, a) => s + a[1], 0) * air.list.length;
     points += p;
     say(air.list.map((a) => a[0]).join(' + ') + '  +' + p, 2.6, false, 'combo');
-    // caer a 180° con el Biellmann deja en fakie: se conserva la inercia y
-    // sigue deslizando de espaldas hasta girar a favor de la marcha o pararse
-    if (spinBiellmann && half % 2 === 1) {
+    // caer a 180° con el Biellmann o el Spagat deja en fakie: se conserva la
+    // inercia y sigue deslizando de espaldas hasta girar a favor de la marcha o pararse
+    if (spinPose && half % 2 === 1) {
       h += Math.PI;
       fakie = !fakie;
       fakieT = 0;
@@ -2565,20 +2565,22 @@ function tick() {
     }
   }
   if (air) {
-    // en Biellmann el giro se controla como sobre el hielo: ratón (arrastrando),
-    // teclas mantenidas o stick del mando; el resto de trucos sigue igual
-    const poseSpin = air.pose === 'KeyF' && air.pt > 0;
+    // en Biellmann y en Spagat el giro se controla como sobre el hielo: ratón
+    // (apuntando), teclas mantenidas o stick del mando; sin entrada del jugador
+    // no se gira y el cuerpo se queda recto, como siempre
+    const poseSpin = (air.pose === 'KeyF' || air.pose === 'KeyQ') && air.pt > 0;
     const held = (a) => a.some((k) => air.fresh[k] && keys[k]),
       d = poseSpin
         ? Math.max(-1, Math.min(1, turn))
         : Number(held(['ArrowLeft', 'KeyA'])) - Number(held(['ArrowRight', 'KeyD']));
-    // en Biellmann el giro se toma más despacio: el foco está en el agarre del pie
-    const spinRate = poseSpin ? 6 : 12;
+    // en Biellmann el giro se toma más despacio: el foco está en el agarre del
+    // pie; el Spagat gira algo más vivo para poder clavar el 360
+    const spinRate = poseSpin ? (air.pose === 'KeyQ' ? 9 : 6) : 12;
     if (d) {
       air.spin += d * spinRate * dt;
-      // en Biellmann el objetivo es el siguiente medio giro en el sentido del
-      // giro, con ~35° de margen: manteniendo se clava el 180 o el 360 según
-      // los grados girados, en vez de volver siempre al 180
+      // el objetivo es el siguiente medio giro en el sentido del giro, con
+      // ~35° de margen: un toque clava el 180 y manteniendo sale el 360,
+      // en vez de volver siempre al 180
       const abs = Math.abs(air.spin),
         sgn = air.spin < 0 ? -1 : 1;
       air.goal = poseSpin
@@ -2693,10 +2695,13 @@ function tick() {
         Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
         Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
       : 0;
-  // durante el Biellmann giratorio, las piruetas de suelo y el trineo el
-  // cuerpo no se balancea hacia el lado: solo rota/inclina lo justo
+  // durante el Biellmann y el Spagat giratorios, las piruetas de suelo y el
+  // trineo el cuerpo no se balancea hacia el lado: solo rota/inclina lo justo
   const poseLean =
-    (air && air.pose === 'KeyF' && air.pt > 0) || groundSpin || sledRiding || duoRole === 'ride'
+    (air && (air.pose === 'KeyF' || air.pose === 'KeyQ') && air.pt > 0) ||
+    groundSpin ||
+    sledRiding ||
+    duoRole === 'ride'
       ? 0
       : 1;
   // el trineo cuelga del cuerpo: con él montado no se inclina hacia delante
