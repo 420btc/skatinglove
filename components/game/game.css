@@ -2739,8 +2739,16 @@
   padding-bottom: calc(11vh + 16px + env(safe-area-inset-bottom, 0px));
 }
 .menu-mobile.menu-cover .menu-cover-bg {
-  object-fit: contain;
+  object-fit: cover;
   object-position: center 32%;
+}
+/* en táctiles la portada llena toda la pantalla desde el primer pintado,
+   sin bandas ni huecos laterales */
+@media (pointer: coarse) {
+  .menu-cover .menu-cover-bg {
+    object-fit: cover;
+    object-position: center 32%;
+  }
 }
 .menu-mobile.menu-cover .menu-cover-bg-blur {
   position: absolute;
