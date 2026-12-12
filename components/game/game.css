@@ -762,8 +762,6 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  /* margen interior: el resplandor de los botones no se corta en los bordes */
-  padding: 8px 3px 12px;
   max-height: calc(100vh - 90px);
   overflow-y: auto;
   scrollbar-width: none;
@@ -801,82 +799,67 @@
   border-color: rgba(255, 200, 150, 0.55);
   box-shadow: 0 8px 24px rgba(255, 160, 90, 0.22), inset 0 0 0 1px rgba(255, 200, 150, 0.18);
 }
-/* botones de mundo: fila completa, mismo tamaño y separados para no pisarse */
+/* botones de mundo: la misma píldora del menú, algo más presentes, con su
+   símbolo (∞ / pista) y el punto verde de online */
 .game-root #charList > :is(#endless-jump, #finite-jump, #plaza-jump) {
   align-self: stretch;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
-  min-height: 50px;
-  margin: 2px 0;
-  padding: 10px 13px;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  border-radius: 15px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 14px;
   opacity: 1;
-  color: #06202e;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
-  transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-}
-/* degradado vertical continuo: el fondo llega limpio a todo el botón, sin cortes */
-.game-root #charList > :is(#endless-jump, #finite-jump) {
-  border: 1px solid rgba(198, 240, 255, 0.95);
-  background: linear-gradient(180deg, #c3ecff 0%, #8fd5ff 55%, #bcbdff 100%);
-  box-shadow: 0 8px 18px rgba(80, 170, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-}
-.game-root #charList > #plaza-jump {
-  border: 1px solid rgba(196, 255, 236, 0.95);
-  background: linear-gradient(180deg, #c6ffef 0%, #86ecd3 55%, #9cdcff 100%);
-  box-shadow: 0 8px 18px rgba(70, 215, 185, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  color: #f6edff;
+  border-radius: 999px;
+  background: rgba(48, 40, 96, 0.55);
+  border: 1px solid rgba(159, 196, 255, 0.55);
+  box-shadow: 0 8px 22px rgba(6, 4, 20, 0.3), inset 0 0 0 1px rgba(159, 196, 255, 0.14);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 .game-root #charList > :is(#endless-jump, #finite-jump, #plaza-jump):hover {
-  filter: brightness(1.06);
+  background: rgba(64, 50, 120, 0.7);
+  border-color: rgba(159, 196, 255, 0.85);
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px rgba(80, 170, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  box-shadow: 0 12px 28px rgba(6, 4, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-.game-root #charList > #plaza-jump:hover {
-  box-shadow: 0 10px 24px rgba(70, 215, 185, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.75);
-}
-/* símbolo del mundo (∞ / pista) y etiqueta verde de online */
 .game-root .world-glif {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  font: 700 21px/1 'Cormorant Garamond', Georgia, serif;
+  font: 600 17px/1 'Cormorant Garamond', Georgia, serif;
+  opacity: 0.9;
 }
 .game-root .world-glif svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
 .game-root .world-name {
   white-space: nowrap;
 }
+/* el verde menta ya se usa en la paleta del vestuario */
 .game-root .world-net {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: none;
-  padding: 3px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(16, 150, 85, 0.35);
-  background: rgba(255, 255, 255, 0.5);
-  font: 700 9px/1 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: #0b5734;
+  font: 600 10px/1 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  color: #a4ffca;
 }
 .game-root .world-net i {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: #12c56b;
-  box-shadow: 0 0 0 2px rgba(18, 197, 107, 0.22), 0 0 7px rgba(18, 197, 107, 0.9);
-  animation: world-net-pulse 1.9s ease-in-out infinite;
+  background: #7dffb0;
+  box-shadow: 0 0 6px rgba(125, 255, 176, 0.8);
+  animation: world-net-pulse 2.2s ease-in-out infinite;
 }
 @keyframes world-net-pulse {
   0%,
@@ -2662,6 +2645,12 @@
   padding: 10px 16px;
   font-size: 15px;
   opacity: 1;
+}
+/* en táctil los botones de mundo mantienen el mismo alto que el resto */
+.game-root.game-mobile #charList > :is(#endless-jump, #finite-jump, #plaza-jump) {
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 15px;
 }
 .game-root.game-mobile #charList .music-skip button {
   flex: 1;
