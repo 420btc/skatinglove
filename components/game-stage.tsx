@@ -677,7 +677,7 @@ export default function GameStage({
               <span className="world-glif" aria-hidden="true">
                 <RinkIcon />
               </span>
-              <span className="world-name">Pista Online</span>
+              <span className="world-name">Pista de Hielo</span>
               <span className="world-net" aria-hidden="true">
                 <i />
                 Online
