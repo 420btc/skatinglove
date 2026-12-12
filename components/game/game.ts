@@ -1027,6 +1027,13 @@ function showSay(m, s, big, key = null) {
   void t.offsetWidth;
   t.style.animation = `toast-life ${s}s ease forwards`;
 }
+// ——— HUD y cinemática de entrada ———
+// el bloque de información (metros, BESO, corazones…) se oculta hasta que
+// termina la cinemática del principio y luego entra con un fundido
+function setHudIntroHidden(hidden) {
+  const hud = document.getElementById('hud');
+  if (hud) hud.style.opacity = hidden ? '0' : '1';
+}
 function say(m, s = 1.6, big = false, key = null) {
   // durante la cinemática de llegada no se muestra ningún mensaje encima
   if (arriving) return;
@@ -3510,6 +3517,8 @@ function tick() {
         cam.far = 200;
         cam.fov = baseFov;
         cam.updateProjectionMatrix();
+        // la cinemática ha terminado: ahora sí entra el HUD del recorrido
+        setHudIntroHidden(false);
         if (fade) {
           fade.style.opacity = '0';
           fade.style.display = 'none';
@@ -3946,6 +3955,8 @@ function startIntroCinematic() {
   introT = 0;
   introActive = true;
   introDof = 0.25;
+  // el HUD (metros, BESO, corazones…) espera a que termine la cinemática
+  setHudIntroHidden(true);
   look.set(x, 0, z - 1);
   introCloudStart.set(look.x + 40, 96, look.z + 98);
   introCamStart.set(look.x + 26, 76, look.z + 72);
@@ -4081,6 +4092,8 @@ export function startGame(opts: { endless?: boolean; sled?: boolean; plaza?: boo
   // el río (restaurante, carteles, corazones, rastro y perro) solo se activa
   // en los mundos del recorrido; en la Plaza ni se crea ni se muestra
   setRiverWorldVisible(!plazaMode);
+  // en finito el HUD espera al final de la cinemática inicial
+  setHudIntroHidden(!endlessMode && !plazaMode);
   const host = document.getElementById('game-stage');
   if (host && ren.domElement.parentElement !== host) host.prepend(ren.domElement);
   bindCharUi();
@@ -4152,6 +4165,7 @@ export function startGame(opts: { endless?: boolean; sled?: boolean; plaza?: boo
         fade.style.opacity = '0';
         fade.style.display = 'none';
       }
+      setHudIntroHidden(false);
       startIntroMessages();
     }, 12000);
 }
@@ -4353,6 +4367,7 @@ export function stopGame() {
   // retirar la pista de la Plaza si era el mundo activo
   dropPlazaWorld();
   plazaMode = false;
+  setHudIntroHidden(false);
   const tut = document.getElementById('tut-mouse');
   if (tut) tut.classList.remove('show');
   try {
