@@ -762,6 +762,8 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  /* margen interior: el resplandor de los botones no se corta en los bordes */
+  padding: 8px 3px 12px;
   max-height: calc(100vh - 90px);
   overflow-y: auto;
   scrollbar-width: none;
@@ -799,47 +801,91 @@
   border-color: rgba(255, 200, 150, 0.55);
   box-shadow: 0 8px 24px rgba(255, 160, 90, 0.22), inset 0 0 0 1px rgba(255, 200, 150, 0.18);
 }
-.game-root :is(#endless-jump, #finite-jump) {
+/* botones de mundo: fila completa, mismo tamaño y separados para no pisarse */
+.game-root #charList > :is(#endless-jump, #finite-jump, #plaza-jump) {
+  align-self: stretch;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  margin: 2px 0;
+  padding: 10px 13px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: 15px;
   opacity: 1;
   color: #06202e;
-  border: 1px solid rgba(190, 240, 255, 0.9);
-  background: linear-gradient(135deg, #a9ecff 0%, #7ed0ff 52%, #c9b9ff 100%);
-  box-shadow: 0 10px 26px rgba(90, 185, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
   transition: filter 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
-/* salto entre mundos: único, primero del menú, aislado y bien destacado */
+/* degradado vertical continuo: el fondo llega limpio a todo el botón, sin cortes */
 .game-root #charList > :is(#endless-jump, #finite-jump) {
-  align-self: stretch;
-  margin: 2px 0 10px;
-  min-height: 52px;
-  padding: 12px 18px;
-  font-size: 17px;
-  letter-spacing: 0.04em;
-  border-width: 1.5px;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-  animation: endless-jump-glow 2.8s ease-in-out infinite;
+  border: 1px solid rgba(198, 240, 255, 0.95);
+  background: linear-gradient(180deg, #c3ecff 0%, #8fd5ff 55%, #bcbdff 100%);
+  box-shadow: 0 8px 18px rgba(80, 170, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
-@keyframes endless-jump-glow {
+.game-root #charList > #plaza-jump {
+  border: 1px solid rgba(196, 255, 236, 0.95);
+  background: linear-gradient(180deg, #c6ffef 0%, #86ecd3 55%, #9cdcff 100%);
+  box-shadow: 0 8px 18px rgba(70, 215, 185, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.game-root #charList > :is(#endless-jump, #finite-jump, #plaza-jump):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(80, 170, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.game-root #charList > #plaza-jump:hover {
+  box-shadow: 0 10px 24px rgba(70, 215, 185, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+/* símbolo del mundo (∞ / pista) y etiqueta verde de online */
+.game-root .world-glif {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font: 700 21px/1 'Cormorant Garamond', Georgia, serif;
+}
+.game-root .world-glif svg {
+  width: 17px;
+  height: 17px;
+}
+.game-root .world-name {
+  white-space: nowrap;
+}
+.game-root .world-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 150, 85, 0.35);
+  background: rgba(255, 255, 255, 0.5);
+  font: 700 9px/1 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #0b5734;
+}
+.game-root .world-net i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #12c56b;
+  box-shadow: 0 0 0 2px rgba(18, 197, 107, 0.22), 0 0 7px rgba(18, 197, 107, 0.9);
+  animation: world-net-pulse 1.9s ease-in-out infinite;
+}
+@keyframes world-net-pulse {
   0%,
   100% {
-    box-shadow: 0 0 12px rgba(126, 208, 255, 0.4), 0 10px 26px rgba(90, 185, 255, 0.35),
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    opacity: 1;
   }
   50% {
-    box-shadow: 0 0 26px rgba(126, 208, 255, 0.85), 0 12px 32px rgba(90, 185, 255, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    opacity: 0.45;
   }
-}
-.game-root #endless-jump::after {
-  content: '∞';
-  margin-left: 7px;
-  font-weight: 700;
-}
-.game-root :is(#endless-jump, #finite-jump):hover {
-  filter: brightness(1.07);
-  transform: translateY(-1px);
-  box-shadow: 0 12px 32px rgba(90, 185, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 /* acciones del menú en dos columnas compactas: antes eran siete píldoras
    apiladas en vertical y ocupaban casi toda la altura de la pantalla */

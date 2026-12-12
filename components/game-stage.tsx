@@ -49,6 +49,25 @@ const WARDROBE_COLOR_NAMES: Record<string, string> = {
   '#ff6b6b': 'coral',
 }
 
+// icono de pista de hielo para el botón del mundo online
+function RinkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="4.5" width="19" height="15" rx="5" />
+      <path d="M12 4.5v15" opacity=".5" />
+      <circle cx="12" cy="12" r="3.2" />
+    </svg>
+  )
+}
+
 // icono de trineo para la bolita móvil que alterna entre patinar y deslizarse
 function SledIcon() {
   return (
@@ -612,22 +631,37 @@ export default function GameStage({
                 window.location.href = '/seguir'
               }}
             >
-              Mundo infinito
+              <span className="world-glif" aria-hidden="true">
+                ∞
+              </span>
+              <span className="world-name">Mundo infinito</span>
+              <span className="world-net" aria-hidden="true">
+                <i />
+                Online
+              </span>
             </button>
           )}
           {plaza && (
             <>
               <button
+                id="endless-jump"
                 type="button"
                 className="menu-wide"
                 onClick={() => {
                   window.location.href = '/seguir'
                 }}
               >
-                Mundo infinito
+                <span className="world-glif" aria-hidden="true">
+                  ∞
+                </span>
+                <span className="world-name">Mundo infinito</span>
+                <span className="world-net" aria-hidden="true">
+                  <i />
+                  Online
+                </span>
               </button>
-              <button type="button" className="menu-wide" onClick={exitRun}>
-                Mundo finito
+              <button id="finite-jump" type="button" className="menu-wide" onClick={exitRun}>
+                <span className="world-name">Mundo finito</span>
               </button>
             </>
           )}
@@ -640,7 +674,14 @@ export default function GameStage({
                 window.location.href = '/plaza'
               }}
             >
-              Plaza de hielo
+              <span className="world-glif" aria-hidden="true">
+                <RinkIcon />
+              </span>
+              <span className="world-name">Pista Online</span>
+              <span className="world-net" aria-hidden="true">
+                <i />
+                Online
+              </span>
             </button>
           )}
           <div className="ice-title">Música</div>
