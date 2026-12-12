@@ -10,6 +10,39 @@ import { createSledInstance } from './sled';
 // separación lateral de la pareja de la mano (centro a centro). Debe coincidir
 // con la que usa el jugador local para pegarse a su pareja.
 export const DUO_LINK_SIDE = 0.68;
+// clips de truco que viajan por la red y se reproducen tal cual en el avatar
+// remoto para que se vean en directo (Spagat, Biellmann, Sentada, Camel…)
+const AIR_TRICK_CLIPS = new Set([
+  'pose_spagat',
+  'pose_grab',
+  'pose_star',
+  'pose_biellmann',
+  'pose_flip_tuck',
+  'pose_air_spin',
+]);
+const GROUND_TRICK_CLIPS = new Set([
+  'spiral_arabesque',
+  'grind_normal',
+  'grind_one_leg',
+  'grind_side',
+  'quarter_air',
+  'quarter_up',
+  'brake',
+  'turn_left',
+  'turn_right',
+  'turbo',
+  'spin_camel',
+  'spin_sit',
+  'fall',
+  'get_up',
+]);
+function syncedTrickClip(...samples: any[]) {
+  for (const s of samples) {
+    const v = s && typeof s.tk === 'string' ? s.tk : '';
+    if (AIR_TRICK_CLIPS.has(v) || GROUND_TRICK_CLIPS.has(v)) return v;
+  }
+  return '';
+}
 
 type NetState = {
   x: number;
@@ -26,6 +59,10 @@ type NetState = {
   sl?: number;
   // trineo compartido: 1 conductor con pasajero, 2 pasajero sentado
   sd?: number;
+  // clip exacto del truco en curso (pose_spagat, spin_sit, grind_one_leg…)
+  tk?: string;
+  // giro del mortal (voltereta) en radianes
+  f?: number;
 };
 
 type Sample = NetState & { t: number };
@@ -369,7 +406,9 @@ export function applyMpStates(list) {
       last.g === s.g &&
       last.r === (s.r === 1 || s.r === 2 ? s.r : 0) &&
       last.sl === sl &&
-      last.sd === sd
+      last.sd === sd &&
+      (last.tk || '') === (typeof s.tk === 'string' ? s.tk : '') &&
+      (last.f || 0) === (Number(s.f) || 0)
     ) {
       av.lastSeen = now;
       av.online = true;
@@ -389,6 +428,8 @@ export function applyMpStates(list) {
       c: av.circle,
       sl,
       sd,
+      tk: typeof s.tk === 'string' ? s.tk : '',
+      f: Number(s.f) || 0,
     });
     if (av.samples.length > 8) av.samples.splice(0, av.samples.length - 8);
     av.lastSeen = now;
@@ -558,6 +599,12 @@ export function updateRemoteSkaters(
       : 0;
     av.roll += (targetRoll - av.roll) * (1 - Math.exp(-8 * dt));
     av.lean.rotation.z = av.roll;
+    // voltereta del mortal: se interpola con el resto del estado para ver el
+    // giro completo del otro jugador en directo
+    const flipA = Number(a.f) || 0;
+    const flipB = Number(b.f) || 0;
+    const flip = flipA + (flipB - flipA) * Math.min(u, 1);
+    av.lean.rotation.x = Math.abs(flip) > 0.001 ? flip : 0;
     av.sled?.setVisible(sledOn);
 
     // ——— animación de patinaje del avatar remoto ———
@@ -610,6 +657,8 @@ export function updateRemoteSkaters(
     }
     // pirueta de suelo remota: 1 = camel, 2 = sentada
     const spinKind = a.r === 1 || a.r === 2 ? a.r : b.r === 1 || b.r === 2 ? b.r : 0;
+    // truco exacto que está ejecutando el otro jugador (si lo hay)
+    const netClip = syncedTrickClip(b, a);
     ensureRig(av);
     if (av.rig) {
       if (sledOn) {
@@ -654,11 +703,38 @@ export function updateRemoteSkaters(
           clip = av.lockClip;
           once = true;
           fade = 0.12;
-        } else if (airborne) clip = 'jump_air';
-        else if (grinding) clip = 'grind_normal';
-        else if (spinKind === 1) clip = 'spin_camel';
+        } else if (airborne) {
+          // el clip exacto del aire: Spagat, Agarre, Estrella, Biellmann,
+          // Mortal o el giro en el aire. Si aún no ha llegado, salto genérico.
+          if (AIR_TRICK_CLIPS.has(netClip)) {
+            clip = netClip;
+            once = true;
+            fade = 0.14;
+            ts = netClip === 'pose_biellmann' ? 0.6 : 1;
+          } else clip = 'jump_air';
+        } else if (grinding) {
+          clip = netClip.startsWith('grind_') ? netClip : 'grind_normal';
+        } else if (spinKind === 1) clip = 'spin_camel';
         else if (spinKind === 2) clip = 'spin_sit';
-        else if (animSp > 0.5) {
+        else if (netClip === 'fall' || netClip === 'get_up') {
+          // caídas y levantarse también se ven en directo
+          clip = netClip;
+          once = true;
+          fade = 0.12;
+        } else if (netClip === 'spiral_arabesque') {
+          clip = netClip;
+          fade = 0.25;
+        } else if (
+          netClip.startsWith('quarter_') ||
+          netClip === 'brake' ||
+          netClip.startsWith('turn_') ||
+          netClip === 'turbo'
+        ) {
+          clip = netClip;
+          fade = 0.14;
+          if (netClip === 'turbo' || netClip.startsWith('turn_'))
+            ts = Math.min(1.4, 0.9 + animSp / 14);
+        } else if (animSp > 0.5) {
           clip = 'push';
           // misma cadencia pausada que el modelo local de Alejandra
           ts = Math.min(0.7, Math.max(0.4, animSp / 12));

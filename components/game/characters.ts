@@ -676,6 +676,13 @@ function playRigClip(name: string, fade: number, once: boolean, timeScale = 1) {
   r.current = name;
 }
 
+// clip que está reproduciendo ahora mismo el modelo local: se envía por la
+// red para que el resto de jugadores vean el truco exacto (Spagat, Biellmann,
+// Estrella, Sentada, Camel, Espiral, grind…) en lugar de una pose genérica
+export function getRigClip(): string {
+  return alejandra && alejandra.current ? alejandra.current : '';
+}
+
 // elige el clip según el estado real del juego; los giros y volteretas los sigue
 // aplicando el motor sobre la raíz, los clips solo ponen la pose
 function updateRig(o: SkateCtx) {

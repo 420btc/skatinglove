@@ -3,7 +3,7 @@ import * as T from 'three';
 import { R, rnd, L, ren, scene, cam, sun, cx, hw, setRiverShape } from './core';
 import { wind, chunks, islands, TAU, makeChunk, dropChunk, setEndlessWorld, waterAt, updateTownCulling } from './world';
 import { girl, pivot, body, arms, legs, knees, feet as ankles, scarf, neck, mirror, parts, mparts } from './skater';
-import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips, isAlejandraReady, boostNextGetUp, getLocalRigRoot, getWardrobeColors as readWardrobeColors, setWardrobeColor as applyWardrobeColor, resetWardrobeColors } from './characters';
+import { charUpdate, isClassic, isRigged, bindCharUi, preloadAlejandra, setMultiplayerLook, getRigBlades, getRigHand, setMode, setRigSource, ensureLocalSledClips, isAlejandraReady, boostNextGetUp, getLocalRigRoot, getWardrobeColors as readWardrobeColors, setWardrobeColor as applyWardrobeColor, resetWardrobeColors, getRigClip } from './characters';
 import { loadSled, setSledVisible, getSledRails } from './sled';
 import { pollGamepad } from './gamepad';
 import {
@@ -1402,6 +1402,13 @@ function localNetState() {
     sl: sledRiding ? (sledPhase === 'mount' ? 1 : sledPhase === 'dismount' ? 3 : 2) : 0,
     // 1 conductor con pasajero, 2 pasajero sentado en el trineo de otro
     sd: duoId ? (duoRole === 'drive' ? 1 : duoRole === 'ride' ? 2 : 0) : 0,
+    // truco exacto en curso: el resto reproduce este mismo clip en directo
+    tk: getRigClip(),
+    // giro del mortal (voltereta) para que el resto lo vea girar entero
+    f:
+      air && air.flip
+        ? Math.round(air.flip * Math.min(1, air.fp) * TAU * 100) / 100
+        : 0,
   };
 }
 // al unirse a una sala se aparece justo detrás del anfitrión para patinar juntos

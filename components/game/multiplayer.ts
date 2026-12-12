@@ -59,6 +59,10 @@ export type MpLocalState = {
   sl?: number;
   // trineo compartido: 1 conductor con pasajero, 2 pasajero sentado
   sd?: number;
+  // clip/truco exacto en curso (pose_spagat, spin_sit, grind_one_leg…)
+  tk?: string;
+  // giro del mortal en radianes (voltereta completa)
+  f?: number;
 };
 
 export type MpSpawn = { x: number; z: number; h: number };
@@ -196,6 +200,8 @@ function sanitizeState(s: any): MpLocalState | null {
     c: num(s.c, 0, 30),
     sl: s.sl === 1 || s.sl === 2 || s.sl === 3 ? s.sl : 0,
     sd: s.sd === 1 || s.sd === 2 ? s.sd : 0,
+    tk: typeof s.tk === 'string' && /^[a-z0-9_]{1,24}$/.test(s.tk) ? s.tk : '',
+    f: num(s.f, -7, 7),
   };
 }
 function parseMsg(raw: any) {
