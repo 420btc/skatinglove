@@ -1473,6 +1473,10 @@
   height: 100%;
   object-fit: contain;
 }
+.menu-cover-picture {
+  position: absolute;
+  inset: 0;
+}
 .menu-cover-veil {
   position: absolute;
   inset: 0;
