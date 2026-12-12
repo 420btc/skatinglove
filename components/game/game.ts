@@ -87,6 +87,7 @@ import {
   clearRemoteSkaters,
   showRemoteBubble,
   getNearestRemoteInfo,
+  DUO_LINK_SIDE,
 } from './remote-skaters';
 
 const keys: Record<string, number> = {};
@@ -1145,7 +1146,10 @@ let mpSelfId: string | null = null,
   duoMatchT = 0,
   duoCooldown = 0,
   duoRingEl = null,
-  duoRingOn = false;
+  duoRingOn = false,
+  // velocidad del compañero mientras se va de la mano: el seguidor la usa
+  // para animar el cuerpo aunque su velocidad física sea 0
+  duoPartnerSp = 0;
 const duoRingP = new T.Vector3();
 const DUO_NEAR = 3.4; // distancia para poder cogerse de la mano
 const DUO_HINT_T = 0.9; // el anillo rosa aparece al estar un rato juntos
@@ -1176,6 +1180,7 @@ function releaseDuo() {
   duoMatchT = 0;
   duoPairT = 0;
   duoCooldown = 2.5;
+  duoPartnerSp = 0;
   // al bajarse del trineo compartido, se aparta un paso del asiento
   if (wasPassenger) {
     x += Math.cos(h) * 0.9;
@@ -1200,6 +1205,7 @@ function updateDuo(dt: number) {
       return;
     }
     duoPartnerC = info.circle || 0;
+    duoPartnerSp = info.sp || 0;
     // ——— trineo compartido: el pasajero va sentado detrás del conductor ———
     if (duoRole === 'ride') {
       const stillRiding = info.sl === 2 && info.sd !== 2;
@@ -1238,9 +1244,12 @@ function updateDuo(dt: number) {
       return;
     }
     // ——— pareja de la mano (comportamiento original) ———
-    // el otro debe confirmar la pareja; si no la confirma, se suelta solo
-    duoMatchT = info.link === mpSelfId ? 0 : duoMatchT + dt;
-    if (duoMatchT > 2.5) {
+    // el otro debe confirmar la pareja; si no la confirma, se suelta solo.
+    // Una vez confirmada, si el otro pulsa «Soltar» se suelta enseguida.
+    const confirmed = info.link === mpSelfId;
+    duoMatchT = confirmed ? 0 : duoMatchT + dt;
+    if (confirmed) duoLinked = true;
+    if (duoMatchT > (duoLinked ? 0.2 : 2.5)) {
       releaseDuo();
       return;
     }
@@ -1252,15 +1261,28 @@ function updateDuo(dt: number) {
       return;
     }
     if (!duoLead) {
-      // el seguidor va pegado a la mano del que impulsa
+      // el seguidor se pega al lado del que impulsa sin suavizado: la pareja
+      // queda siempre junta y no se queda atrás por la latencia de la red
       const side = String(mpSelfId) < String(duoId) ? 1 : -1;
       const rx = Math.cos(info.h) * side,
         rz = -Math.sin(info.h) * side;
-      const k = Math.min(1, dt * 10);
-      x += (info.x + rx * 0.95 - x) * k;
-      z += (info.z + rz * 0.95 - z) * k;
-      const dh = Math.atan2(Math.sin(info.h - h), Math.cos(info.h - h));
-      h += dh * Math.min(1, dt * 8);
+      x = info.x + rx * DUO_LINK_SIDE;
+      z = info.z + rz * DUO_LINK_SIDE;
+      h = info.h;
+      // el lado de la pareja no debe sacarla del hielo ni meterla en la isla
+      if (plazaMode) {
+        x = Math.max(-PLAZA_LIMIT, Math.min(PLAZA_LIMIT, x));
+        z = Math.max(-PLAZA_LIMIT, Math.min(PLAZA_LIMIT, z));
+        const d = Math.hypot(x, z);
+        if (d < PLAZA_ISLAND_R + 0.5) {
+          const k = (PLAZA_ISLAND_R + 0.5) / (d || 1);
+          x *= k;
+          z *= k;
+        }
+      } else {
+        const lim = Math.max(0, hw(z) - 0.7);
+        x = cx(z) + Math.max(-lim, Math.min(lim, x - cx(z)));
+      }
       vx = vz = y = vy = 0;
       air = null;
       grind = null;
@@ -1354,12 +1376,16 @@ function updateDuo(dt: number) {
 // ——— estado que viaja a los demás jugadores de la sala ———
 function localNetState() {
   const spinAngle = (air ? air.spin : 0) + (groundSpin ? groundSpin.angle : 0);
+  const sp = Math.hypot(vx, vz);
+  // el seguidor de la mano viaja con el líder: comparte su velocidad para que
+  // los demás le vean patinar en vez de quedarse quieto
+  const netSp = duoId && duoRole === '' && !duoLead ? Math.max(sp, duoPartnerSp) : sp;
   return {
     x: Math.round(x * 100) / 100,
     y: Math.round(y * 100) / 100,
     z: Math.round(z * 100) / 100,
     h: Math.round((h + spinAngle) * 1000) / 1000,
-    sp: Math.round(Math.hypot(vx, vz) * 10) / 10,
+    sp: Math.round(netSp * 10) / 10,
     a: air ? 1 : 0,
     g: grind ? 1 : 0,
     r: groundSpin ? (groundSpin.kind === 'camel' ? 1 : 2) : 0,
@@ -2707,6 +2733,9 @@ function tick() {
     }
   }
   const sp = Math.hypot(vx, vz);
+  // el seguidor de la mano viaja con el líder: usa su velocidad para animar
+  // cuerpo, sonido y estela aunque su velocidad física sea 0
+  const spVis = duoId && duoRole === '' && !duoLead ? Math.max(sp, duoPartnerSp) : sp;
   dist = Math.max(dist, -z);
   const go = (!!push || turbo) && !wardrobeCine;
   stride += dt * (go ? (turbo ? 11 : 6) + Math.abs(steer) * 2.5 : 0);
@@ -2723,12 +2752,12 @@ function tick() {
   skateGlide(
     y === 0 &&
       !fallen &&
-      sp > 0.4 &&
+      spVis > 0.4 &&
       !grind &&
       !ramp &&
       !groundSpin &&
       (onSpiral || !go),
-    sp,
+    spVis,
     onSpiral ? 1.6 : 1,
   );
   // chirrido de la barandilla y traqueteo de madera al subir el quarter
@@ -2790,9 +2819,9 @@ function tick() {
   // vaivén extra al girar, para que se mueva como una persona de verdad
   const rigSway =
     isRigged() && !fallen
-      ? sw * Math.min(1, sp / 5) * 0.087 +
-        Math.sin(t * 1.6) * 0.02 * Math.min(1, sp / 2) +
-        Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, sp / 6)
+      ? sw * Math.min(1, spVis / 5) * 0.087 +
+        Math.sin(t * 1.6) * 0.02 * Math.min(1, spVis / 2) +
+        Math.abs(steer) * Math.sin(t * 3.1) * 0.022 * Math.min(1, spVis / 6)
       : 0;
   // durante el Biellmann y el Spagat giratorios, las piruetas de suelo y el
   // trineo el cuerpo no se balancea hacia el lado: solo rota/inclina lo justo
@@ -2805,8 +2834,8 @@ function tick() {
       : 1;
   // el trineo cuelga del cuerpo: con él montado no se inclina hacia delante
   // para que los listones no se despeguen del hielo
-  const bodyLeanX = sledRiding || duoRole === 'ride' ? 0 : Math.min(sp * 0.03, 0.3);
-  body.rotation.set(bodyLeanX, rigSway * 0.5, (steer * Math.min(sp * 0.07, 0.48) + rigSway) * poseLean);
+  const bodyLeanX = sledRiding || duoRole === 'ride' ? 0 : Math.min(spVis * 0.03, 0.3);
+  body.rotation.set(bodyLeanX, rigSway * 0.5, (steer * Math.min(spVis * 0.07, 0.48) + rigSway) * poseLean);
   // pasajero sentado en el trineo de otro jugador: pose de trineo sin huellas
   const sledSeat = !!duoId && duoRole === 'ride';
   if (isClassic()) {
@@ -2988,7 +3017,7 @@ function tick() {
     }
   } else {
     charUpdate({
-      sp,
+      sp: spVis,
       push: go ? 1 : 0,
       turn: steer,
       brake: !!(keys.ArrowDown || keys.KeyS || padBrake),
@@ -3097,7 +3126,7 @@ function tick() {
       p = [x + fz * s * w, z - fx * s * w];
       lift = sledRiding ? false : oneFootOn ? false : Math.max(0, sw * s) > 0.5;
     }
-    if (y === 0 && !lift && !fallen && (spinOn || sp > 0.3)) {
+    if (y === 0 && !lift && !fallen && (spinOn || spVis > 0.3)) {
       const q = feet[i];
       if (!q) feet[i] = p;
       else if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.1) {
@@ -3318,7 +3347,12 @@ function tick() {
       sledRiding && duoId && duoRole === 'drive'
         ? { id: mpSelfId || '', x, y, z, h }
         : null;
-    updateRemoteSkaters(dt, t, localSeat);
+    // datos de la pareja local para pegar el avatar remoto al lado correcto
+    const localDuo =
+      duoId && mpSelfId
+        ? { id: mpSelfId, x, z, h, sp: Math.hypot(vx, vz), lead: duoLead, role: duoRole }
+        : null;
+    updateRemoteSkaters(dt, t, localSeat, localDuo);
     mp.publishState(localNetState());
     if (endlessMode) updateEndless(dt, t);
   }
@@ -4143,6 +4177,16 @@ export function isSledRiding() {
 }
 export function isSledPassenger() {
   return !!duoId && duoRole === 'ride';
+}
+// pareja de la mano activa (sin trineo de por medio)
+export function isHoldingHands() {
+  return !!duoId && duoRole === '';
+}
+// soltarse al instante desde el botón «Soltar»
+export function releaseHands() {
+  if (!isHoldingHands()) return;
+  releaseDuo();
+  say('Soltándote', 1.4);
 }
 export function setSledRide(on: boolean) {
   if (stopped) return;

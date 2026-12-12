@@ -2485,6 +2485,49 @@
   width: 16px;
   height: 16px;
 }
+/* bola roja para soltar la pareja de la mano */
+.game-root.game-mobile .ma-release {
+  border-color: rgba(255, 132, 132, 0.72);
+  background: linear-gradient(160deg, rgba(140, 30, 42, 0.84), rgba(66, 12, 20, 0.62));
+  color: #ffe6e6;
+  box-shadow: 0 10px 26px rgba(40, 4, 10, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.game-root.game-mobile .ma-release svg {
+  color: #ffb3b3;
+}
+/* ——— botón Soltar de la pareja (escritorio) ——— */
+.game-root #duo-release {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 132, 132, 0.7);
+  background: linear-gradient(160deg, rgba(142, 30, 44, 0.84), rgba(66, 12, 22, 0.62));
+  box-shadow: 0 14px 34px rgba(40, 4, 10, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  color: #ffe6e6;
+  font: 700 12px 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.game-root #duo-release:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 180, 180, 0.95);
+  background: linear-gradient(160deg, rgba(164, 38, 52, 0.9), rgba(82, 16, 26, 0.7));
+}
+.game-root #duo-release svg {
+  width: 16px;
+  height: 16px;
+  color: #ffb3b3;
+}
 
 /* ——— botón de ajustes (pulgar izquierdo) y su panel ——— */
 .game-root.game-mobile #chars {

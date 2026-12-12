@@ -90,6 +90,8 @@ export default function GameStage({
   const [sledActive, setSledActive] = useState(sled)
   // sentado en el trineo de otro jugador de la sala
   const [sledSeat, setSledSeat] = useState(false)
+  // pareja de la mano activa: muestra la bola roja «Soltar»
+  const [duoHand, setDuoHand] = useState(false)
   const touchUI = useTouchUI()
   const [wheelMode, setWheelMode] = useState<'' | 'tricks' | 'park' | 'routines'>('')
   const wheelHoldRef = useRef<number | null>(null)
@@ -130,20 +132,24 @@ export default function GameStage({
   }, [onArrive, endless, sled, plaza])
 
   // el motor puede montar o bajar del trineo (rueda o asiento compartido):
-  // se sincroniza el estado para que la bolita y la rueda cambien solas
+  // se sincroniza el estado para que la bolita y la rueda cambien solas.
+  // También se vigila la pareja de la mano para mostrar el botón de soltarse.
   useEffect(() => {
-    if (!endless) return
+    if (!endless && !plaza) return
     const id = window.setInterval(() => {
       const m = gameRef.current
       if (!m) return
-      const riding = m.isSledRiding() ?? false
-      const seated = m.isSledPassenger() ?? false
-      setSledOn(riding)
-      setSledSeat(seated)
-      setSledActive(riding || seated)
+      if (endless) {
+        const riding = m.isSledRiding() ?? false
+        const seated = m.isSledPassenger() ?? false
+        setSledOn(riding)
+        setSledSeat(seated)
+        setSledActive(riding || seated)
+      }
+      setDuoHand(m.isHoldingHands?.() ?? false)
     }, 250)
     return () => window.clearInterval(id)
-  }, [endless])
+  }, [endless, plaza])
 
   const toggleMenu = useCallback(
     (open?: boolean) => {
@@ -318,6 +324,11 @@ export default function GameStage({
     setSledSeat(false)
     setSledOn(next)
   }
+  // bola roja «Soltar»: libera la pareja de la mano al instante
+  function releasePartner() {
+    gameRef.current?.releaseHands?.()
+    setDuoHand(false)
+  }
   // rueda radial táctil: mantener pulsado, mover el dedo y soltar para elegir
   function wheelDown(mode: 'tricks' | 'park' | 'routines', e: ReactPointerEvent<HTMLButtonElement>) {
     if (wheelHoldRef.current !== null) return
@@ -491,6 +502,12 @@ export default function GameStage({
         <div id="mp-connected" role="status" aria-live="polite" aria-label="Conectado a la sala">
           <Check aria-hidden="true" />
         </div>
+      )}
+      {!touchUI && duoHand && (
+        <button id="duo-release" type="button" onClick={releasePartner} aria-label="Soltar a tu pareja">
+          <X aria-hidden="true" />
+          <span>Soltar</span>
+        </button>
       )}
       <div id="tut-mouse" aria-hidden="true">
         <svg viewBox="0 0 120 190" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1150,7 +1167,7 @@ export default function GameStage({
         <>
           <div className="mobile-actions" role="group" aria-label="Controles táctiles">
             <div className="ma-row">
-              {endless && (
+              {endless && !duoHand && (
                 <button
                   type="button"
                   className="ma-btn ma-mini"
@@ -1163,6 +1180,17 @@ export default function GameStage({
                 >
                   {sledActive ? <Sparkles aria-hidden="true" /> : <SledIcon />}
                   <span>{sledActive ? 'Trucos' : 'Trineo'}</span>
+                </button>
+              )}
+              {duoHand && (
+                <button
+                  type="button"
+                  className="ma-btn ma-mini ma-release"
+                  onClick={releasePartner}
+                  aria-label="Soltar a tu pareja"
+                >
+                  <X aria-hidden="true" />
+                  <span>Soltar</span>
                 </button>
               )}
               <button

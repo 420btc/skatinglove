@@ -1,11 +1,15 @@
 // @ts-nocheck
 // Patinadores remotos del multijugador: avatares interpolados sobre el hielo.
-// Solo se activan cuando hay una sala conectada en el mundo infinito.
+// Solo se activan cuando hay una sala conectada en el infinito o en la Plaza.
 import * as T from 'three';
 import { scene } from './core';
 import { createAlejandraRig, isAlejandraReady, alignRigFeet, ensureSledClips } from './characters';
 import { markRemote } from './effects';
 import { createSledInstance } from './sled';
+
+// separación lateral de la pareja de la mano (centro a centro). Debe coincidir
+// con la que usa el jugador local para pegarse a su pareja.
+export const DUO_LINK_SIDE = 0.68;
 
 type NetState = {
   x: number;
@@ -414,6 +418,15 @@ export function updateRemoteSkaters(
   dt: number,
   time: number,
   localSeat: { id: string; x: number; y: number; z: number; h: number } | null = null,
+  localDuo: {
+    id: string;
+    x: number;
+    z: number;
+    h: number;
+    sp: number;
+    lead: boolean;
+    role: string;
+  } | null = null,
 ) {
   if (!avatars.size) return;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -497,6 +510,42 @@ export function updateRemoteSkaters(
         h = ah;
       }
     }
+    // ——— pareja de la mano: el avatar se pega al compañero ———
+    // La posición de un jugador llega con latencia; si el seguidor se dibuja
+    // con sus propios datos se ve separado. Se coloca exactamente al lado del
+    // líder usando la posición ya mostrada del compañero.
+    let animSp = sp;
+    const handLink =
+      (latest.sd || 0) === 0 && (latest.sl || 0) === 0 ? latest.l || '' : '';
+    if (handLink) {
+      if (localDuo && handLink === localDuo.id) {
+        // mi pareja es este avatar: si yo llevo el mando, lo pego a mi lado
+        if (localDuo.role === '' && localDuo.lead) {
+          const side = String(av.id) < String(localDuo.id) ? 1 : -1;
+          x = localDuo.x + Math.cos(localDuo.h) * side * DUO_LINK_SIDE;
+          z = localDuo.z - Math.sin(localDuo.h) * side * DUO_LINK_SIDE;
+          h = localDuo.h;
+          animSp = Math.max(animSp, localDuo.sp || 0);
+        }
+        // si soy el seguidor, mi personaje local ya se pega a este avatar
+      } else {
+        // pareja entre dos avatares remotos: el seguidor se pega al líder
+        const drv = avatars.get(handLink);
+        const other = drv && drv.samples.length ? drv.samples[drv.samples.length - 1] : null;
+        const otherSp = other ? Number(other.sp) || 0 : 0;
+        const otherFree = other && (other.sd || 0) === 0 && (other.sl || 0) === 0;
+        const iAmFollower =
+          !!otherFree &&
+          (Math.abs(sp - otherSp) > 0.4 ? sp < otherSp : String(av.id) > String(handLink));
+        if (drv && drv.root.visible && iAmFollower) {
+          const side = String(av.id) < String(handLink) ? 1 : -1;
+          x = drv.root.position.x + Math.cos(drv.root.rotation.y) * side * DUO_LINK_SIDE;
+          z = drv.root.position.z - Math.sin(drv.root.rotation.y) * side * DUO_LINK_SIDE;
+          h = drv.root.rotation.y;
+          animSp = Math.max(animSp, otherSp);
+        }
+      }
+    }
     const onSled = sledOn || !!passengerOf;
 
     av.root.visible = true;
@@ -512,8 +561,8 @@ export function updateRemoteSkaters(
     av.sled?.setVisible(sledOn);
 
     // ——— animación de patinaje del avatar remoto ———
-    av.phase += dt * (1.8 + sp * 1.15);
-    const strength = Math.min(1, sp / 7);
+    av.phase += dt * (1.8 + animSp * 1.15);
+    const strength = Math.min(1, animSp / 7);
     const swing = Math.sin(av.phase) * (0.1 + strength * 0.5);
     const grinding = a.g === 1 || b.g === 1;
     const airborne = a.a === 1 || b.a === 1;
@@ -523,7 +572,7 @@ export function updateRemoteSkaters(
     // cola del trineo. El pasajero no deja huellas: las deja el conductor.
     const spinning = a.r === 1 || a.r === 2 || b.r === 1 || b.r === 2;
     const grounded =
-      !passengerOf && !airborne && !grinding && y < 0.07 && (sp > 0.4 || spinning || sledOn);
+      !passengerOf && !airborne && !grinding && y < 0.07 && (animSp > 0.4 || spinning || sledOn);
     if (!grounded) {
       av.trail.left = null;
       av.trail.right = null;
@@ -572,9 +621,9 @@ export function updateRemoteSkaters(
             ? 'sled_mount'
             : sledPhase === 3
               ? 'sled_dismount'
-              : sp > 8
+              : animSp > 8
                 ? 'sled_downhill'
-                : sp > 2.5
+                : animSp > 2.5
                   ? 'sled_ride'
                   : 'sled_uphill';
         playRigClip(av, clip, 0.16, sledPhase !== 2);
@@ -609,10 +658,10 @@ export function updateRemoteSkaters(
         else if (grinding) clip = 'grind_normal';
         else if (spinKind === 1) clip = 'spin_camel';
         else if (spinKind === 2) clip = 'spin_sit';
-        else if (sp > 0.5) {
+        else if (animSp > 0.5) {
           clip = 'push';
           // misma cadencia pausada que el modelo local de Alejandra
-          ts = Math.min(0.7, Math.max(0.4, sp / 12));
+          ts = Math.min(0.7, Math.max(0.4, animSp / 12));
         }
         playRigClip(av, clip, fade, once, ts);
       }
