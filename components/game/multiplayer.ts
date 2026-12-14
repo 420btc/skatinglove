@@ -110,15 +110,60 @@ const PEER_CDN = [
   'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
   'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
 ];
-const PEER_OPTIONS = {
+
+// ——— servidores ICE: STUN + TURN ———
+// Sin TURN, dos móviles en datos (NAT simétrico) no consiguen conectarse.
+// Se usan los TURN gratuitos de OpenRelay por defecto y se permite
+// sobrescribirlos con variables NEXT_PUBLIC_TURN_* para producción propia.
+// Acceso directo a process.env para que Next.js las reemplace en build time.
+const ENV_TURN_URL = process.env.NEXT_PUBLIC_TURN_URL || '';
+const ENV_TURN_USERNAME = process.env.NEXT_PUBLIC_TURN_USERNAME || '';
+const ENV_TURN_CREDENTIAL = process.env.NEXT_PUBLIC_TURN_CREDENTIAL || '';
+const ENV_PEER_HOST = process.env.NEXT_PUBLIC_PEER_HOST || '';
+const ENV_PEER_PORT = process.env.NEXT_PUBLIC_PEER_PORT || '';
+const ENV_PEER_PATH = process.env.NEXT_PUBLIC_PEER_PATH || '';
+
+function buildIceServers() {
+  const servers: any[] = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
+  ];
+  // TURN propio configurado por variables de entorno (prioridad alta)
+  if (ENV_TURN_URL) {
+    const turnEntry: any = { urls: ENV_TURN_URL.split(',').map((s) => s.trim()).filter(Boolean) };
+    if (ENV_TURN_USERNAME) turnEntry.username = ENV_TURN_USERNAME;
+    if (ENV_TURN_CREDENTIAL) turnEntry.credential = ENV_TURN_CREDENTIAL;
+    servers.unshift(turnEntry);
+  }
+  // TURN gratuitos de OpenRelay (retransmisión cuando el P2P directo falla)
+  servers.push({
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  });
+  return servers;
+}
+
+const PEER_OPTIONS: any = {
   debug: 0,
   config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-    ],
+    iceServers: buildIceServers(),
   },
 };
+// broker de señalización propio (opcional): si se define, se usa en vez del cloud público
+if (ENV_PEER_HOST) {
+  PEER_OPTIONS.host = ENV_PEER_HOST;
+  if (ENV_PEER_PORT) PEER_OPTIONS.port = Number(ENV_PEER_PORT);
+  if (ENV_PEER_PATH) PEER_OPTIONS.path = ENV_PEER_PATH;
+  PEER_OPTIONS.secure = true;
+}
 
 const ERROR_TEXT: Record<string, string> = {
   not_found: 'No se encontró la sala. Revisa el nombre y la contraseña.',
